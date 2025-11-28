@@ -165,6 +165,8 @@ services:
     build:
       context: ./clients/core
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-core
     ports:
       - "3000:80"
@@ -175,6 +177,8 @@ services:
     build:
       context: ./clients/template_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-template-component
     ports:
       - "3001:80"
@@ -185,6 +189,8 @@ services:
     build:
       context: ./clients/assessment_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-assessment-component
     ports:
       - "3002:80"
@@ -195,6 +201,8 @@ services:
     build:
       context: ./clients/devops_challenge_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-devops-challenge-component
     ports:
       - "3003:80"
@@ -205,6 +213,8 @@ services:
     build:
       context: ./clients/intro_course_developer_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-intro-course-developer-component
     ports:
       - "3004:80"
@@ -215,6 +225,8 @@ services:
     build:
       context: ./clients/interview_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-interview-component
     ports:
       - "3005:80"
@@ -225,6 +237,8 @@ services:
     build:
       context: ./clients/matching_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-matching-component
     ports:
       - "3006:80"
@@ -235,6 +249,8 @@ services:
     build:
       context: ./clients/team_allocation_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-team-allocation-component
     ports:
       - "3007:80"
@@ -245,6 +261,8 @@ services:
     build:
       context: ./clients/self_team_allocation_component
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${IMAGE_TAG}
     container_name: prompt-client-self-team-allocation-component
     ports:
       - "3008:80"
@@ -256,7 +274,6 @@ services:
       context: ./clients
       dockerfile: Dockerfile
     image: base:latest
-
   db:
     image: "postgres:15.2-alpine"
     container_name: prompt-db

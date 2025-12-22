@@ -1,15 +1,5 @@
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  DeleteConfirmation,
-  useToast,
-} from '@tumaet/prompt-ui-components'
-import { Edit, MoreHorizontal, Trash2, Copy } from 'lucide-react'
+import { Button, DeleteConfirmation, useToast } from '@tumaet/prompt-ui-components'
+import { Edit, Trash2, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { deleteCourse } from '@core/network/mutations/deleteCourse'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -49,38 +39,31 @@ export const EditCourseDropdown = (): JSX.Element => {
 
   return (
     <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button variant='outline'>
-            <span className='sr-only'>Open menu</span>
-            <MoreHorizontal className='h-6 w-6' />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align='end'>
-          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => setEditCourseDialogOpen(true)}>
-            <Edit className='mr-2 h-4 w-4' />
-            <span>Edit Course</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setCopyCourseDialogOpen(true)}>
-            <Copy className='mr-2 h-4 w-4' />
-            <span>Copy Course</span>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className='text-destructive' onClick={() => setDeleteDialogOpen(true)}>
-            <Trash2 className='mr-2 h-4 w-4' />
-            <span>Delete Course</span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {/* Horizontal action list */}
+      <div className='flex items-center gap-2 -ml-[12px]'>
+        <Button variant='ghost' onClick={() => setEditCourseDialogOpen(true)} size='sm'>
+          <Edit className='h-4 w-4' />
+          Edit Course
+        </Button>
+
+        <Button variant='ghost' onClick={() => setCopyCourseDialogOpen(true)} size='sm'>
+          <Copy className='h-4 w-4' />
+          Copy Course
+        </Button>
+
+        <Button variant='ghost' onClick={() => setDeleteDialogOpen(true)} size='sm'>
+          <Trash2 className='h-4 w-4' />
+          Delete Course
+        </Button>
+      </div>
 
       {deleteDialogOpen && (
         <DeleteConfirmation
           isOpen={deleteDialogOpen}
           setOpen={setDeleteDialogOpen}
           deleteMessage='Are you sure you want to delete this course?'
-          customWarning={`This action cannot be undone. All student associations with this course will be lost. 
-            If you want to keep the course data, consider archiving it instead.`}
+          customWarning={`This action cannot be undone. All student associations with this course will be lost.
+If you want to keep the course data, consider archiving it instead.`}
           onClick={handleDelete}
         />
       )}

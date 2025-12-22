@@ -92,7 +92,7 @@ func main() {
 
 	template.InitTemplateModule(api, *query, conn)
 
-	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", "localhost:8086")
+	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", ":8086")
 	err = router.Run(serverAddress)
 	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)

@@ -97,7 +97,7 @@ func main() {
 
 	config.InitConfigModule(api, *query, conn)
 
-	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", "localhost:8084")
+	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", ":8084")
 	err = router.Run(serverAddress)
 	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)

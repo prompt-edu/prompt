@@ -92,7 +92,7 @@ func main() {
 
 	config.InitConfigModule(api, *query, conn)
 
-	serverAddress := utils.GetEnv("SERVER_ADDRESS", "localhost:8082")
+	serverAddress := utils.GetEnv("SERVER_ADDRESS", ":8082")
 	err = router.Run(serverAddress)
 	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)

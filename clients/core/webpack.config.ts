@@ -117,6 +117,10 @@ const config: (env: Record<string, string>) => container.Configuration = (env) =
             singleton: true,
             requiredVersion: deps['@tumaet/prompt-shared-state'],
           },
+          '@tumaet/prompt-ui-components': {
+            singleton: true,
+            requiredVersion: deps['@tumaet/prompt-ui-components'],
+          },
         },
       }),
       new ExternalTemplateRemotesPlugin(),

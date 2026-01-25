@@ -88,6 +88,10 @@ const config: (env: Record<string, string>) => container.Configuration = (env) =
             singleton: true,
             requiredVersion: deps['@tanstack/react-query'],
           },
+          '@tumaet/prompt-ui-components': {
+            singleton: true,
+            requiredVersion: deps['@tumaet/prompt-ui-components'],
+          },
         },
       }),
       new CopyPlugin({

@@ -100,7 +100,7 @@ func main() {
 	copyApi := router.Group("assessment/api")
 	copy.InitCopyModule(copyApi, *query, conn)
 
-	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", "localhost:8085")
+	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", ":8085")
 	err = router.Run(serverAddress)
 	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)

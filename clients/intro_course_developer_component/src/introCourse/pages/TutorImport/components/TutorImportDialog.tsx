@@ -71,7 +71,7 @@ export function TutorImportDialog() {
     if (selectedStudents.length === students.length) {
       setSelectedStudents([])
     } else {
-      setSelectedStudents(students.map((s) => s.id).filter((id) => id !== undefined))
+      setSelectedStudents(students.map((s) => s.id).filter((id): id is string => id !== undefined))
     }
   }
 

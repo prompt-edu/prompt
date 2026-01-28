@@ -159,7 +159,7 @@ func main() {
 
 	config.InitConfigModule(api, *query, conn)
 
-	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", "localhost:8083")
+	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", ":8083")
 	log.Info("Team Allocation Server started")
 	err = router.Run(serverAddress)
 	if err != nil {

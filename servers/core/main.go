@@ -221,7 +221,7 @@ func main() {
 	coursePhaseParticipation.InitCoursePhaseParticipationModule(api, *query, conn)
 	applicationAdministration.InitApplicationAdministrationModule(api, *query, conn)
 
-	serverAddress := utils.GetEnv("SERVER_ADDRESS", "localhost:8080")
+	serverAddress := utils.GetEnv("SERVER_ADDRESS", ":8080")
 	log.Info("Core Server started")
 	err = router.Run(serverAddress)
 	if err != nil {

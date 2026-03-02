@@ -39,6 +39,17 @@ func GetStudentNotesByID(ctx context.Context, id uuid.UUID) ([]instructorNoteDTO
   return instructorNoteDTO.InstructorNotesFromDBModelToDTO(instructorNotes)
 }
 
+func GetStudentNotesByIDAndAuthor(ctx context.Context, studentID uuid.UUID, authorID uuid.UUID) ([]instructorNoteDTO.InstructorNote, error) {
+  instructorNotes, err := InstructorNoteServiceSingleton.queries.GetStudentNotesForStudentByAuthor(ctx, db.GetStudentNotesForStudentByAuthorParams{
+    ForStudent: studentID,
+    Author:     authorID,
+  })
+  if err != nil {
+    return nil, err
+  }
+  return instructorNoteDTO.InstructorNotesFromDBModelToDTO(instructorNotes)
+}
+
 func GetAllTags(ctx context.Context) ([]instructorNoteDTO.NoteTag, error) {
   tags, err := InstructorNoteServiceSingleton.queries.GetAllTags(ctx)
   if err != nil {

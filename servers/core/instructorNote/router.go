@@ -13,10 +13,11 @@ import (
 func setupInstructorNoteRouter(router *gin.RouterGroup, authMiddleware func() gin.HandlerFunc, permissionRoleMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	instructorNoteRouter := router.Group("/instructor-notes", authMiddleware())
 	instructorNoteRouter.GET("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), getAllInstructorNotes)
-	instructorNoteRouter.DELETE("/:note-uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), deleteInstructorNote)
+	instructorNoteRouter.DELETE("/:note-uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent), deleteInstructorNote)
 
 	instructorNoteRouter.GET("/s/:student-uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), getInstructorNoteForStudentByID)
-	instructorNoteRouter.POST("/s/:student-uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), createInstructorNoteForStudentByID)
+	instructorNoteRouter.GET("/s/:student-uuid/my", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent), getMyInstructorNotesForStudent)
+	instructorNoteRouter.POST("/s/:student-uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent), createInstructorNoteForStudentByID)
 
 	instructorNoteRouter.GET("/tags", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), getAllNoteTags)
 	instructorNoteRouter.POST("/tags", permissionRoleMiddleware(permissionValidation.PromptAdmin), createNoteTag)
@@ -67,6 +68,37 @@ func getInstructorNoteForStudentByID(c *gin.Context) {
 	c.IndentedJSON(http.StatusOK, studentNotes)
 }
 
+
+// getMyInstructorNotesForStudent godoc
+// @Summary Get own notes for a student
+// @Description Get all instructor notes authored by the requesting user for a specific student
+// @Tags instructorNotes
+// @Produce json
+// @Param student-uuid path string true "Student UUID"
+// @Success 200 {object} []instructorNoteDTO.InstructorNote
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Router /instructor-notes/s/{student-uuid}/my [get]
+func getMyInstructorNotesForStudent(c *gin.Context) {
+	studentID, err := uuid.Parse(c.Param("student-uuid"))
+	if err != nil {
+		handleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	userID, err := utils.GetUserUUIDFromContext(c)
+	if err != nil {
+		handleError(c, http.StatusInternalServerError, err)
+		return
+	}
+
+	studentNotes, err := GetStudentNotesByIDAndAuthor(c, studentID, userID)
+	if err != nil {
+		handleError(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.IndentedJSON(http.StatusOK, studentNotes)
+}
 
 // createInstructorNoteForStudentByID godoc
 // @Summary Create an instructor Note for a student

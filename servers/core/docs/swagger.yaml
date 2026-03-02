@@ -2846,6 +2846,36 @@ paths:
       summary: Create an instructor Note for a student
       tags:
       - instructorNotes
+  /instructor-notes/s/{student-uuid}/my:
+    get:
+      description: Get all instructor notes authored by the requesting user for a
+        specific student
+      parameters:
+      - description: Student UUID
+        in: path
+        name: student-uuid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/instructorNoteDTO.InstructorNote'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get own notes for a student
+      tags:
+      - instructorNotes
   /instructor-notes/tags:
     get:
       description: Get all available note tags

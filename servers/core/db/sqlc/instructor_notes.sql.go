@@ -307,6 +307,46 @@ func (q *Queries) GetStudentNotesForStudent(ctx context.Context, forStudent uuid
 	return items, nil
 }
 
+const getStudentNotesForStudentByAuthor = `-- name: GetStudentNotesForStudentByAuthor :many
+SELECT id, author, author_name, author_email, for_student, date_created, date_deleted, deleted_by, versions, tags FROM note_with_versions WHERE for_student = $1 AND author = $2 ORDER BY date_created ASC
+`
+
+type GetStudentNotesForStudentByAuthorParams struct {
+	ForStudent uuid.UUID `json:"for_student"`
+	Author     uuid.UUID `json:"author"`
+}
+
+func (q *Queries) GetStudentNotesForStudentByAuthor(ctx context.Context, arg GetStudentNotesForStudentByAuthorParams) ([]NoteWithVersion, error) {
+	rows, err := q.db.Query(ctx, getStudentNotesForStudentByAuthor, arg.ForStudent, arg.Author)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NoteWithVersion
+	for rows.Next() {
+		var i NoteWithVersion
+		if err := rows.Scan(
+			&i.ID,
+			&i.Author,
+			&i.AuthorName,
+			&i.AuthorEmail,
+			&i.ForStudent,
+			&i.DateCreated,
+			&i.DateDeleted,
+			&i.DeletedBy,
+			&i.Versions,
+			&i.Tags,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTagByID = `-- name: GetTagByID :one
 SELECT id, name, color FROM note_tag WHERE id = $1 LIMIT 1
 `

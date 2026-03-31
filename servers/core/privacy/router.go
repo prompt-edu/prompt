@@ -28,9 +28,15 @@ func setupPrivacyRouter(router *gin.RouterGroup, authMiddleware func() gin.Handl
 
 	// Admin-only routes
 	privacyRouter.GET("/admin/data-exports", permissionRoleMiddleware(permissionValidation.PromptAdmin), getAllExports)
+	privacyRouter.GET("/admin/data-deletion-requests", permissionRoleMiddleware(permissionValidation.PromptAdmin), getAllExports)
 
 	// DEV ONLY - delete later
 	router.DELETE("/privacy/dev/reset-exports", devResetExports)
+
+	privacyRouter.POST("/data-deletion", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseEditor, permissionValidation.CourseLecturer, permissionValidation.CourseStudent), handleNewSubjectDataDeletionRequest)
+
+	// confirm an export
+	privacyRouter.POST("/data-deletion/:uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseEditor, permissionValidation.CourseLecturer, permissionValidation.CourseStudent), handleNewSubjectDataDeletionRequest)
 }
 
 // DEV ONLY - delete later
@@ -219,4 +225,20 @@ func getExport(c *gin.Context) {
 	}
 
 	c.JSON(200, expWithDocs)
+}
+
+// handleNewSubjectDataDeletionRequest handles all incoming requests for data deletion
+//
+// @Summary Creates a new request to delete and forget all related and non crucial data for the subject
+// @Description Creates a new request to delete and forget all related and non crucial data for the subject. A PROMPT admin has to approve a deletion request before execution
+// @Tags privacy
+// @Produce json
+// @Success 200 {object}
+// @Failure 400 {object} coreutils.ErrorResponse
+// @Failure 500 {object} coreutils.ErrorResponse
+// @Security BearerAuth
+// @Router /privacy/data-deletion [post]
+func handleNewSubjectDataDeletionRequest(c *gin.Context) {
+
+	c.JSON(http.StatusOK, "")
 }

@@ -63,7 +63,7 @@ services:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
-      - SERVER_CORE_HOST
+      - SERVER_CORE_HOST=http://server-core:8080
       - SERVER_ADDRESS
       - DB_HOST=${DB_TEAM_ALLOCATION_HOST}
       - DB_PORT=${DB_TEAM_ALLOCATION_PORT}
@@ -89,7 +89,7 @@ services:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
-      - SERVER_CORE_HOST
+      - SERVER_CORE_HOST=http://server-core:8080
       - SERVER_ADDRESS
       - DB_HOST=${DB_SELF_TEAM_ALLOCATION_HOST}
       - DB_PORT=${DB_SELF_TEAM_ALLOCATION_PORT}
@@ -115,7 +115,7 @@ services:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
-      - SERVER_CORE_HOST
+      - SERVER_CORE_HOST=http://server-core:8080
       - SERVER_ADDRESS
       - DB_HOST=${DB_ASSESSMENT_HOST}
       - DB_PORT=${DB_ASSESSMENT_PORT}
@@ -141,7 +141,7 @@ services:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
-      - SERVER_CORE_HOST
+      - SERVER_CORE_HOST=http://server-core:8080
       - SERVER_ADDRESS
       - DB_USER=${DB_CERTIFICATE_USER}
       - DB_PASSWORD=${DB_CERTIFICATE_PASSWORD}
@@ -169,7 +169,7 @@ services:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
-      - SERVER_CORE_HOST
+      - SERVER_CORE_HOST=http://server-core:8080
       - SERVER_ADDRESS
       - DB_HOST=${DB_TEMPLATE_HOST}
       - DB_PORT=${DB_TEMPLATE_PORT}
@@ -196,7 +196,7 @@ services:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
-      - SERVER_CORE_HOST
+      - SERVER_CORE_HOST=http://server-core:8080
       - SERVER_ADDRESS
       - DB_HOST_INTERVIEW=${DB_INTERVIEW_HOST}
       - DB_PORT_INTERVIEW=${DB_INTERVIEW_PORT}

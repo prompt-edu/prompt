@@ -233,6 +233,96 @@ func (ns NullPassStatus) Value() (driver.Value, error) {
 	return string(ns.PassStatus), nil
 }
 
+type PrivacyDeletionRequestState string
+
+const (
+	PrivacyDeletionRequestStatePendingApproval PrivacyDeletionRequestState = "pending_approval"
+	PrivacyDeletionRequestStateRejected        PrivacyDeletionRequestState = "rejected"
+	PrivacyDeletionRequestStateInProgress      PrivacyDeletionRequestState = "in_progress"
+	PrivacyDeletionRequestStateSucceeded       PrivacyDeletionRequestState = "succeeded"
+	PrivacyDeletionRequestStateFailed          PrivacyDeletionRequestState = "failed"
+	PrivacyDeletionRequestStatePartiallyFailed PrivacyDeletionRequestState = "partially_failed"
+)
+
+func (e *PrivacyDeletionRequestState) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PrivacyDeletionRequestState(s)
+	case string:
+		*e = PrivacyDeletionRequestState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PrivacyDeletionRequestState: %T", src)
+	}
+	return nil
+}
+
+type NullPrivacyDeletionRequestState struct {
+	PrivacyDeletionRequestState PrivacyDeletionRequestState `json:"privacy_deletion_request_state"`
+	Valid                       bool                        `json:"valid"` // Valid is true if PrivacyDeletionRequestState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPrivacyDeletionRequestState) Scan(value interface{}) error {
+	if value == nil {
+		ns.PrivacyDeletionRequestState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PrivacyDeletionRequestState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPrivacyDeletionRequestState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PrivacyDeletionRequestState), nil
+}
+
+type PrivacyDeletionSubrequestState string
+
+const (
+	PrivacyDeletionSubrequestStatePending    PrivacyDeletionSubrequestState = "pending"
+	PrivacyDeletionSubrequestStateInProgress PrivacyDeletionSubrequestState = "in_progress"
+	PrivacyDeletionSubrequestStateSucceeded  PrivacyDeletionSubrequestState = "succeeded"
+	PrivacyDeletionSubrequestStateFailed     PrivacyDeletionSubrequestState = "failed"
+)
+
+func (e *PrivacyDeletionSubrequestState) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PrivacyDeletionSubrequestState(s)
+	case string:
+		*e = PrivacyDeletionSubrequestState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PrivacyDeletionSubrequestState: %T", src)
+	}
+	return nil
+}
+
+type NullPrivacyDeletionSubrequestState struct {
+	PrivacyDeletionSubrequestState PrivacyDeletionSubrequestState `json:"privacy_deletion_subrequest_state"`
+	Valid                          bool                           `json:"valid"` // Valid is true if PrivacyDeletionSubrequestState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPrivacyDeletionSubrequestState) Scan(value interface{}) error {
+	if value == nil {
+		ns.PrivacyDeletionSubrequestState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PrivacyDeletionSubrequestState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPrivacyDeletionSubrequestState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PrivacyDeletionSubrequestState), nil
+}
+
 type StudyDegree string
 
 const (
@@ -507,6 +597,45 @@ type PhaseDataDependencyGraph struct {
 	ToCoursePhaseID      uuid.UUID `json:"to_course_phase_id"`
 	FromCoursePhaseDtoID uuid.UUID `json:"from_course_phase_dto_id"`
 	ToCoursePhaseDtoID   uuid.UUID `json:"to_course_phase_dto_id"`
+}
+
+type PrivacyDeletionRequest struct {
+	ID                 uuid.UUID                   `json:"id"`
+	UserID             uuid.UUID                   `json:"user_id"`
+	StudentID          pgtype.UUID                 `json:"student_id"`
+	RequestedAt        pgtype.Timestamptz          `json:"requested_at"`
+	State              PrivacyDeletionRequestState `json:"state"`
+	AuditorID          string                      `json:"auditor_id"`
+	AuditorName        string                      `json:"auditor_name"`
+	AuditorEmail       string                      `json:"auditor_email"`
+	AuditorRespondedAt pgtype.Timestamptz          `json:"auditor_responded_at"`
+	AuditorNote        string                      `json:"auditor_note"`
+	CompletedAt        pgtype.Timestamptz          `json:"completed_at"`
+}
+
+type PrivacyDeletionRequestWithSubrequest struct {
+	ID                 uuid.UUID                   `json:"id"`
+	UserID             uuid.UUID                   `json:"user_id"`
+	StudentID          pgtype.UUID                 `json:"student_id"`
+	RequestedAt        pgtype.Timestamptz          `json:"requested_at"`
+	State              PrivacyDeletionRequestState `json:"state"`
+	AuditorID          string                      `json:"auditor_id"`
+	AuditorName        string                      `json:"auditor_name"`
+	AuditorEmail       string                      `json:"auditor_email"`
+	AuditorRespondedAt pgtype.Timestamptz          `json:"auditor_responded_at"`
+	AuditorNote        string                      `json:"auditor_note"`
+	CompletedAt        pgtype.Timestamptz          `json:"completed_at"`
+	Subrequests        interface{}                 `json:"subrequests"`
+}
+
+type PrivacyDeletionSubrequest struct {
+	ID                uuid.UUID                      `json:"id"`
+	DeletionRequestID uuid.UUID                      `json:"deletion_request_id"`
+	SourceName        string                         `json:"source_name"`
+	State             PrivacyDeletionSubrequestState `json:"state"`
+	CreatedAt         pgtype.Timestamptz             `json:"created_at"`
+	CompletedAt       pgtype.Timestamptz             `json:"completed_at"`
+	ErrorMessage      string                         `json:"error_message"`
 }
 
 type PrivacyExport struct {

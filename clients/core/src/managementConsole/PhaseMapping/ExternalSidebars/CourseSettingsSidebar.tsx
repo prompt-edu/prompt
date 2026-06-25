@@ -8,7 +8,7 @@ export const CourseSettingsSidebar = ({ rootPath, title }: { rootPath: string; t
     title: 'Settings',
     icon: <Settings />,
     goToPath: '/settings',
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: [Role.PROMPT_ADMIN, Role.PROMPT_LECTURER, Role.COURSE_LECTURER],
   }
   return (
     <ExternalSidebarComponent

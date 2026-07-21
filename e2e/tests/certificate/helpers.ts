@@ -9,6 +9,13 @@ export function certificateUrl(phaseId: string, path: string): string {
   return `${BASE_URL}${CERTIFICATE_API}/course_phase/${phaseId}/${path}`
 }
 
+// The privacy data-deletion endpoint the core server fans out to. It is not
+// course-phase scoped (deletion spans a subject's data across all phases) and
+// requires a PromptAdmin token.
+export function certificatePrivacyDeletionUrl(): string {
+  return `${BASE_URL}${CERTIFICATE_API}/privacy/data-deletion`
+}
+
 // A minimal, valid Typst template the bundled compiler (in the certificate
 // image) can render. It reads the data.json the server writes and references
 // only studentName + courseName, so it compiles for phases without team data.

@@ -717,6 +717,9 @@ INSERT INTO public.course_phase_participation (course_participation_id, course_p
 INSERT INTO public.course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data) VALUES ('a0000001-0000-0000-0000-000000000001', 'd000000d-0000-0000-0000-00000000000d', '{}', 'passed', '{}');
 INSERT INTO public.course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data) VALUES ('a0000001-0000-0000-0000-000000000001', 'd000000a-0000-0000-0000-00000000000a', '{}', 'passed', '{}');
 INSERT INTO public.course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data) VALUES ('a0000001-0000-0000-0000-000000000001', 'd000000b-0000-0000-0000-00000000000b', '{}', 'passed', '{}');
+-- Selma (student2) is the sole participant in the privacy-deletion fixture phase,
+-- so deleting her (student-wide) certificate downloads never races Stan's specs.
+INSERT INTO public.course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data) VALUES ('ca000008-0000-4000-8000-000000000008', 'd000000e-0000-0000-0000-00000000000e', '{}', 'passed', '{}');
 
 
 
@@ -807,6 +810,8 @@ INSERT INTO public.course_phase VALUES ('d000000d-0000-0000-0000-00000000000d', 
 INSERT INTO public.course_phase VALUES ('d000000a-0000-0000-0000-00000000000a', 'c0000001-0000-0000-0000-000000000001', 'Certificate Lecturer', '{}', false, 'c5555555-5555-5555-5555-555555555555', '{}');
 INSERT INTO public.course_phase VALUES ('d000000b-0000-0000-0000-00000000000b', 'c0000001-0000-0000-0000-000000000001', 'Certificate Student', '{}', false, 'c5555555-5555-5555-5555-555555555555', '{}');
 INSERT INTO public.course_phase VALUES ('d000000c-0000-0000-0000-00000000000c', 'be780b32-a678-4b79-ae1c-80071771d254', 'Certificate', '{}', false, 'c5555555-5555-5555-5555-555555555555', '{}');
+-- Standalone fixture for the privacy data-deletion spec (Selma only, see above).
+INSERT INTO public.course_phase VALUES ('d000000e-0000-0000-0000-00000000000e', 'c0000001-0000-0000-0000-000000000001', 'Certificate Privacy', '{}', false, 'c5555555-5555-5555-5555-555555555555', '{}');
 
 --
 -- Standalone interview fixture phase (no graph edge, see above):

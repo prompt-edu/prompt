@@ -107,6 +107,9 @@ export const CERTIFICATE_PHASES = {
 export const CERTIFICATE_FIXTURE_PHASES = {
   lecturer: 'd000000a-0000-0000-0000-00000000000a',
   student: 'd000000b-0000-0000-0000-00000000000b',
+  // Selma-only phase for the privacy data-deletion spec. Deletion is keyed on
+  // student_id (all phases), so an isolated student avoids cross-spec races.
+  privacyDeletion: 'd000000e-0000-0000-0000-00000000000e',
 }
 
 // Certificate phase on TestCourse with NO participants: requests by the e2e

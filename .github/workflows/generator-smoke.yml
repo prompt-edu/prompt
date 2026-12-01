@@ -2,9 +2,10 @@ name: Generator Smoke Test
 
 # Scaffolds a throwaway course phase with scripts/new-course-phase.sh to catch
 # silent rot: the script depends on exact anchor strings in the core client,
-# docker-compose.yml, Makefile, and the CI matrices, and on the layout of
-# prompt-edu/prompt-example-phase, and nothing else exercises it. The weekly run
-# catches changes to that repository, which do not trigger a pull request here.
+# docker-compose.yml, Makefile, and the CI module registry, and on the layout of
+# prompt-edu/prompt-example-phase, and nothing else exercises it. Pull requests
+# scaffold from the commit the script pins; the weekly run scaffolds from that
+# repository's main, so a change there shows up before the pin is bumped.
 
 on:
   pull_request:
@@ -56,6 +57,8 @@ jobs:
         env:
           # the generator adds a workspace, so the lockfile must be writable
           YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+          # empty outside the weekly run, so the script falls back to its pinned commit
+          PHASE_TEMPLATE_REF: ${{ github.event_name == 'schedule' && 'main' || '' }}
         run: scripts/new-course-phase.sh ci_smoke 3990 8990 5490
       - name: Validate docker-compose config
         run: |

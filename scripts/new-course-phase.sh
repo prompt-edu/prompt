@@ -8,15 +8,15 @@
 #   server_port  unique port for the Go service (e.g. 8093)
 #   db_port      unique published Postgres port (default: next free 54xx in docker-compose.yml)
 #
-# Clones https://github.com/prompt-edu/prompt-example-phase, renames every identifier with
-# its init.sh, converts it to the workspace layout of this repository, and registers the
-# phase in the workspaces, core client, docker-compose (plus its stack overlay), env
-# templates, Makefile, and CI matrices. Prints the remaining manual steps at the end.
-# Full documentation: docs/contributor/new_course_phase.md
+# Fetches the pinned commit of https://github.com/prompt-edu/prompt-example-phase, renames
+# every identifier with its init.sh, converts it to the workspace layout of this repository,
+# and registers the phase in the workspaces, core client, docker-compose (plus its stack
+# overlay), env templates, Makefile, and CI module registry. Prints the remaining manual steps
+# at the end. Full documentation: docs/contributor/new_course_phase.md
 #
 # Environment:
-#   PHASE_TEMPLATE_SOURCE  git URL or local path to clone instead of the GitHub repository
-#   PHASE_TEMPLATE_REF     branch or tag to clone (default: main)
+#   PHASE_TEMPLATE_SOURCE  git URL or local path to fetch instead of the GitHub repository
+#   PHASE_TEMPLATE_REF     commit, branch, or tag to fetch (default: TEMPLATE_COMMIT below)
 #
 # Run on a clean working tree. If a step fails midway, revert with:
 #   git checkout -- . && git clean -fd clients/<name>_component servers/<name> \
@@ -31,8 +31,15 @@ TEMPLATES="$REPO_ROOT/scripts/new-course-phase"
 cd "$REPO_ROOT"
 [[ -f clients/core/remotes.config.mjs && -d servers/core ]] || die "run from the PROMPT repository"
 
+# The prompt-example-phase commit every run scaffolds from, so a change there reaches this
+# repository only through a pull request that bumps it. Renovate opens that pull request when
+# the template's main moves (the git-refs custom manager in renovate.json).
+TEMPLATE_COMMIT="fab1ed13b892a6f851eec0465d2c74164b2485ea" # renovate: branch=main
+
 SOURCE="${PHASE_TEMPLATE_SOURCE:-https://github.com/prompt-edu/prompt-example-phase.git}"
-REF="${PHASE_TEMPLATE_REF:-main}"
+REF="${PHASE_TEMPLATE_REF:-$TEMPLATE_COMMIT}"
+# git fetch runs inside the work directory, so a local path must be absolute
+[[ -d "$SOURCE" ]] && SOURCE="$(cd "$SOURCE" && pwd)"
 
 NAME="${1:-}"
 CLIENT_PORT="${2:-}"
@@ -120,8 +127,13 @@ echo "Scaffolding phase '${NAME}' (client :${CLIENT_PORT}, server :${SERVER_PORT
 echo "-> fetching ${SOURCE} (${REF})"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$REF" "$SOURCE" "$WORK/phase" 2>/dev/null \
-  || die "could not clone ${SOURCE} (${REF})"
+# clone --branch takes no commit, so fetch the one ref into an empty repository instead
+mkdir "$WORK/phase"
+{
+  git -C "$WORK/phase" init --quiet \
+    && git -C "$WORK/phase" fetch --quiet --depth 1 "$SOURCE" "$REF" \
+    && git -C "$WORK/phase" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+} 2>/dev/null || die "could not fetch ${SOURCE} (${REF})"
 PHASE_GO_MODULE="github.com/prompt-edu/prompt/servers/${NAME}" \
   bash "$WORK/phase/init.sh" --no-verify "$NAME" "$CLIENT_PORT" "$SERVER_PORT" >/dev/null \
   || die "init.sh of the example phase failed"

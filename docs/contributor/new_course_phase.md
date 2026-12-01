@@ -36,7 +36,9 @@ identical for both.
 make new-phase NAME=feedback CLIENT_PORT=3014 SERVER_PORT=8093
 ```
 
-The script (`scripts/new-course-phase.sh`) clones prompt-example-phase, renames every identifier
+The script (`scripts/new-course-phase.sh`) fetches a pinned commit of prompt-example-phase
+(`TEMPLATE_COMMIT` in the script; Renovate opens a pull request to bump it when the template's
+`main` moves, so every template change reaches this repository through review), renames every identifier
 with the repository's own `init.sh`, converts it to the workspace layout of this monorepo, and
 applies all registration steps below except the phase type (section 2.4) and the deployment
 workflows (section 3). It prints a checklist of what remains manual. Pick ports that are free; the
@@ -44,7 +46,7 @@ script aborts if they collide with an existing phase.
 
 The script needs network access to GitHub. To scaffold from another source, for example a local
 clone with unpublished changes, set `PHASE_TEMPLATE_SOURCE` (a git URL or path) and
-`PHASE_TEMPLATE_REF` (a branch or tag, default `main`). The workspace-side files it writes (client
+`PHASE_TEMPLATE_REF` (a commit, branch, or tag, default the pinned commit). The workspace-side files it writes (client
 `package.json`, `Dockerfile`, `biome.json`, the core loaders, and the docker-compose blocks) are
 templates in `scripts/new-course-phase/`.
 

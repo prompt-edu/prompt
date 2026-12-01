@@ -14,6 +14,17 @@
       "matchStrings": ["FROM mcr\\.microsoft\\.com/playwright:v(?<currentValue>\\S+)-jammy"],
       "depNameTemplate": "@playwright/test",
       "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Bump the prompt-example-phase commit that make new-phase scaffolds from when that repository's branch moves",
+      "managerFilePatterns": ["/^scripts/new-course-phase\\.sh$/"],
+      "matchStrings": [
+        "TEMPLATE_COMMIT=\"(?<currentDigest>[0-9a-f]{40})\" # renovate: branch=(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "prompt-example-phase",
+      "packageNameTemplate": "https://github.com/prompt-edu/prompt-example-phase",
+      "datasourceTemplate": "git-refs"
     }
   ],
   "packageRules": [
@@ -44,7 +55,8 @@
       "matchPackageNames": [
         "@tumaet/prompt-shared-state",
         "@tumaet/prompt-ui-components",
-        "github.com/prompt-edu/prompt-sdk"
+        "github.com/prompt-edu/prompt-sdk",
+        "https://github.com/prompt-edu/prompt-example-phase"
       ],
       "minimumReleaseAge": "0 days"
     }

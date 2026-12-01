@@ -14,13 +14,13 @@ and server each have a README).
 make new-phase NAME=<snake_case_name> CLIENT_PORT=<port> SERVER_PORT=<port> [DB_PORT=<port>]
 ```
 
-`scripts/new-course-phase.sh` clones prompt-example-phase, renames every identifier with its
-`init.sh`, converts it to the workspace layout, registers the phase (workspaces, `clients/Dockerfile`,
-core remote + phase mappings, docker-compose services, env templates, Makefile targets, CI
-matrices), and verifies with `go build`, `yarn install`, `tsc`,
-and biome. It needs network access to GitHub; set
-`PHASE_TEMPLATE_SOURCE` (a git URL or local clone) and `PHASE_TEMPLATE_REF` to use another
-source. Run it on a clean working tree so a failed run can be reverted. Taken client dev
+`scripts/new-course-phase.sh` fetches the prompt-example-phase commit pinned in its
+`TEMPLATE_COMMIT` (Renovate bumps it), renames every identifier with its `init.sh`, converts it to
+the workspace layout, registers the phase (workspaces, `clients/Dockerfile`, core remote + phase
+mappings, docker-compose services, env templates, Makefile targets, `MODULES` in
+`scripts/ci-changes.mjs`), and verifies with `go build`, `yarn install`, `tsc`, and biome. It needs
+network access to GitHub; set `PHASE_TEMPLATE_SOURCE` (a git URL or local clone) and
+`PHASE_TEMPLATE_REF` (a commit, branch, or tag) to use another source. Run it on a clean working tree so a failed run can be reverted. Taken client dev
 ports: core 3000, interview 3002, matching 3003, intro_course_developer 3005,
 github_challenge 3006, assessment 3007, team_allocation 3008, self_team_allocation 3009,
 certificate 3010, presentation 3011, infrastructure_setup 3012, ai 3013. Taken server ports: core

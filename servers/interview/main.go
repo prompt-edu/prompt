@@ -8,6 +8,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/interview/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/interview/config"
 	"github.com/prompt-edu/prompt/servers/interview/copy"
+	"github.com/prompt-edu/prompt/servers/interview/coursePhaseDeletion"
 	db "github.com/prompt-edu/prompt/servers/interview/db/sqlc"
 	interview_assignment "github.com/prompt-edu/prompt/servers/interview/interviewAssignment"
 	interview_review "github.com/prompt-edu/prompt/servers/interview/interviewReview"
@@ -41,6 +42,7 @@ func main() {
 			promptTypes.CapabilityPrivacyDeletion: true,
 			promptTypes.CapabilityPhaseCopy:       true,
 			promptTypes.CapabilityPhaseConfig:     true,
+			promptTypes.CapabilityPhaseDeletion:   true,
 		},
 		RegisterRoutes: registerRoutes,
 	})
@@ -70,11 +72,13 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	interviewSlotService := interview_slot.NewInterviewSlotService(*query, conn)
 	interviewAssignmentService := interview_assignment.NewInterviewAssignmentService(*query, conn)
 	interviewReviewService := interview_review.NewInterviewReviewService(*query)
+	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn)
 
 	copy.RegisterRoutes(api)
 	privacy.RegisterRoutes(api, privacyService)
 
 	config.RegisterRoutes(coursePhaseApi)
+	coursePhaseDeletion.RegisterRoutes(coursePhaseApi, coursePhaseDeletionService)
 
 	interview_slot.RegisterRoutes(coursePhaseApi, interviewSlotService, promptSDK.AuthenticationMiddleware)
 	interview_assignment.RegisterRoutes(coursePhaseApi, interviewAssignmentService, promptSDK.AuthenticationMiddleware)

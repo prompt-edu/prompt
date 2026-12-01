@@ -14,6 +14,8 @@ interface KeycloakContextType {
   initError: Error | null
   // The iat claim of the current access token, in seconds
   tokenIssuedAt: number | null
+  // The roles of the current access token, without the ones the console derives from them
+  getTokenPermissions: () => string[]
   login: (redirectUri?: string) => void
   logout: () => Promise<void>
   forceTokenRefresh: () => Promise<void>
@@ -25,6 +27,7 @@ export const KeycloakContext = createContext<KeycloakContextType>({
   isLoggingOut: false,
   initError: null,
   tokenIssuedAt: null,
+  getTokenPermissions: () => [],
   login: () => {},
   logout: async () => {},
   forceTokenRefresh: async () => {},
@@ -113,6 +116,12 @@ export const KeycloakProvider: React.FC<{
       setIsAuthenticated(true)
     },
     [setUser, setPermissions, clearLocalSession],
+  )
+
+  // Reads the instance, not React state, so it always matches the permissions of the same token update
+  const getTokenPermissions = useCallback(
+    () => keycloakRef.current?.resourceAccess?.['prompt-server']?.roles ?? [],
+    [],
   )
 
   // Also drops the in-memory tokens, so the tab cannot silently refresh itself back
@@ -229,6 +238,7 @@ export const KeycloakProvider: React.FC<{
         isLoggingOut,
         initError,
         tokenIssuedAt,
+        getTokenPermissions,
         login,
         logout,
         forceTokenRefresh,

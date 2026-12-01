@@ -165,7 +165,7 @@ export function CourseConfigurator() {
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           isValidConnection={useValidation()}
-          colorMode={theme}
+          forceColorMode={theme === 'system' ? undefined : theme}
           nodesDraggable={canEdit}
           nodesConnectable={canEdit}
           connectOnClick={canEdit}

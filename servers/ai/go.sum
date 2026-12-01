@@ -149,8 +149,8 @@ github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINE
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 h1:o4JXh1EVt9k/+g42oCprj/FisM4qX9L3sZB3upGN2ZU=
 github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55/go.mod h1:OmDBASR4679mdNQnz2pUhc2G8CO2JrUAVFDRBDP/hJE=
-github.com/prompt-edu/prompt-sdk v1.7.1-0.20261123144412-ceff400b65e3 h1:QfDBnh4vwLVmehkhNkU3yaLxPd18hnrGcNS/tm5BdmU=
-github.com/prompt-edu/prompt-sdk v1.7.1-0.20261123144412-ceff400b65e3/go.mod h1:gn+Y4WGWdZxdXTTDtT9IsePct89bFYndD0426beH2xQ=
+github.com/prompt-edu/prompt-sdk v1.7.1-0.20261201151324-63ae672a0430 h1:TTEtVARjRN8IO4kICiHjJ4SzJXBqpWbWalOwUTHLOx0=
+github.com/prompt-edu/prompt-sdk v1.7.1-0.20261201151324-63ae672a0430/go.mod h1:gn+Y4WGWdZxdXTTDtT9IsePct89bFYndD0426beH2xQ=
 github.com/quic-go/qpack v0.6.0 h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=
 github.com/quic-go/qpack v0.6.0/go.mod h1:lUpLKChi8njB4ty2bFLX2x4gzDqXwUpaO1DP9qMDZII=
 github.com/quic-go/quic-go v0.59.1 h1:0Gmua0HW1Tv7ANR7hUYwRyD0MG5OJfgvYSZasGZzBic=

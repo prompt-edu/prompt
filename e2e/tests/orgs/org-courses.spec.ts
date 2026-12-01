@@ -43,6 +43,7 @@ test.beforeAll(async () => {
   await asRole('admin', async (admin) => {
     const courseName = unique('OrgCourse')
     const templateName = unique('OrgTemplate')
+    // Each course is tracked right away, so a failed setup still cleans up what it created
     orgCourse = {
       id: await createCourseViaApi(admin, {
         name: courseName,
@@ -51,6 +52,7 @@ test.beforeAll(async () => {
       }),
       name: courseName,
     }
+    created.push(orgCourse.id)
     orgTemplate = {
       id: await createCourseViaApi(admin, {
         name: templateName,
@@ -60,8 +62,8 @@ test.beforeAll(async () => {
       }),
       name: templateName,
     }
+    created.push(orgTemplate.id)
   })
-  created.push(orgCourse.id, orgTemplate.id)
 })
 
 test.afterAll(async () => {

@@ -2,18 +2,21 @@ name: Generator Smoke Test
 
 # Scaffolds a throwaway course phase with scripts/new-course-phase.sh to catch
 # silent rot: the script depends on exact anchor strings in the core client,
-# docker-compose.yml, Makefile, and the CI matrices, and nothing else exercises it.
+# docker-compose.yml, Makefile, and the CI module registry, and on the layout of
+# prompt-edu/prompt-example-phase, and nothing else exercises it. Pull requests
+# scaffold from the commit the script pins; the weekly run scaffolds from that
+# repository's main, so a change there shows up before the pin is bumped.
 
 on:
   pull_request:
     paths:
       - "scripts/new-course-phase.sh"
-      - "clients/example_component/**"
+      - "scripts/new-course-phase/**"
+      - "clients/Dockerfile"
+      - "clients/core/.dockerignore"
       - "clients/shared/**"
-      - "servers/example_server/**"
       - "clients/core/rspack.config.mjs"
       - "clients/core/remotes.config.mjs"
-      - "clients/core/src/App.tsx"
       - "clients/core/src/managementConsole/PhaseMapping/**"
       - "clients/core/public/env.js"
       - "clients/core/public/env.template.js"
@@ -27,6 +30,9 @@ on:
       - "scripts/ci-changes.mjs"
       - "scripts/ci-changes.test.mjs"
       - ".github/workflows/generator-smoke.yml"
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -51,6 +57,8 @@ jobs:
         env:
           # the generator adds a workspace, so the lockfile must be writable
           YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+          # empty outside the weekly run, so the script falls back to its pinned commit
+          PHASE_TEMPLATE_REF: ${{ github.event_name == 'schedule' && 'main' || '' }}
         run: scripts/new-course-phase.sh ci_smoke 3990 8990 5490
       - name: Validate docker-compose config
         run: |

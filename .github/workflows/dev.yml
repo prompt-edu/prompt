@@ -189,7 +189,6 @@ jobs:
     with:
       environment: prompt-dev-vm
       core_image_tag: ${{ needs.build-clients.outputs.core_image_tag || 'main' }}
-      example_image_tag: ${{ needs.build-clients.outputs.example_image_tag || 'main' }}
       interview_image_tag: ${{ needs.build-clients.outputs.interview_image_tag || 'main' }}
       matching_image_tag: ${{ needs.build-clients.outputs.matching_image_tag || 'main' }}
       assessment_image_tag: ${{ needs.build-clients.outputs.assessment_image_tag || 'main' }}

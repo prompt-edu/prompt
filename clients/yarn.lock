@@ -7150,15 +7150,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"example_component@workspace:example_component":
-  version: 0.0.0-use.local
-  resolution: "example_component@workspace:example_component"
-  dependencies:
-    "@rspack/cli": "npm:^2.3.3"
-    "@rspack/core": "npm:^2.3.3"
-  languageName: unknown
-  linkType: soft
-
 "execa@npm:10.2.1":
   version: 10.2.1
   resolution: "execa@npm:10.2.1"

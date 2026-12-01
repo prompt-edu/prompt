@@ -52,3 +52,31 @@ export const orgLecturerPermissions = (courses: Course[], ownOrgs: OwnOrg[]): st
     .filter((course) => adminOrgIDs.has(courseOrgID(course) ?? ''))
     .map((course) => getPermissionString(Role.COURSE_LECTURER, course.name, course.semesterTag))
 }
+
+// The token's roles plus the org Admins' Lecturer roles, derived anew, so a course that leaves an org
+// loses them while a Lecturer role the token holds stays
+export const withOrgLecturerPermissions = (
+  tokenPermissions: string[],
+  courses: Course[],
+  ownOrgs: OwnOrg[],
+): string[] => [...new Set([...tokenPermissions, ...orgLecturerPermissions(courses, ownOrgs)])]
+
+/**
+ * Mirrors the server on whether a new course must go into an org. Only PROMPT admins and lecturers
+ * create ungrouped courses. A copy may stay ungrouped unless it is made through an org role: the source
+ * is in an org and the caller is neither a PROMPT admin nor the source's Lecturer. Takes the token's
+ * own roles, since the Lecturer roles the console derives for org Admins are org access to the server.
+ */
+export const isNewCourseOrgRequired = (tokenPermissions: string[], source?: Course): boolean => {
+  const has = (role: string) => tokenPermissions.includes(role)
+  if (!hasAnyOrgRole(tokenPermissions) || has(Role.PROMPT_ADMIN)) {
+    return false
+  }
+  if (source === undefined) {
+    return !has(Role.PROMPT_LECTURER)
+  }
+  return (
+    courseOrgID(source) !== undefined &&
+    !has(getPermissionString(Role.COURSE_LECTURER, source.name, source.semesterTag))
+  )
+}

@@ -1,4 +1,5 @@
 import {
+  Button,
   FormControl,
   FormDescription,
   FormField,
@@ -44,8 +45,12 @@ export const OrgSelectField = <T extends OrgFormValues>({
   form,
   orgs,
   required,
+  isLoading,
+  isError,
+  retry,
 }: OrgSelectFieldProps<T>) => {
-  if (orgs.length === 0) {
+  // A required org shows while the orgs load or fail, so the form never goes on without one
+  if (orgs.length === 0 && !required) {
     return null
   }
   return (
@@ -58,12 +63,13 @@ export const OrgSelectField = <T extends OrgFormValues>({
             Org {!required && <span className='text-muted-foreground font-normal'>(optional)</span>}
           </FormLabel>
           <Select
+            disabled={isLoading || isError}
             onValueChange={(value) => field.onChange(value === NO_ORG ? undefined : value)}
             value={field.value ?? (required ? '' : NO_ORG)}
           >
             <FormControl>
-              <SelectTrigger>
-                <SelectValue placeholder='Choose an org' />
+              <SelectTrigger aria-required={required}>
+                <SelectValue placeholder={isLoading ? 'Loading your orgs...' : 'Choose an org'} />
               </SelectTrigger>
             </FormControl>
             <SelectContent>
@@ -75,7 +81,16 @@ export const OrgSelectField = <T extends OrgFormValues>({
               ))}
             </SelectContent>
           </Select>
-          <FormDescription>The Admins of the org manage all of its courses.</FormDescription>
+          {isError ? (
+            <div className='flex items-center gap-2 text-sm text-destructive'>
+              <span>Could not load your orgs.</span>
+              <Button type='button' variant='outline' size='sm' onClick={() => retry()}>
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <FormDescription>The Admins of the org manage all of its courses.</FormDescription>
+          )}
           <FormMessage />
         </FormItem>
       )}

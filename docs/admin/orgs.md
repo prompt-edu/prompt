@@ -50,8 +50,9 @@ A course can belong to one org. What the org's roles grant on its courses:
   course list and in the **Courses** card of the org's page.
 - **Members** create courses in the org, also from its templates. Whoever creates a course becomes
   its Lecturer, as before.
-- Users with only org roles must choose an org when they create or copy a course; PROMPT
-  administrators and lecturers can still create courses without one.
+- Users with only org roles must choose an org when they create a course, or when they copy a
+  course of an org they are not a Lecturer of; PROMPT administrators and lecturers can still create
+  courses without one.
 
 Only PROMPT administrators assign a course to an org, change its org, or remove it from its org, in
 the **Org** card of the course's settings. So nobody claims a course for their org. Each change is

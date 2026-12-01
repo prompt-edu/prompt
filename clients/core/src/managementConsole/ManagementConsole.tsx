@@ -24,7 +24,7 @@ import { AppSidebar } from './layout/Sidebar/AppSidebar'
 import { NavUserMenu } from './layout/Sidebar/CourseSwitchSidebar/components/NavUserMenu'
 import CourseNotFound from './shared/components/CourseNotFound'
 import { EmptyPage } from './shared/components/EmptyPage'
-import { orgLecturerPermissions } from './shared/utils/orgRoles'
+import { withOrgLecturerPermissions } from './shared/utils/orgRoles'
 
 export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => (
   <RequireAuth>
@@ -33,7 +33,7 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
 )
 
 const ManagementConsole = ({ children }: { children?: React.ReactNode }) => {
-  const { logout } = useKeycloak()
+  const { logout, getTokenPermissions } = useKeycloak()
   const { user, permissions, setPermissions } = useAuthStore()
   const { courseId } = useParams<{ courseId: string }>()
   const hasChildren = React.Children.count(children) > 0
@@ -87,15 +87,21 @@ const ManagementConsole = ({ children }: { children?: React.ReactNode }) => {
     }
   }, [fetchedCourses, setCourses])
 
-  // The token refresh replaces the permissions, so this adds the org Admins' Lecturer roles again
+  // The token refresh replaces the permissions and a course may leave an org, so the org Admins'
+  // Lecturer roles are derived anew from the token's own roles
   useEffect(() => {
-    const missing = orgLecturerPermissions(fetchedCourses ?? [], ownOrgs ?? []).filter(
-      (permission) => !permissions.includes(permission),
+    const effective = withOrgLecturerPermissions(
+      getTokenPermissions(),
+      fetchedCourses ?? [],
+      ownOrgs ?? [],
     )
-    if (missing.length > 0) {
-      setPermissions([...permissions, ...missing])
+    if (
+      effective.length !== permissions.length ||
+      effective.some((permission) => !permissions.includes(permission))
+    ) {
+      setPermissions(effective)
     }
-  }, [fetchedCourses, ownOrgs, permissions, setPermissions])
+  }, [fetchedCourses, ownOrgs, permissions, getTokenPermissions, setPermissions])
 
   useEffect(() => {
     if (fetchedOwnCourseIDs) {

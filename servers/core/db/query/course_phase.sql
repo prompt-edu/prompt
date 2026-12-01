@@ -51,6 +51,11 @@ WHERE mdg.to_course_phase_id = $1
 -- matched the same way as the applicationAnswers projection in course_phase_participation.sql.
 SELECT mdg.from_course_phase_id
 FROM participation_data_dependency_graph mdg
+JOIN course_phase cp
+  ON cp.id = mdg.from_course_phase_id
+JOIN course_phase_type cpt
+  ON cpt.id = cp.course_phase_type_id
+ AND cpt.name = 'Application'
 JOIN course_phase_type_participation_provided_output_dto po
   ON po.id = mdg.from_course_phase_DTO_id
 WHERE mdg.to_course_phase_id = $1

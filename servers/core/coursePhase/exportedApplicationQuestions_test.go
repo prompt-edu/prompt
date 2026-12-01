@@ -83,6 +83,29 @@ func (suite *ExportedApplicationQuestionsTestSuite) TestPhaseWithoutApplicationA
 	}
 }
 
+func (suite *ExportedApplicationQuestionsTestSuite) TestIgnoresApplicationAnswersFromOtherPhaseTypes() {
+	// An edge that carries the applicationAnswers DTO from the Interview phase is not a source:
+	// only an Application phase passes its answers on.
+	_, err := suite.coursePhaseService.conn.Exec(suite.ctx, `
+		INSERT INTO participation_data_dependency_graph
+			(from_course_phase_id, to_course_phase_id, from_course_phase_dto_id, to_course_phase_dto_id)
+		VALUES ($1, $2, 'c36c1d63-8cf5-4f32-a5c6-8ed9794f0896', '9178c9dd-4356-4f8e-984d-02f76540d55d')`,
+		interviewPhaseID, matchingPhaseID)
+	assert.NoError(suite.T(), err)
+	defer func() {
+		_, err := suite.coursePhaseService.conn.Exec(suite.ctx, `
+			DELETE FROM participation_data_dependency_graph
+			WHERE from_course_phase_id = $1 AND to_course_phase_id = $2`,
+			interviewPhaseID, matchingPhaseID)
+		assert.NoError(suite.T(), err)
+	}()
+
+	exported, err := suite.coursePhaseService.GetExportedApplicationQuestions(suite.ctx, matchingPhaseID)
+	assert.NoError(suite.T(), err)
+	assert.Nil(suite.T(), exported.ApplicationCoursePhaseID)
+	assert.Empty(suite.T(), exported.Questions)
+}
+
 func (suite *ExportedApplicationQuestionsTestSuite) TestRoute() {
 	req := httptest.NewRequest(http.MethodGet, "/api/course_phases/"+interviewPhaseID.String()+"/exported_application_questions", nil)
 	w := httptest.NewRecorder()

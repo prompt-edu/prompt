@@ -92,7 +92,9 @@ Compose the release notes using the following structure. Use clear, friendly lan
 
 ### Categorisation guide
 
-Use the PR title tags (backtick-wrapped prefixes like `` `Application` ``, `` `Interview` ``) to assign PRs to sections:
+Use the PR title tags (backtick-wrapped prefixes like `` `Application` ``, `` `Interview` ``) to assign PRs to sections.
+Newer PRs use Conventional Commit titles instead, with the area as the scope (`fix(team-allocation): ...`): map the scope to
+the matching tag below, and a scope-less `docs`, `ci`, `build`, `test` or `chore` PR to Development & Internal:
 
 | Section | Tags |
 |---|---|

@@ -19,6 +19,7 @@ import { SelfEvaluationPage } from '../src/assessment/pages/EvaluationPages/Self
 import { TutorEvaluationPage } from '../src/assessment/pages/EvaluationPages/TutorEvaluationPage'
 import { EvaluationParticipantResultsPage } from '../src/assessment/pages/EvaluationParticipantResultsPage/EvaluationParticipantResultsPage'
 import { EvaluationParticipantsOverviewPage } from '../src/assessment/pages/EvaluationParticipantResultsPage/EvaluationParticipantsOverviewPage'
+import { MyTutorEvaluationResultsPage } from '../src/assessment/pages/MyTutorEvaluationResultsPage/MyTutorEvaluationResultsPage'
 import { SchemaConfigurationPage } from '../src/assessment/pages/SchemaConfigurationPage/SchemaConfigurationPage'
 import { SettingsPage } from '../src/assessment/pages/SettingsPage/SettingsPage'
 import { TutorEvaluationResultsPage } from '../src/assessment/pages/TutorEvaluationResultsPage/TutorEvaluationResultsPage'
@@ -54,9 +55,14 @@ const routes: ExtendedRouteObject[] = [
     ],
   },
   {
+    path: '/tutor-results',
+    element: <MyTutorEvaluationResultsPage />,
+    requiredPermissions: EDITOR_ROLES,
+  },
+  {
     path: '/results',
     element: (
-      <EvaluationDataShell>
+      <EvaluationDataShell hideNonStudentAlert>
         <EvaluationResultsPage />
       </EvaluationDataShell>
     ),

@@ -29,6 +29,22 @@ export const SEEDED_COURSES = {
   },
 }
 
+// The demo org. Its Admin and Member are the Keycloak users `org-admin` and
+// `org-member`, through the realm's /Orgs/demo-chair groups.
+export const SEEDED_ORG = {
+  id: '7a000001-0000-0000-0000-000000000001',
+  name: 'Demo Chair',
+  slug: 'demo-chair',
+  // The details seed/core.sql gives the org, for tests that change and restore them
+  details: {
+    name: 'Demo Chair',
+    school: 'School of Computation, Information and Technology',
+    university: 'Technical University of Munich',
+    website: 'https://aet.cit.tum.de',
+    contactEmail: 'demo-chair@example.com',
+  },
+}
+
 // Total non-template courses present in the seed: the four fixture courses below,
 // `iPraktikumWelcome` (which owns the welcome-text Application phase), and
 // `iPraktikumDemo`, the populated demo course the seed adds for local
@@ -80,6 +96,19 @@ export const SELF_TEAM_ALLOCATION_FOREIGN_PHASE_ID = 'aaaa3333-0000-0000-0000-00
 // student journey's phase when spec files run in parallel workers.
 export const SELF_TEAM_ALLOCATION_OVERVIEW_PHASE_ID = 'aaaa4444-0000-0000-0000-0000000000a4'
 
+// Standalone Self Team Allocation phase on fullCourse (no graph edge, navigate by
+// URL): course-editor leads Team Lovelace (Stan + Selma) and Team Turing (Niclas)
+// under the tutor id ledTutorId, and Team Hamilton (Test Test) has no tutor.
+export const SELF_TEAM_ALLOCATION_TUTOR_SCOPE = {
+  phaseId: 'aaaa7777-0000-0000-0000-0000000000a7',
+  ledTutorId: 'a0000005-0000-0000-0000-000000000005',
+  teams: {
+    lovelace: { id: '2d000001-0000-0000-0000-000000000001', name: 'Team Lovelace' },
+    turing: { id: '2d000002-0000-0000-0000-000000000002', name: 'Team Turing' },
+    hamilton: { id: '2d000003-0000-0000-0000-000000000003', name: 'Team Hamilton' },
+  },
+}
+
 // Students matching the Keycloak users (see e2e/keycloak/realm.json attributes).
 export const SEEDED_PHASE_STUDENTS = {
   student: { firstName: 'Stan', lastName: 'Stan' },
@@ -112,12 +141,19 @@ export const TEAM_ALLOCATION_STUDENT_PHASE_ID = 'b3000003-0000-0000-0000-0000000
 // students must be rejected (negative auth fixture).
 export const TEAM_ALLOCATION_FOREIGN_PHASE_ID = 'b3000002-0000-0000-0000-000000000002'
 
-// Standalone Team Allocation phase on fullCourse where course-editor tutors
-// Team Lovelace (Stan + Selma) and Team Turing holds Niclas + Test Test. It
-// feeds ASSESSMENT_FIXTURE_PHASES.tutorScope, so specs must not change it.
+// Standalone Team Allocation phase on fullCourse behind TUTOR_SCOPE_PARTICIPANTS:
+// course-editor leads Team Lovelace (Stan + Selma) and Team Turing (Niclas) under
+// the tutor id ledTutorId, a coach also tutors Team Lovelace, and Team Hamilton
+// (Test Test) has no tutor. It feeds ASSESSMENT_FIXTURE_PHASES.tutorScope, so a
+// spec that changes the lead (tutor-teams.spec.ts) must restore it afterwards.
 export const TEAM_ALLOCATION_TUTOR_SCOPE = {
   phaseId: 'b3000004-0000-0000-0000-000000000004',
-  ownTeamId: '3a000003-0000-0000-0000-000000000003',
+  ledTutorId: 'a0000005-0000-0000-0000-000000000005',
+  teams: {
+    lovelace: { id: '3a000003-0000-0000-0000-000000000003', name: 'Team Lovelace' },
+    turing: { id: '3a000004-0000-0000-0000-000000000004', name: 'Team Turing' },
+    hamilton: { id: '3a000006-0000-0000-0000-000000000006', name: 'Team Hamilton' },
+  },
 }
 
 // Standalone Assessment phases on fullCourse (no graph edges, so they are not
@@ -128,7 +164,12 @@ export const TEAM_ALLOCATION_TUTOR_SCOPE = {
 // `selfEvaluation` by the self-evaluation spec (Stan participates),
 // `print` by the print spec (Stan participates), `gradeExport` by the grade
 // export spec (Stan participates), and `evaluationOnly` by the evaluation-only
-// spec (Stan participates), which flips assessment_enabled off.
+// spec (Stan participates), which flips assessment_enabled off. `tutorScope`
+// also serves the participant navigation spec, which only reads it. `tutorResults`
+// belongs to the tutor results spec: Stan + Selma participate, and its teams come
+// from TEAM_ALLOCATION_TUTOR_SCOPE, so course-editor is their tutor.
+// `tutorNavigation` belongs to the tutor navigation spec: no participants, and its
+// teams come from TEAM_ALLOCATION_TUTOR_SCOPE, whose two tutors fill three rows.
 export const ASSESSMENT_FIXTURE_PHASES = {
   visibility: 'd0000006-0000-0000-0000-000000000006',
   selfEvaluation: 'd0000007-0000-0000-0000-000000000007',
@@ -137,18 +178,40 @@ export const ASSESSMENT_FIXTURE_PHASES = {
   evaluationOnly: 'd0000013-0000-0000-0000-000000000013',
   tutorScope: 'd0000018-0000-0000-0000-000000000018',
   otherTutor: 'd0000019-0000-0000-0000-000000000019',
+  tutorResults: 'd000001a-0000-0000-0000-00000000001a',
+  tutorNavigation: 'd000001b-0000-0000-0000-00000000001b',
+}
+
+// The tutor record course-editor (Eduard Eduard, login co69edt) has in
+// TEAM_ALLOCATION_TUTOR_SCOPE: the id students evaluate as their tutor.
+export const TUTOR_SCOPE_TUTOR = {
+  name: 'Eduard Eduard',
+  id: 'a0000005-0000-0000-0000-000000000005',
 }
 
 // Participants of ASSESSMENT_FIXTURE_PHASES.tutorScope. Its teams come from the
-// standalone Team Allocation phase b3000004, where course-editor tutors Team
-// Lovelace only and New Test user is unallocated.
+// standalone Team Allocation phase TEAM_ALLOCATION_TUTOR_SCOPE.phaseId, where
+// course-editor is a project lead of Team Lovelace and Team Turing (not Team
+// Hamilton) and New Test user is unallocated.
 export const TUTOR_SCOPE_PARTICIPANTS = {
   ownTeam: [
-    { name: 'Stan Stan', courseParticipationId: 'a0000001-0000-0000-0000-000000000001' },
-    { name: 'Selma Second', courseParticipationId: 'ca000008-0000-4000-8000-000000000008' },
+    {
+      name: 'Stan Stan',
+      courseParticipationId: 'a0000001-0000-0000-0000-000000000001',
+      team: 'Team Lovelace',
+    },
+    {
+      name: 'Selma Second',
+      courseParticipationId: 'ca000008-0000-4000-8000-000000000008',
+      team: 'Team Lovelace',
+    },
+    {
+      name: 'Niclas Heun',
+      courseParticipationId: 'a0000002-0000-0000-0000-000000000002',
+      team: 'Team Turing',
+    },
   ],
   hidden: [
-    { name: 'Niclas Heun', courseParticipationId: 'a0000002-0000-0000-0000-000000000002' },
     { name: 'Test Test', courseParticipationId: 'a0000004-0000-0000-0000-000000000004' },
     { name: 'New Test user', courseParticipationId: 'a0000006-0000-0000-0000-000000000006' },
   ],

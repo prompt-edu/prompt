@@ -1,28 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Button,
   Card,
   CardContent,
   ErrorPage,
   getStudentName,
+  ParticipantNavigation,
   QueryGate,
+  StickyHeader,
 } from '@tumaet/prompt-ui-components'
-import { Printer } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { AssessmentType } from '../../interfaces/assessmentType'
 import { assessmentApi } from '../../network/api'
 import { assessmentKeys } from '../../network/cache'
-import { EvaluationHeader } from '../components/EvaluationHeader'
+import { DownloadPdfButton } from '../components/DownloadPdfButton'
+import { ScoreBadges } from '../components/EvaluationScore'
 import { FeedbackItemDisplayPanel } from '../components/FeedbackItemDisplayPanel/FeedbackItemDisplayPanel'
+import { ParticipantProfile } from '../components/ParticipantProfile'
 import { PrintReport } from '../components/PrintReport/PrintReport'
 import { useGetAllTeams } from '../hooks/useGetAllTeams'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { useGetCoursePhaseParticipations } from '../hooks/useGetCoursePhaseParticipations'
 import { useGetEvaluationCategoriesWithCompetencies } from '../hooks/useGetEvaluationCategoriesWithCompetencies'
+import { useParticipantNavigation } from '../hooks/useParticipantNavigation'
 import { CategoryEvaluation } from '../TutorEvaluationResultsPage/components/CategoryEvaluation'
+import { personFileBaseName } from '../utils/bulkExport/zipFiles'
+import { getScoreLevelsFromEvaluations } from '../utils/getScoreLevelsFromEvaluations'
 import { getTeamMemberName } from '../utils/getTeamMemberName'
-import { printPage } from '../utils/printPage'
 
 interface EvaluationParticipantResultsPageProps {
   assessmentType: AssessmentType.SELF | AssessmentType.PEER
@@ -38,6 +42,7 @@ export const EvaluationParticipantResultsPage = ({
 
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
   const { data: participations } = useGetCoursePhaseParticipations()
+  const { orderedParticipations, navigateToParticipation } = useParticipantNavigation()
   const { data: teams } = useGetAllTeams()
   const { data: selfEvaluationCategories } = useGetEvaluationCategoriesWithCompetencies(
     AssessmentType.SELF,
@@ -69,6 +74,10 @@ export const EvaluationParticipantResultsPage = ({
   })
 
   const evaluations = evaluationsQuery.data ?? []
+  const score = useMemo(
+    () => getScoreLevelsFromEvaluations(evaluations, assessmentType)[0],
+    [evaluations, assessmentType],
+  )
   const feedbackItems = feedbackItemsQuery.data ?? []
 
   const participant = useMemo(
@@ -81,8 +90,7 @@ export const EvaluationParticipantResultsPage = ({
 
   const categories =
     assessmentType === AssessmentType.SELF ? selfEvaluationCategories : peerEvaluationCategories
-  const pageTitle =
-    assessmentType === AssessmentType.SELF ? 'Self Evaluation Results' : 'Peer Evaluation Results'
+  const pageLabel = assessmentType === AssessmentType.SELF ? 'Self Evaluation' : 'Peer Evaluation'
 
   const evaluationsByCategory = useMemo(
     () =>
@@ -142,9 +150,30 @@ export const EvaluationParticipantResultsPage = ({
         return (
           <>
             <div className='space-y-4 print:hidden'>
-              <EvaluationHeader>
-                {pageTitle} for {studentName}
-              </EvaluationHeader>
+              <StickyHeader
+                floating
+                expandedContent={
+                  <ParticipantProfile
+                    courseParticipationId={participant.courseParticipationID}
+                    person={participant.student}
+                    studyDetails={participant.student}
+                    label={pageLabel}
+                  >
+                    <ScoreBadges score={score} />
+                  </ParticipantProfile>
+                }
+              >
+                {(docked) => (
+                  <ParticipantNavigation
+                    participants={orderedParticipations}
+                    currentId={courseParticipationID}
+                    onNavigate={navigateToParticipation}
+                    compact={docked}
+                  >
+                    <ScoreBadges score={score} />
+                  </ParticipantNavigation>
+                )}
+              </StickyHeader>
 
               {categories.length === 0 ? (
                 <Card>
@@ -184,16 +213,15 @@ export const EvaluationParticipantResultsPage = ({
 
               {categories.length > 0 && (
                 <div className='flex justify-end pt-4'>
-                  <Button variant='outline' onClick={printPage} className='gap-2'>
-                    <Printer className='h-4 w-4' />
-                    PDF / Print
-                  </Button>
+                  <DownloadPdfButton
+                    fileName={`${assessmentType}_evaluation_${personFileBaseName(participant.student)}.pdf`}
+                  />
                 </div>
               )}
             </div>
 
             <PrintReport
-              title={`${pageTitle} for ${studentName}`}
+              title={`${pageLabel} Results for ${studentName}`}
               subtitle={teamName}
               meta={
                 evaluatorCount > 1 ? (

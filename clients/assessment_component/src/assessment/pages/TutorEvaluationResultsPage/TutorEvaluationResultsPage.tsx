@@ -1,34 +1,35 @@
 import {
-  Button,
+  Badge,
   Card,
   CardContent,
   ErrorPage,
-  getStudentName,
+  ParticipantNavigation,
   QueryGate,
+  StickyHeader,
 } from '@tumaet/prompt-ui-components'
-import { ChevronLeft, ChevronRight, Printer } from 'lucide-react'
 import { useMemo } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { AssessmentType } from '../../interfaces/assessmentType'
-import { EvaluationHeader } from '../components/EvaluationHeader'
+import { DownloadPdfButton } from '../components/DownloadPdfButton'
+import { ScoreBadges } from '../components/EvaluationScore'
 import { FeedbackItemDisplayPanel } from '../components/FeedbackItemDisplayPanel/FeedbackItemDisplayPanel'
-import { PrintReport } from '../components/PrintReport/PrintReport'
+import { ParticipantProfile } from '../components/ParticipantProfile'
 import { useGetAllTeams } from '../hooks/useGetAllTeams'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { useGetEvaluationCategoriesWithCompetencies } from '../hooks/useGetEvaluationCategoriesWithCompetencies'
 import { getTutorLabel } from '../hooks/useTutorLabel'
-import { getTeamMemberName } from '../utils/getTeamMemberName'
+import { personFileBaseName } from '../utils/bulkExport/zipFiles'
+import { getScoreLevelsFromEvaluations } from '../utils/getScoreLevelsFromEvaluations'
 import { getTeamNamesOfTutor } from '../utils/getTutorRows'
-import { printPage } from '../utils/printPage'
 import { CategoryEvaluation } from './components/CategoryEvaluation'
+import { TutorEvaluationReport } from './components/TutorEvaluationReport'
 import { useGetEvaluationsForTutorInPhase } from './hooks/useGetEvaluationsForTutorInPhase'
 import { useGetFeedbackItemsForTutorInPhase } from './hooks/useGetFeedbackItemsForTutorInPhase'
 import { useTutorNavigation } from './hooks/useTutorNavigation'
 
 export const TutorEvaluationResultsPage = () => {
   const { tutorId } = useParams<{ tutorId: string }>()
-  const navigate = useNavigate()
-  const { prevTutor, nextTutor } = useTutorNavigation()
+  const { orderedTutors, navigateToTutor } = useTutorNavigation()
 
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
   const tutorLabel = getTutorLabel(coursePhaseConfig)
@@ -70,21 +71,6 @@ export const TutorEvaluationResultsPage = () => {
     return feedbackItems.filter((item) => item.feedbackType === 'negative')
   }, [feedbackItems])
 
-  const reportScores = useMemo(
-    () =>
-      tutorEvaluations.map((evaluation) => ({
-        ...evaluation,
-        authorName: getTeamMemberName(teams, evaluation.authorCourseParticipationID),
-      })),
-    [teams, tutorEvaluations],
-  )
-
-  const evaluatorCount = useMemo(
-    () =>
-      new Set(tutorEvaluations.map((evaluation) => evaluation.authorCourseParticipationID)).size,
-    [tutorEvaluations],
-  )
-
   return (
     <QueryGate queries={[evaluationsQuery, feedbackItemsQuery]}>
       {() => {
@@ -92,39 +78,45 @@ export const TutorEvaluationResultsPage = () => {
           return <ErrorPage message={`The requested ${tutorLabel.text} could not be found.`} />
         }
 
+        const badges = (
+          <>
+            {tutor.teamNames.map((teamName) => (
+              <Badge key={teamName} variant='outline'>
+                {teamName}
+              </Badge>
+            ))}
+            <ScoreBadges
+              score={getScoreLevelsFromEvaluations(tutorEvaluations, AssessmentType.TUTOR)[0]}
+            />
+          </>
+        )
+
         return (
           <>
             <div className='space-y-4 print:hidden'>
-              <EvaluationHeader
-                previousAction={
-                  prevTutor && (
-                    <Button
-                      variant='outline'
-                      className='h-10 shrink-0'
-                      aria-label={`Navigate to previous ${tutorLabel.text}: ${getStudentName(prevTutor)}`}
-                      onClick={() => navigate(`../${prevTutor.id}`, { relative: 'path' })}
-                    >
-                      <ChevronLeft className='h-4 w-4' />
-                      <span className='hidden md:inline'>{getStudentName(prevTutor)}</span>
-                    </Button>
-                  )
-                }
-                nextAction={
-                  nextTutor && (
-                    <Button
-                      variant='outline'
-                      className='h-10 shrink-0'
-                      aria-label={`Navigate to next ${tutorLabel.text}: ${getStudentName(nextTutor)}`}
-                      onClick={() => navigate(`../${nextTutor.id}`, { relative: 'path' })}
-                    >
-                      <span className='hidden md:inline'>{getStudentName(nextTutor)}</span>
-                      <ChevronRight className='h-4 w-4' />
-                    </Button>
-                  )
+              <StickyHeader
+                floating
+                expandedContent={
+                  <ParticipantProfile
+                    courseParticipationId={tutor.id}
+                    person={tutor}
+                    label={`${tutorLabel.title} Evaluation`}
+                  >
+                    {badges}
+                  </ParticipantProfile>
                 }
               >
-                {tutorLabel.title} Evaluation Results for {getStudentName(tutor)}
-              </EvaluationHeader>
+                {(docked) => (
+                  <ParticipantNavigation
+                    participants={orderedTutors}
+                    currentId={tutorId}
+                    onNavigate={navigateToTutor}
+                    compact={docked}
+                  >
+                    {badges}
+                  </ParticipantNavigation>
+                )}
+              </StickyHeader>
 
               {tutorEvaluationCategories.length === 0 ? (
                 <Card>
@@ -169,27 +161,21 @@ export const TutorEvaluationResultsPage = () => {
 
               {tutorEvaluationCategories.length > 0 && (
                 <div className='flex justify-end pt-4'>
-                  <Button variant='outline' onClick={printPage} className='gap-2'>
-                    <Printer className='h-4 w-4' />
-                    PDF / Print
-                  </Button>
+                  <DownloadPdfButton
+                    fileName={`tutor_evaluation_${personFileBaseName(tutor)}.pdf`}
+                  />
                 </div>
               )}
             </div>
 
-            <PrintReport
-              title={`${tutorLabel.title} Evaluation Results for ${getStudentName(tutor)}`}
+            <TutorEvaluationReport
+              tutor={tutor}
               subtitle={tutor.teamNames.join(', ')}
-              meta={
-                evaluatorCount > 1 ? (
-                  <span>
-                    <strong>Evaluators:</strong> {evaluatorCount}
-                  </span>
-                ) : undefined
-              }
+              tutorTitle={tutorLabel.title}
               categories={tutorEvaluationCategories}
-              scores={reportScores}
+              evaluations={tutorEvaluations}
               feedbackItems={feedbackItems}
+              teams={teams}
             />
           </>
         )

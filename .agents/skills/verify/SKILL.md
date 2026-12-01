@@ -66,6 +66,19 @@ an explicit `.playwright-mcp/<name>` or the file lands in the working tree, wher
 `git status` catches it. Always report what you observed, and show a screenshot of the
 changed surface.
 
+A visible change that will ship in a PR gets its PR screenshots now, from a seeded verify
+stack only: the repo is public and uploaded images stay readable for good. Take each
+changed state at desktop width, and pages students open on their phones also at 390×844
+(`browser_resize`), once on `origin/main` and once on the branch, saved as
+`.playwright-mcp/pr-screenshots/<branch>/<NN>-<state>-<desktop|phone>-before.png` and
+`-after.png` (`mkdir -p` the folder first). The PR sets each
+pair side by side, so both sides need the same seed, viewport and steps. The before side
+runs from a detached worktree, which gets its own stack and ports next to this one:
+`git worktree add --detach .claude/worktrees/before-<branch> origin/main`, `make verify-up`
+there, the same steps against its client port, then `make verify-down` and
+`git worktree remove` it. A state only one side has gets only that shot. The `open-pr`
+skill uploads them.
+
 ## 3. Exercising real write paths
 
 A lecturer token drives any core API directly from the host, which beats hand-editing the
@@ -126,6 +139,13 @@ from the repo when done — `e2e/` is checked in.
 
 ## Gotchas
 
+- The Playwright MCP runs with `--isolated` (`.mcp.json`), so its Chrome profile lives in
+  memory and `browser_close` or a new session starts logged out. Keep the flag. A saved
+  profile checks every sign-in against leaked passwords, and the seeded accounts (username
+  equals password) fail that check: Chrome opens a "Change your password" dialog that is
+  modal to the tab and absent from page screenshots, and from then on the tab receives no
+  mouse input, so every `browser_click` silently does nothing. Give any other MCP client
+  that drives this stack (Codex's `config.toml`) `--isolated` as well.
 - `/management/**` and `/apply/:id/authenticated` sit behind `RequireAuth`, which asks
   Keycloak for a login when no session can be restored; the public pages never redirect,
   so enter through a management route when you need to log in.

@@ -43,14 +43,14 @@ func setupKeycloakRouter(router *gin.RouterGroup, s *KeycloakRealmService, authM
 	keycloak.PUT("/group/:groupName/members/:userID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.addCourseStaffMember)
 	keycloak.DELETE("/group/:groupName/members/:userID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.removeCourseStaffMember)
 
-	// Realm-wide Keycloak user search. Not nested under :courseID because the
-	// query has no course context; permissionValidation.CheckAccessControlByRole
-	// matches CourseLecturer against any role suffix, so "is a lecturer of some
-	// course" passes without needing a courseID. Don't refactor this back under
-	// :courseID without re-checking that comment.
+	// Realm-wide Keycloak user search, for adding course staff and org members. Not nested under
+	// :courseID because the query has no course context; permissionValidation.CheckAccessControlByRole
+	// matches CourseLecturer against any role suffix, so "is a lecturer of some course" passes
+	// without needing a courseID, and OrgAdmin passes for an Admin of any org. Don't refactor this
+	// back under :courseID without re-checking that comment.
 	realmWide := router.Group("/keycloak", authMiddleware())
 	realmWide.GET("/users/search",
-		permissionValidation.CheckAccessControlByRole(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer),
+		permissionValidation.CheckAccessControlByRole(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.OrgAdmin),
 		s.searchKeycloakUsers,
 	)
 	// Service-account health probe for the admin system-status page.
@@ -87,7 +87,7 @@ func (s *KeycloakRealmService) createCustomGroup(c *gin.Context) {
 
 	id, err := s.AddCustomGroup(c, courseID, newGroupName.GroupName)
 	if err != nil {
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		writeServiceError(c, err)
 		return
 	}
 
@@ -248,9 +248,8 @@ func (s *KeycloakRealmService) addCourseStaffMember(c *gin.Context) {
 	}
 
 	groupName := c.Param("groupName")
-	targetUserID := c.Param("userID")
-	if targetUserID == "" {
-		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("userID is required"))
+	targetUserID, ok := staffMemberID(c)
+	if !ok {
 		return
 	}
 
@@ -290,9 +289,8 @@ func (s *KeycloakRealmService) removeCourseStaffMember(c *gin.Context) {
 	}
 
 	groupName := c.Param("groupName")
-	targetUserID := c.Param("userID")
-	if targetUserID == "" {
-		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("userID is required"))
+	targetUserID, ok := staffMemberID(c)
+	if !ok {
 		return
 	}
 
@@ -313,8 +311,22 @@ func (s *KeycloakRealmService) removeCourseStaffMember(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// staffMemberID returns the Keycloak user ID in the URL in its canonical form, or refuses the
+// request. Keycloak user IDs are UUIDs, so only a well-formed one is passed on to Keycloak. The
+// canonical form also keeps the self-removal guard from missing an uppercase spelling of the
+// caller's ID.
+func staffMemberID(c *gin.Context) (string, bool) {
+	userID, err := uuid.Parse(c.Param("userID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return "", false
+	}
+	return userID.String(), true
+}
+
 // searchKeycloakUsers godoc
-// @Summary Search Keycloak users by name, email, or username
+// @Summary Search Keycloak users by name, email, username, or university login
+// @Description Match the name, email and username as Keycloak's search does, and the university login exactly, ignoring case. The user with that login is listed first.
 // @Tags keycloak
 // @Produce json
 // @Param q query string true "Search query (>=2 characters)"

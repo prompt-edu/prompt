@@ -1,16 +1,18 @@
+import { PassStatus } from '@tumaet/prompt-shared-state'
 import {
   CoursePhaseParticipationsTable,
   ErrorPage,
   type ExtraParticipantColumn,
   ManagementPageHeader,
   type ParticipantRow,
+  PassStatusSummary,
   QueryGate,
   type RowAction,
   type TableFilter,
   useToast,
 } from '@tumaet/prompt-ui-components'
 import { isAxiosError } from 'axios'
-import { Lock, Unlock } from 'lucide-react'
+import { FileJson, FileText, Lock, Unlock } from 'lucide-react'
 import { useMemo, useRef } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AssessmentType } from '../../interfaces/assessmentType'
@@ -23,6 +25,7 @@ import { useGetAllScoreLevels } from '../hooks/useGetAllScoreLevels'
 import { useGetAllTeams } from '../hooks/useGetAllTeams'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { useGetCoursePhaseParticipations } from '../hooks/useGetCoursePhaseParticipations'
+import type { ParticipantDetailLocationState } from '../hooks/useParticipantNavigation'
 import { getTutorLabel } from '../hooks/useTutorLabel'
 import {
   createGradeSuggestionColumn,
@@ -41,6 +44,9 @@ import {
   summarizeMarkResult,
   summarizeUnmarkResult,
 } from './utils/completionActions'
+import { exportAssessmentsAsJson, exportAssessmentsAsPdf } from './utils/exportAssessments'
+
+const PASS_STATUS_LABELS = { [PassStatus.NOT_ASSESSED]: 'No pass status' }
 
 const toParticipationIDs = (rows: ParticipantRow[]) => rows.map((row) => row.courseParticipationID)
 
@@ -55,13 +61,17 @@ export const AssessmentParticipantsPage = () => {
   // shared table's onClickRowAction doesn't forward the event, so capture the modifier here
   const openInNewTabRef = useRef(false)
 
-  const openAssessment = (courseParticipationID: string) => {
-    const target = `${path}/${courseParticipationID}`
+  const openAssessment = (row: ParticipantRow, orderedRows: ParticipantRow[]) => {
+    const target = `${path}/${row.courseParticipationID}`
     if (openInNewTabRef.current) {
       window.open(`${window.location.origin}${target}`, '_blank', 'noopener,noreferrer')
       return
     }
-    navigate(target)
+    navigate(target, {
+      state: {
+        orderedParticipationIds: toParticipationIDs(orderedRows),
+      } satisfies ParticipantDetailLocationState,
+    })
   }
 
   const coursePhaseConfigQuery = useGetCoursePhaseConfig()
@@ -143,10 +153,23 @@ export const AssessmentParticipantsPage = () => {
   const { mutateAsync: unmarkAsCompleted } = useUnmarkAssessmentsAsCompleted()
   const deadline = coursePhaseConfig?.deadline
   const isDeadlinePassed = deadline ? new Date() > new Date(deadline) : false
+  const includeFeedback =
+    !!coursePhaseConfig?.selfEvaluationEnabled || !!coursePhaseConfig?.peerEvaluationEnabled
 
   const extraActions: RowAction<ParticipantRow>[] = useMemo(() => {
-    if (!assessmentEnabled) {
+    if (!assessmentEnabled || !phaseId) {
       return []
+    }
+    const runExport = async (exportFiles: () => Promise<void>) => {
+      try {
+        await exportFiles()
+      } catch (error) {
+        toast({
+          title: 'Export failed',
+          description: serverErrorMessage(error),
+          variant: 'destructive',
+        })
+      }
     }
     return [
       {
@@ -194,8 +217,20 @@ export const AssessmentParticipantsPage = () => {
           }
         },
       },
+      {
+        label: 'Export JSON',
+        icon: <FileJson className='h-4 w-4' />,
+        onAction: (rows) => runExport(() => exportAssessmentsAsJson(phaseId, rows)),
+      },
+      {
+        label: 'Export PDF',
+        icon: <FileText className='h-4 w-4' />,
+        onAction: (rows) => runExport(() => exportAssessmentsAsPdf(phaseId, rows, includeFeedback)),
+      },
     ]
   }, [
+    phaseId,
+    includeFeedback,
     assessmentEnabled,
     assessmentCompletions,
     isDeadlinePassed,
@@ -251,15 +286,18 @@ export const AssessmentParticipantsPage = () => {
             openInNewTabRef.current = e.metaKey || e.ctrlKey
           }}
         >
+          <PassStatusSummary
+            participations={participations ?? []}
+            passStatusLabels={PASS_STATUS_LABELS}
+            className='mb-4'
+          />
           <CoursePhaseParticipationsTable
             phaseId={phaseId}
             participants={participations ?? []}
             extraColumns={extraColumns}
             extraFilters={extraFilters}
             extraActions={extraActions}
-            onClickRowAction={
-              assessmentEnabled ? (row) => openAssessment(row.courseParticipationID) : undefined
-            }
+            onClickRowAction={assessmentEnabled ? openAssessment : undefined}
           />
         </div>
       </div>

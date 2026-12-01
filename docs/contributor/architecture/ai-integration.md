@@ -22,11 +22,14 @@ stored records are no longer purged, exported or erased.
 
 ![Component diagram of the AI integration](./img/ai-integration/ai-integration.svg)
 
-> The AI server, its database and the AI client run only with `AI_ENABLED=true`. The Assessment
-> client and server stand for any phase that uses AI. The planned components are tracked in #2285
-> (prompt-mcp) and #2286 (AI chat). The diagram is an [Apollon](https://apollon.aet.cit.tum.de)
-> model: import `img/ai-integration/ai-integration.json` there to edit it, then export JSON and SVG
-> again.
+> Phase servers reach Logos only through the AI server, which records every call in its audit log
+> database. The AI client, a micro-frontend loaded by the core client, browses these records. The
+> phase server and client stand for any phase that uses AI. The AI server, its database and the AI
+> client run only with `AI_ENABLED=true`. The MCP server is planned in #2285 (prompt-mcp, behind
+> `AI_MCP`): phase servers register their tools with it, and it executes them on behalf of external
+> MCP clients such as Claude Code. The diagram is an
+> [Apollon](https://apollon.aet.cit.tum.de) model: import `img/ai-integration/ai-integration.json`
+> there to edit it, then export JSON and SVG again.
 
 ## Decision Records
 
@@ -102,6 +105,12 @@ A stock OpenAI SDK works against the AI server: set `baseURL` to
 the service's name and key, the phase's Logos key and the feature as default headers
 (`X-Prompt-Service`, `X-Prompt-Service-Token`, `X-Prompt-Provider-Key`, `X-Prompt-Feature`). The
 service key is the phase server's entry in `AI_SERVICE_KEYS`; it never goes to the browser.
+
+A Go phase server uses the `ai` package of prompt-sdk instead of setting these headers by hand:
+`ai.NewClientFromEnv` reads `AI_ENABLED`, `SERVER_AI_HOST` and the service's `AI_SERVICE_KEY`, and
+its client sends completions, posts oversight events and checks the AI server's health. The AI
+server reads the header names, the label and key rules and the event request from the same
+package, so the two sides cannot drift.
 
 | Route | Roles | Purpose |
 | --- | --- | --- |

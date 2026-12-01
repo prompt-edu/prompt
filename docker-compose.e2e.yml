@@ -223,7 +223,7 @@ services:
       start_period: 10s
 
   db-self-team-allocation:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-self-team-allocation
     environment:
       - POSTGRES_USER=${DB_SELF_TEAM_ALLOCATION_USER}
@@ -298,7 +298,7 @@ services:
       start_period: 10s
 
   db-assessment:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-assessment
     environment:
       - POSTGRES_USER=${DB_ASSESSMENT_USER}
@@ -395,7 +395,7 @@ services:
       start_period: 10s
 
   db-interview:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-interview
     environment:
       - POSTGRES_USER=${DB_INTERVIEW_USER}
@@ -473,7 +473,7 @@ services:
       start_period: 10s
 
   db-certificate:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-certificate
     environment:
       - POSTGRES_USER=${DB_CERTIFICATE_USER}
@@ -552,7 +552,7 @@ services:
       start_period: 10s
 
   db-presentation:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-presentation
     environment:
       - POSTGRES_USER=${DB_PRESENTATION_USER}
@@ -622,7 +622,7 @@ services:
       start_period: 10s
 
   db-infrastructure-setup:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-infrastructure-setup
     environment:
       - POSTGRES_USER=${DB_INFRASTRUCTURE_SETUP_USER}
@@ -697,7 +697,7 @@ services:
       start_period: 10s
 
   db-team-allocation:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-team-allocation
     environment:
       - POSTGRES_USER=${DB_TEAM_ALLOCATION_USER}
@@ -754,7 +754,7 @@ services:
       - AI_SERVICE_KEYS=assessment:e2e-assessment-ai-key
 
   db-ai:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-ai
     profiles: [ai]
     environment:
@@ -812,7 +812,7 @@ services:
     init: true
 
   db:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db
     environment:
       - POSTGRES_USER=${DB_CORE_USER}
@@ -830,7 +830,7 @@ services:
     # No host port: only server-core talks to the DB, over the compose network.
 
   keycloak-db:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-keycloak-db
     environment:
       - POSTGRES_USER=${KEYCLOAK_DB_USER}
@@ -844,7 +844,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.6.3
+    image: quay.io/keycloak/keycloak:26.8.2
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-keycloak
     command:
       - start-dev
@@ -886,7 +886,7 @@ services:
       start_period: 30s
 
   seaweedfs-master:
-    image: chrislusf/seaweedfs:4.53
+    image: chrislusf/seaweedfs:4.54
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-master
     command: "master -ip=seaweedfs-master -ip.bind=0.0.0.0"
     restart: unless-stopped
@@ -897,7 +897,7 @@ services:
       retries: 3
 
   seaweedfs-volume:
-    image: chrislusf/seaweedfs:4.53
+    image: chrislusf/seaweedfs:4.54
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-volume
     command: "volume -mserver=seaweedfs-master:9333 -ip=seaweedfs-volume -ip.bind=0.0.0.0 -port=8080"
     depends_on:
@@ -911,7 +911,7 @@ services:
       retries: 3
 
   seaweedfs-filer:
-    image: chrislusf/seaweedfs:4.53
+    image: chrislusf/seaweedfs:4.54
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-filer
     command: "filer -master=seaweedfs-master:9333 -ip=seaweedfs-filer -ip.bind=0.0.0.0"
     depends_on:
@@ -925,7 +925,7 @@ services:
       retries: 3
 
   seaweedfs-s3:
-    image: chrislusf/seaweedfs:4.53
+    image: chrislusf/seaweedfs:4.54
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-s3
     entrypoint:
       - /bin/sh
@@ -975,7 +975,7 @@ services:
   # Mail catcher: the core server submits campaign mails here over SMTP (1025) and
   # the runner reads them back over the HTTP API (8025) to assert delivery.
   mailpit:
-    image: axllent/mailpit:v1.33.1
+    image: axllent/mailpit:v1.34.0
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-mailpit
     environment:
       - MP_SMTP_AUTH_ACCEPT_ANY=true
@@ -994,7 +994,7 @@ services:
   # schema_migrations reaches the version the migration directory declares, so
   # `service_started` is enough of a dependency here.
   seed:
-    image: "postgres:15.19-alpine"
+    image: "postgres:15.20-alpine"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seed
     entrypoint: ["/seed.sh"]
     depends_on:

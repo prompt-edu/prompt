@@ -147,6 +147,34 @@ func (q *Queries) GetTutorIDByLogin(ctx context.Context, arg GetTutorIDByLoginPa
 	return course_participation_id, err
 }
 
+const getTutorOnTeamByLogin = `-- name: GetTutorOnTeamByLogin :one
+SELECT course_participation_id, first_name, last_name
+FROM tutor
+WHERE course_phase_id = $1
+  AND team_id = $2
+  AND university_login = $3
+`
+
+type GetTutorOnTeamByLoginParams struct {
+	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
+	TeamID          uuid.UUID   `json:"team_id"`
+	UniversityLogin pgtype.Text `json:"university_login"`
+}
+
+type GetTutorOnTeamByLoginRow struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	FirstName             string    `json:"first_name"`
+	LastName              string    `json:"last_name"`
+}
+
+// The assignment a login already holds on one team, with the names stored for that team.
+func (q *Queries) GetTutorOnTeamByLogin(ctx context.Context, arg GetTutorOnTeamByLoginParams) (GetTutorOnTeamByLoginRow, error) {
+	row := q.db.QueryRow(ctx, getTutorOnTeamByLogin, arg.CoursePhaseID, arg.TeamID, arg.UniversityLogin)
+	var i GetTutorOnTeamByLoginRow
+	err := row.Scan(&i.CourseParticipationID, &i.FirstName, &i.LastName)
+	return i, err
+}
+
 const getTutorsByCourseParticipationID = `-- name: GetTutorsByCourseParticipationID :many
 SELECT t.course_phase_id, t.course_participation_id, t.first_name, t.last_name, t.team_id, t.university_login
 FROM tutor t

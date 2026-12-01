@@ -672,9 +672,15 @@ func (suite *TeamRouterTestSuite) TestAddTutorToTeamTwiceAddsNothing() {
 	}
 
 	assert.Equal(suite.T(), http.StatusCreated, suite.postTeamTutor(suite.router, teamAlphaID, tutor).Code)
+
+	// The repeated request omits the names: the response reports the names stored for the team.
+	tutor.FirstName, tutor.LastName = "", ""
 	resp := suite.postTeamTutor(suite.router, teamAlphaID, tutor)
 	assert.Equal(suite.T(), http.StatusOK, resp.Code, "a tutor already on the team is not an error")
-	assert.Equal(suite.T(), tutorID, suite.addedTutor(resp).ID.String())
+	added := suite.addedTutor(resp)
+	assert.Equal(suite.T(), tutorID, added.ID.String())
+	assert.Equal(suite.T(), "Dina", added.FirstName)
+	assert.Equal(suite.T(), "Double", added.LastName)
 
 	assert.Equal(suite.T(), []string{teamAlphaID}, suite.tutorTeams(tutorPhaseID, tutorID))
 }

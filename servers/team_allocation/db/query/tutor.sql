@@ -58,3 +58,11 @@ FROM tutor
 WHERE course_phase_id = $1
   AND team_id = $2
   AND course_participation_id = $3;
+
+-- name: GetTutorOnTeamByLogin :one
+-- The assignment a login already holds on one team, with the names stored for that team.
+SELECT course_participation_id, first_name, last_name
+FROM tutor
+WHERE course_phase_id = $1
+  AND team_id = $2
+  AND university_login = $3;

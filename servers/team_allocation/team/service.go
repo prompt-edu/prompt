@@ -276,26 +276,56 @@ func (s *TeamsService) AddTutorToTeam(ctx context.Context, coursePhaseID, teamID
 		return promptTypes.Person{}, false, err
 	}
 
+	stored := promptTypes.Person{
+		ID:        tutorID,
+		FirstName: tutor.FirstName,
+		LastName:  tutor.LastName,
+	}
+	if added == 0 {
+		// The login already leads the team: return the assignment as stored, whose names may differ
+		// from the request and from the tutor's other teams.
+		existing, err := qtx.GetTutorOnTeamByLogin(ctx, db.GetTutorOnTeamByLoginParams{
+			CoursePhaseID:   coursePhaseID,
+			TeamID:          teamID,
+			UniversityLogin: loginParam,
+		})
+		if err != nil {
+			return promptTypes.Person{}, false, fmt.Errorf("failed to get tutor %s on team %s: %w", login, teamID, err)
+		}
+		stored = promptTypes.Person{
+			ID:        existing.CourseParticipationID,
+			FirstName: existing.FirstName,
+			LastName:  existing.LastName,
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		log.Error(err)
 		return promptTypes.Person{}, false, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
-	return promptTypes.Person{
-		ID:        tutorID,
-		FirstName: tutor.FirstName,
-		LastName:  tutor.LastName,
-	}, added > 0, nil
+	return stored, added > 0, nil
 }
 
 // RemoveTutorFromTeam removes one team from a tutor. A tutor removed from their last team is no
 // longer a tutor of the phase, since a tutor is someone who leads at least one team.
 func (s *TeamsService) RemoveTutorFromTeam(ctx context.Context, coursePhaseID, teamID, tutorID uuid.UUID) error {
-	if err := ensureTeamInPhase(ctx, &s.queries, coursePhaseID, teamID); err != nil {
+	tx, err := s.conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer promptSDK.DeferDBRollback(tx, ctx)
+	qtx := s.queries.WithTx(tx)
+
+	// The same lock as an import, so a removal waits for an import's rows instead of missing them.
+	if err := qtx.LockTutorImport(ctx, coursePhaseID); err != nil {
+		return err
+	}
+	if err := ensureTeamInPhase(ctx, qtx, coursePhaseID, teamID); err != nil {
 		return err
 	}
 
-	removed, err := s.queries.RemoveTutorFromTeam(ctx, db.RemoveTutorFromTeamParams{
+	removed, err := qtx.RemoveTutorFromTeam(ctx, db.RemoveTutorFromTeamParams{
 		CoursePhaseID:         coursePhaseID,
 		TeamID:                teamID,
 		CourseParticipationID: tutorID,
@@ -305,6 +335,11 @@ func (s *TeamsService) RemoveTutorFromTeam(ctx context.Context, coursePhaseID, t
 	}
 	if removed == 0 {
 		return ErrTutorNotFound
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		log.Error(err)
+		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
 }

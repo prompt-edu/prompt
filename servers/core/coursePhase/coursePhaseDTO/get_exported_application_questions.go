@@ -18,7 +18,7 @@ type ExportedApplicationQuestion struct {
 type ExportedApplicationQuestions struct {
 	// ApplicationCoursePhaseID is the Application phase that passes its answers to this phase,
 	// or null when the course has no such connection.
-	ApplicationCoursePhaseID *uuid.UUID                    `json:"applicationCoursePhaseID"`
+	ApplicationCoursePhaseID *uuid.UUID                    `json:"applicationCoursePhaseID" extensions:"x-nullable"`
 	Questions                []ExportedApplicationQuestion `json:"questions"`
 }
 

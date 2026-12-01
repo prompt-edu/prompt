@@ -8612,7 +8612,8 @@ const docTemplate = `{
             "properties": {
                 "applicationCoursePhaseID": {
                     "description": "ApplicationCoursePhaseID is the Application phase that passes its answers to this phase,\nor null when the course has no such connection.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "questions": {
                     "type": "array",

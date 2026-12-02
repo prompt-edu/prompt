@@ -1,0 +1,29 @@
+# Renovate opens the version updates (renovate.json); Dependabot only opens
+# security updates. `open-pull-requests-limit: 0` keeps its version updates off,
+# and `commit-message` gives its security PRs Conventional Commit titles, so they
+# pass the PR title check: `fix(deps): ...` for runtime and `chore(deps): ...`
+# for dev dependencies.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /clients
+      - /docs
+      - /e2e
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+
+  - package-ecosystem: gomod
+    directories:
+      - /servers/*
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: fix
+      include: scope

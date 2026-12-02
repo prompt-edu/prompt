@@ -9,33 +9,39 @@ fast and the release notes readable. This page describes how to title and descri
 
 ## Title
 
-Use the format:
+PRs are squash-merged, so the PR title becomes the commit message on `main`. It follows
+[Conventional Commits](https://www.conventionalcommits.org/), and the required
+`pr-title / conventional-commit` check rejects any other format:
 
 ```text
-`Tag`: Short description
+type(scope)!: subject
 ```
 
-- The **tag** is backticked and names the affected area.
-- The **description** is a plain, sentence-case summary suitable for release notes (capitalize only
-  the first word). Use `Fix` for bugfixes and another action verb (`Add`, `Allow`, `Show`,
-  `Enable`, …) otherwise. Do not repeat the tag inside the description, and do not add emojis.
+- The **type** is required: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`,
+  `ci`, `chore` or `revert`.
+- The **scope** is optional and names the affected area in lowercase, with hyphens between words.
+- The **`!`** is optional and marks a breaking change.
+- The **subject** is a short, lowercase summary in the imperative mood (`add`, not `added`)
+  suitable for release notes. Do not repeat the scope inside the subject, and do not add emojis.
 
 Examples:
 
 ```text
-`Assessment`: Fix tutor evaluation without deadline blocking Unmark as Final
-`Team Allocation`: Scope tutor access to assigned team
-`Documentation`: Add pull request structure guide
+fix(assessment): keep tutor evaluation without deadline from blocking unmark as final
+feat(team-allocation): scope tutor access to assigned team
+docs: add pull request structure guide
 ```
 
-### Available tags
+The organization-wide [contributing guide](https://github.com/prompt-edu/.github/blob/main/CONTRIBUTING.md#conventional-commits)
+describes each type in detail.
 
-`Core`, `Course Phases`, `Authentication`, `Module Federation`, `Interview`, `Team Allocation`,
-`Matching`, `Assessment`, `Certificate`, `Intro Course`, `Self Team Allocation`, `Templating`,
-`New Phase`, `Database`, `API`, `Testing`, `Documentation`, `Infrastructure`, `Deployment`,
-`UI/UX`, `Performance`, `General`.
+### Scopes
 
-Use `General` when none of the others fit.
+Scopes replace the former backticked tags. Use the area that fits best: `core`, `auth`,
+`module-federation`, `course-phases`, `application`, `interview`, `team-allocation`,
+`self-team-allocation`, `matching`, `assessment`, `certificate`, `intro-course`, `templating`,
+`database`, `api`, `ui`, `deps`. Leave the scope out when the change spans several areas or the
+type already says it all (for example `docs:` or `ci:`).
 
 ## Body
 

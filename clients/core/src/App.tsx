@@ -285,9 +285,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={LECTURER_ROLES}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingOverviewPage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -297,9 +295,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing/new'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={LECTURER_ROLES}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingComposePage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -309,9 +305,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing/:campaignId'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={LECTURER_ROLES}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingComposePage />
                   </PermissionRestriction>
                 </ManagementRoot>

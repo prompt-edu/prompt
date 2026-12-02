@@ -286,11 +286,7 @@ export const App = () => {
               element={
                 <ManagementRoot>
                   <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
+                    requiredPermissions={LECTURER_ROLES}
                   >
                     <CourseMailingOverviewPage />
                   </PermissionRestriction>
@@ -302,11 +298,7 @@ export const App = () => {
               element={
                 <ManagementRoot>
                   <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
+                    requiredPermissions={LECTURER_ROLES}
                   >
                     <CourseMailingComposePage />
                   </PermissionRestriction>
@@ -318,11 +310,7 @@ export const App = () => {
               element={
                 <ManagementRoot>
                   <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
+                    requiredPermissions={LECTURER_ROLES}
                   >
                     <CourseMailingComposePage />
                   </PermissionRestriction>

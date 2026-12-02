@@ -6,6 +6,8 @@ sidebar_position: 7
 
 The **Certificate Phase** allows instructors to generate and distribute course completion certificates to students. Certificates are generated as PDF documents from customizable [Typst](https://typst.app/) templates.
 
+> **Note**: Only Course Lecturers, PROMPT Admins and the course's students see the certificate phase. Course Editors do not.
+
 ---
 
 ## Overview

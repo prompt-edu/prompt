@@ -17,7 +17,7 @@ import (
 var ErrActionItemNotFound = errors.New("action item not found")
 
 type assessmentCompletionProvider interface {
-	CheckAssessmentIsEditable(ctx context.Context, qtx *db.Queries, courseParticipationID, coursePhaseID uuid.UUID) error
+	CheckActionItemsAreEditable(ctx context.Context, qtx *db.Queries, courseParticipationID, coursePhaseID uuid.UUID) error
 	CheckAssessmentCompletionExists(ctx context.Context, courseParticipationID, coursePhaseID uuid.UUID) (bool, error)
 	GetAssessmentCompletion(ctx context.Context, courseParticipationID, coursePhaseID uuid.UUID) (db.AssessmentCompletion, error)
 }
@@ -90,7 +90,7 @@ func (s *ActionItemService) CreateActionItem(ctx context.Context, authHeader str
 	if err != nil {
 		return err
 	}
-	err = s.assessmentCompletion.CheckAssessmentIsEditable(ctx, &s.queries, req.CourseParticipationID, coursePhaseID)
+	err = s.assessmentCompletion.CheckActionItemsAreEditable(ctx, &s.queries, req.CourseParticipationID, coursePhaseID)
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func (s *ActionItemService) CreateActionItem(ctx context.Context, authHeader str
 }
 
 func (s *ActionItemService) UpdateActionItem(ctx context.Context, coursePhaseID uuid.UUID, req actionItemDTO.UpdateActionItemRequest) error {
-	err := s.assessmentCompletion.CheckAssessmentIsEditable(ctx, &s.queries, req.CourseParticipationID, coursePhaseID)
+	err := s.assessmentCompletion.CheckActionItemsAreEditable(ctx, &s.queries, req.CourseParticipationID, coursePhaseID)
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func (s *ActionItemService) DeleteActionItem(ctx context.Context, coursePhaseID,
 		return teamScope.ErrOutsideScope
 	}
 
-	err = s.assessmentCompletion.CheckAssessmentIsEditable(ctx, &s.queries, actionItem.CourseParticipationID, coursePhaseID)
+	err = s.assessmentCompletion.CheckActionItemsAreEditable(ctx, &s.queries, actionItem.CourseParticipationID, coursePhaseID)
 	if err != nil {
 		return err
 	}

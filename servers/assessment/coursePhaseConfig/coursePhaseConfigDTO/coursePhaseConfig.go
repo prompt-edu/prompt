@@ -36,6 +36,9 @@ type CoursePhaseConfig struct {
 	AIEnabled bool `json:"aiEnabled"`
 	// Set by the config endpoint, not stored: whether the course phase has a Logos key.
 	AIProviderKeyConfigured bool `json:"aiProviderKeyConfigured"`
+	// Set by the config endpoint, not stored: whether the phase's AI features can run right now,
+	// that is AI is on, the phase has a key and the AI server answers healthy.
+	AIAvailable bool `json:"aiAvailable"`
 }
 
 func MapDBCoursePhaseConfigToDTOCoursePhaseConfig(dbConfig db.CoursePhaseConfig) CoursePhaseConfig {

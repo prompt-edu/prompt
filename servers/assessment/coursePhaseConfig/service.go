@@ -42,6 +42,15 @@ type CoursePhaseConfigService struct {
 
 	getEvaluationReminderRecipients     reminderRecipientsResolver
 	sendEvaluationReminderManualTrigger reminderSender
+
+	// aiAvailable answers whether a phase can use AI right now. Nil while the server has no AI.
+	aiAvailable func(context.Context, uuid.UUID) bool
+}
+
+// SetAIAvailability lets the config endpoint report whether a phase can use AI. main sets it from
+// the AI gateway, which this package cannot import.
+func (s *CoursePhaseConfigService) SetAIAvailability(available func(context.Context, uuid.UUID) bool) {
+	s.aiAvailable = available
 }
 
 func NewCoursePhaseConfigService(queries db.Queries, conn *pgxpool.Pool, schemas schemaProvider) *CoursePhaseConfigService {

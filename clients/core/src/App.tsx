@@ -285,13 +285,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingOverviewPage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -301,13 +295,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing/new'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingComposePage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -317,13 +305,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing/:campaignId'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingComposePage />
                   </PermissionRestriction>
                 </ManagementRoot>

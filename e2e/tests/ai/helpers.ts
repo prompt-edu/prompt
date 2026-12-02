@@ -1,5 +1,6 @@
 import { APIRequestContext, expect } from '@playwright/test'
-import { AI_API, AIMOCK_URL, BASE_URL } from '../../src/env'
+import { AI_API, AIMOCK_URL, ASSESSMENT_API, BASE_URL } from '../../src/env'
+import { apiContextFor } from '../../src/fixtures/api'
 
 // Matches a fixture in e2e/fixtures/aimock, which the AI server's Go tests share.
 export const TEST_MODEL = 'prompt-test-model'
@@ -59,4 +60,19 @@ export async function providerRequests(
   expect(res.ok()).toBe(true)
   const entries = (await res.json()) as JournalEntry[]
   return entries.filter((entry) => JSON.stringify(entry.body).includes(marker))
+}
+
+// The Logos key the suggestion specs enter for an assessment phase. They only ever set the same key
+// and never remove it, so specs running in parallel on the phase cannot pull it from each other.
+export const ASSESSMENT_PHASE_KEY = 'logos-e2e-suggestions-key'
+
+export async function setAssessmentPhaseKey(phaseId: string) {
+  const admin = await apiContextFor('admin')
+  try {
+    const url = `${BASE_URL}${ASSESSMENT_API}/course_phase/${phaseId}/ai/provider-key`
+    const res = await admin.put(url, { data: { key: ASSESSMENT_PHASE_KEY } })
+    expect(res.status()).toBe(200)
+  } finally {
+    await admin.dispose()
+  }
 }

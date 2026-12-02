@@ -1,7 +1,7 @@
-import { apiContextFor, expect, test } from '../../src/fixtures/api'
+import { expect, test } from '../../src/fixtures/api'
 import { ASSESSMENT_FIXTURE_PHASES } from '../../src/data/constants'
 import { AIMOCK_URL, ASSESSMENT_API, BASE_URL } from '../../src/env'
-import { aiUrl } from './helpers'
+import { aiUrl, setAssessmentPhaseKey } from './helpers'
 
 const PHASE = ASSESSMENT_FIXTURE_PHASES.aiSuggestions
 // Seeded in seed/assessment.sql: Stan's assessment is complete, Selma's is not.
@@ -11,7 +11,6 @@ const SELF_ITEM = '6a00001c-0000-0000-0000-000000000002'
 const PEER_ITEM = '6a00001c-0000-0000-0000-000000000001'
 // Matches the fixture in e2e/fixtures/aimock/chat-completions.json.
 const INSTRUCTION = 'Condense the feedback below into action item suggestions.'
-const PHASE_KEY = 'logos-e2e-suggestions-key'
 
 interface StreamChunk {
   choices: { delta?: { content?: string } }[]
@@ -32,24 +31,7 @@ const suggestionUrl = (participationId: string) =>
   assessmentUrl(`ai/action-item-suggestions/course-participation/${participationId}`)
 
 test.describe('AI action item suggestions', () => {
-  test.beforeAll(async () => {
-    const admin = await apiContextFor('admin')
-    try {
-      const res = await admin.put(assessmentUrl('ai/provider-key'), { data: { key: PHASE_KEY } })
-      expect(res.status()).toBe(200)
-    } finally {
-      await admin.dispose()
-    }
-  })
-
-  test.afterAll(async () => {
-    const admin = await apiContextFor('admin')
-    try {
-      expect((await admin.delete(assessmentUrl('ai/provider-key'))).status()).toBe(204)
-    } finally {
-      await admin.dispose()
-    }
-  })
+  test.beforeAll(() => setAssessmentPhaseKey(PHASE))
 
   test('the config reports AI as available', async ({ apiAs }) => {
     const lecturer = await apiAs('course-lecturer')

@@ -253,9 +253,9 @@ INSERT INTO action_item (id, course_phase_id, course_participation_id, action, a
 DELETE FROM feedback_items WHERE course_phase_id = 'd000001c-0000-0000-0000-00000000001c';
 DELETE FROM assessment_completion WHERE course_phase_id = 'd000001c-0000-0000-0000-00000000001c';
 
-INSERT INTO assessment_completion (course_participation_id, course_phase_id, author, comment, completed, completed_at)
-    VALUES ('a0000001-0000-0000-0000-000000000001', 'd000001c-0000-0000-0000-00000000001c', 'Seeded Tutor', 'Solid semester.', true, '2026-09-21 10:00:00+02'),
-           ('ca000008-0000-4000-8000-000000000008', 'd000001c-0000-0000-0000-00000000001c', 'Seeded Tutor', '', false, '2026-09-21 10:00:00+02');
+INSERT INTO assessment_completion (course_participation_id, course_phase_id, author, comment, grade_suggestion, completed, completed_at)
+    VALUES ('a0000001-0000-0000-0000-000000000001', 'd000001c-0000-0000-0000-00000000001c', 'Seeded Tutor', 'Solid semester.', 1.7, true, '2026-09-21 10:00:00+02'),
+           ('ca000008-0000-4000-8000-000000000008', 'd000001c-0000-0000-0000-00000000001c', 'Seeded Tutor', '', DEFAULT, false, '2026-09-21 10:00:00+02');
 
 INSERT INTO feedback_items (id, feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, type, created_at)
     VALUES ('6a00001c-0000-0000-0000-000000000001', 'negative', 'Stan Stan often skipped the standup, so Selma had to repeat the updates.', 'a0000001-0000-0000-0000-000000000001', 'd000001c-0000-0000-0000-00000000001c', 'ca000008-0000-4000-8000-000000000008', 'peer', '2026-09-20 10:00:00+02'),

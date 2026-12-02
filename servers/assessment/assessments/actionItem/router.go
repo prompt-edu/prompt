@@ -341,7 +341,7 @@ func actionItemErrorStatus(err error) int {
 		return http.StatusBadGateway
 	case errors.Is(err, teamScope.ErrOutsideScope):
 		return http.StatusForbidden
-	case errors.Is(err, assessmentCompletion.ErrAssessmentCompleted), errors.Is(err, coursePhaseConfig.ErrNotStarted):
+	case errors.Is(err, assessmentCompletion.ErrResultsReleased), errors.Is(err, coursePhaseConfig.ErrNotStarted):
 		return http.StatusForbidden
 	default:
 		return http.StatusInternalServerError

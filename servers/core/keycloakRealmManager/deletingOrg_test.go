@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/stretchr/testify/assert"
@@ -44,7 +44,7 @@ func (f *fakeKeycloak) user(userID string) gocloak.User {
 			return user
 		}
 	}
-	return gocloak.User{ID: gocloak.StringP(userID)}
+	return gocloak.User{ID: new(userID)}
 }
 
 func (f *fakeKeycloak) start(t *testing.T) *KeycloakRealmService {
@@ -67,7 +67,7 @@ func (f *fakeKeycloak) start(t *testing.T) *KeycloakRealmService {
 			http.Error(w, `{"error":"Group path does not exist"}`, http.StatusNotFound)
 			return
 		}
-		writeJSON(w, gocloak.Group{ID: &groupID, Name: gocloak.StringP(path.Base(groupPath))})
+		writeJSON(w, gocloak.Group{ID: &groupID, Name: new(path.Base(groupPath))})
 	})
 	mux.HandleFunc("GET /admin/realms/prompt/groups/{id}/members", func(w http.ResponseWriter, r *http.Request) {
 		if f.membersFail {
@@ -96,7 +96,7 @@ func (f *fakeKeycloak) start(t *testing.T) *KeycloakRealmService {
 		for _, groupPath := range slices.Sorted(maps.Keys(f.groupIDs)) {
 			groupID := f.groupIDs[groupPath]
 			if slices.Contains(f.members[groupID], userID) {
-				groups = append(groups, gocloak.Group{ID: gocloak.StringP(groupID), Path: gocloak.StringP("/" + groupPath)})
+				groups = append(groups, gocloak.Group{ID: new(groupID), Path: new("/" + groupPath)})
 			}
 		}
 		first, _ := strconv.Atoi(r.URL.Query().Get("first"))

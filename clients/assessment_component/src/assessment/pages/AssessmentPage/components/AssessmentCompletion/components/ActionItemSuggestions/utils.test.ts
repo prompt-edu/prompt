@@ -42,6 +42,13 @@ describe('parseSuggestions', () => {
     ])
   })
 
+  // Qwen tends to end a bullet with the citation and then a period.
+  it('leaves no space before punctuation after a citation', () => {
+    expect(parseSuggestions('*   Delegate tasks more effectively [F2].')).toEqual([
+      { text: 'Delegate tasks more effectively.', citations: ['F2'] },
+    ])
+  })
+
   it('returns nothing for text without bullets', () => {
     expect(parseSuggestions('The model is still thinking')).toEqual([])
   })

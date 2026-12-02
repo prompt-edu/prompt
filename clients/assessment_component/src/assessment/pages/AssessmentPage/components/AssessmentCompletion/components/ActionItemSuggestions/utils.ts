@@ -53,7 +53,11 @@ export const parseSuggestions = (markdown: string): Suggestion[] =>
     .map((line) => {
       const withoutBullet = line.replace(BULLET, '')
       const citations = [...withoutBullet.matchAll(CITATION)].map((match) => match[1])
-      const text = withoutBullet.replace(CITATION, '').replace(/\s+/g, ' ').trim()
+      // The space before a citation goes with it: "needed [F1]." becomes "needed.".
+      const text = withoutBullet
+        .replace(/\s*\[F\d+\]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
       return { text, citations: [...new Set(citations)] }
     })
     .filter((suggestion) => suggestion.text !== '')

@@ -28,7 +28,8 @@ Once the assessment phase is set up, students and instructors can begin evaluati
 4. **Finalize Assessments**: Mark an assessment as final on the student's assessment page, or select
    several students in the participants table and use **Mark as final** from the actions menu.
    Students with unassessed competencies or no grade suggestion are skipped. **Unmark final** reopens
-   assessments until the deadline has passed.
+   assessments until the deadline has passed. Action items stay editable after an assessment is
+   final, until you release the results, so you can write them once your decision is made.
 5. **Export Reports**: Select students in the participants table and use **Export JSON** or
    **Export PDF** from the actions menu to download a zip with one file per student. The tutor
    overview offers the same actions for tutor evaluations, with one file per tutor listing every
@@ -210,6 +211,23 @@ this phase. Paste the key and click **Save Key**. Without a key, the phase shows
   who set it and when
 - Logos meters usage per key. To give several phases a shared budget, enter the same key in each
 - Copying a course does not copy the key, and deleting the phase deletes it
+
+#### AI Suggestions for Action Items
+
+Once a student's assessment is marked as final, and while the results are not released yet, the
+**Action Items** card on the assessment page offers **Suggest Action Items** if the phase has a Logos
+key. The model condenses the student's self, peer and tutor feedback into short suggestions. It
+gives no grade and no judgement about the outcome, because your decision is already made.
+
+- Each suggestion names the feedback items it is based on (`F1`, `F2`, ...). Hover over one to read
+  the original feedback
+- Edit a suggestion if needed and click **Add as Action Item**, or **Dismiss** it. Nothing is added
+  unless you add it, and the student only sees action items after you release the results
+- Names, emails, logins and matriculation numbers are removed from the feedback before it is sent
+  to the model
+- Every request and what you did with each suggestion is recorded in the AI audit log, which
+  admins can open under **AI Calls**
+- Course lecturers, admins and tutors (for their own teams) can use it
 
 ---
 

@@ -19,6 +19,7 @@ import { useGetCoursePhaseConfig } from '../../../../hooks/useGetCoursePhaseConf
 import { useCreateActionItem } from '../hooks/useCreateActionItem'
 import { useDeleteActionItem } from '../hooks/useDeleteActionItem'
 import { useUpdateActionItem } from '../hooks/useUpdateActionItem'
+import { ActionItemSuggestions } from './ActionItemSuggestions/ActionItemSuggestions'
 import { DeleteActionItemDialog } from './DeleteActionItemDialog'
 
 interface ActionItemPanelProps {
@@ -37,12 +38,25 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
   const { assessmentCompletion } = useStudentAssessmentStore()
 
-  const completed = readOnly || assessmentCompletion?.completed
+  // Action items are written once the assessment decision is made, so completing the assessment
+  // does not lock them; releasing the results does.
+  const resultsReleased = coursePhaseConfig?.resultsReleased ?? false
+  const completed = readOnly || (!!assessmentCompletion?.completed && resultsReleased)
+  const showSuggestions =
+    !readOnly &&
+    !!coursePhaseConfig?.aiAvailable &&
+    !!assessmentCompletion?.completed &&
+    !resultsReleased &&
+    !!courseParticipationID
 
   const actionItemsQuery = useGetActionItemsForStudent(!readOnly)
   const { actionItems: fetchedActionItems, isPending: isGetActionItemsPending } = actionItemsQuery
 
-  const { mutate: createActionItem, isPending: isCreatePending } = useCreateActionItem(setError)
+  const {
+    mutate: createActionItem,
+    mutateAsync: createActionItemAsync,
+    isPending: isCreatePending,
+  } = useCreateActionItem(setError)
   const { mutate: updateActionItem, isPending: isUpdatePending } = useUpdateActionItem(setError)
   const { mutate: deleteActionItem, isPending: isDeletePending } = useDeleteActionItem(setError)
 
@@ -158,9 +172,7 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
               onClick={handleAddActionItem}
               disabled={isPending || completed}
               title={
-                completed
-                  ? 'Assessment completed - cannot add new action items'
-                  : 'Add new action item'
+                completed ? 'Results released - cannot add new action items' : 'Add new action item'
               }
             >
               {isCreatePending ? (
@@ -170,6 +182,18 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
               )}
               <span className='text-muted-foreground'>Add Action Item</span>
             </Button>
+          )}
+
+          {showSuggestions && (
+            <ActionItemSuggestions
+              courseParticipationID={courseParticipationID ?? ''}
+              onAdd={(action) =>
+                createActionItemAsync({
+                  courseParticipationID: courseParticipationID ?? '',
+                  action,
+                })
+              }
+            />
           )}
 
           {error && (

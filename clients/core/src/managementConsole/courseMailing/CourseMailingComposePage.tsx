@@ -90,7 +90,6 @@ export const CourseMailingComposePage = () => {
   const { mutate: sendCampaign, isPending: isSending } = useSendMailCampaign(courseId ?? '')
   const { mutate: testSend, isPending: isTesting } = useTestSendMailCampaign(courseId ?? '')
 
-
   const canPreview = !!campaignId && !isDirty
   const {
     data: recipientPreview,

@@ -1,4 +1,6 @@
-export const VALID_GRADE_VALUES = [1.0, 1.3, 1.7, 2.0, 2.3, 2.7, 3.0, 3.3, 3.7, 4.0, 5.0] as const
+export const VALID_GRADE_VALUES = [
+  1.0, 1.3, 1.7, 2.0, 2.3, 2.7, 3.0, 3.3, 3.7, 4.0, 4.3, 4.7, 5.0,
+] as const
 
 export type GradeValue = (typeof VALID_GRADE_VALUES)[number]
 
@@ -13,6 +15,8 @@ export const GRADE_CONFIG = {
   '3.3': { label: '3.3', color: '#fcd34d', longLabel: 'Satisfactory - 3.3' },
   '3.7': { label: '3.7', color: '#fb923c', longLabel: 'Sufficient - 3.7' },
   '4.0': { label: '4.0', color: '#f97316', longLabel: 'Sufficient - 4.0' },
+  '4.3': { label: '4.3', color: '#ef4444', longLabel: 'Fail - 4.3' },
+  '4.7': { label: '4.7', color: '#f87171', longLabel: 'Fail - 4.7' },
   '5.0': { label: '5.0', color: '#fca5a5', longLabel: 'Fail - 5.0' },
   'No Grade': { label: 'No Grade', color: '#d4d4d8', longLabel: 'No Grade' },
 } as const

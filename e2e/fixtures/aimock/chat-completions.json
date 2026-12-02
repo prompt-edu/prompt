@@ -52,6 +52,21 @@
       "response": {
         "content": "This model is not hosted locally."
       }
+    },
+    {
+      "match": {
+        "userMessage": "Condense the feedback below into action item suggestions.",
+        "model": "prompt-test-model"
+      },
+      "response": {
+        "content": "- Keep the backlog tidy for the team, as you did this semester [F1]\n- Attend every standup and share your own updates [F2]",
+        "usage": {
+          "prompt_tokens": 180,
+          "completion_tokens": 30,
+          "total_tokens": 210
+        },
+        "finishReason": "stop"
+      }
     }
   ]
 }

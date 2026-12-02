@@ -36,6 +36,15 @@ interface SuggestionDraft extends Suggestion {
   draft: string
 }
 
+// Real suggestions run over several lines, so each field grows to show its whole text.
+const growToContent = (element: HTMLTextAreaElement | null) => {
+  if (!element) return
+  element.style.height = 'auto'
+  // The height includes the border, which scrollHeight leaves out.
+  const border = element.offsetHeight - element.clientHeight
+  element.style.height = `${element.scrollHeight + border}px`
+}
+
 // The server answers a refusal as JSON, but the stream is requested as text.
 const errorMessage = (error: unknown): string => {
   if (isAxiosError(error) && typeof error.response?.data === 'string') {
@@ -192,10 +201,14 @@ export function ActionItemSuggestions({
           {drafts.map((suggestion) => (
             <li key={suggestion.key} className='space-y-2'>
               <Textarea
+                ref={growToContent}
                 aria-label='Suggested action item'
-                className='min-h-[60px] resize-none'
+                className='min-h-[60px] resize-none overflow-hidden'
                 value={suggestion.draft}
-                onChange={(event) => updateDraft(suggestion.key, event.target.value)}
+                onChange={(event) => {
+                  updateDraft(suggestion.key, event.target.value)
+                  growToContent(event.target)
+                }}
               />
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <div className='flex flex-wrap gap-1'>

@@ -323,6 +323,8 @@ jobs:
             echo "AI_ENCRYPTION_KEYS=${{ secrets.AI_ENCRYPTION_KEYS }}" >> .env.prod
             echo "AI_SERVICE_KEYS=${{ secrets.AI_SERVICE_KEYS }}" >> .env.prod
             echo "ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS=${{ secrets.ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS }}" >> .env.prod
+            echo "AI_SERVICE_KEY_ASSESSMENT=${{ secrets.AI_SERVICE_KEY_ASSESSMENT }}" >> .env.prod
+            echo "ASSESSMENT_AI_MODEL=${{ vars.ASSESSMENT_AI_MODEL }}" >> .env.prod
             echo "AI_AUDIT_METADATA_RETENTION_DAYS=${{ vars.AI_AUDIT_METADATA_RETENTION_DAYS || '1825' }}" >> .env.prod
 
             echo "SENTRY_ENABLED=${{ vars.SENTRY_ENABLED || 'false' }}" >> .env.prod

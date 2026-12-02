@@ -29,7 +29,8 @@ const PHASE_ID = ASSESSMENT_FIXTURE_PHASES.gradeExport
 const SCHEMA_NAME = 'E2E Grade Export Rubric'
 const COMPETENCY_NAME = 'Grade Export Competency'
 
-const STAN_GRADE = 1.7
+// A failing grade between 4.0 and 5.0 is a real grade and must be exported too.
+const STAN_GRADE = 4.7
 const SELMA_GRADE = 2.3
 const UNKNOWN_REGISTRATION_NUMBER = '09999999'
 const EDITING_NOTE = 'do not touch me'

@@ -75,6 +75,138 @@ const docTemplate = `{
                 }
             }
         },
+        "/course_phase/{coursePhaseID}/ai/action-item-suggestions/course-participation/{courseParticipationID}": {
+            "post": {
+                "description": "Condenses the student's self, peer and tutor feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "action_item_suggestions"
+                ],
+                "summary": "Stream action item suggestions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Course participation ID",
+                        "name": "courseParticipationID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OpenAI chat completion chunks",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/ai/calls/{callID}/events": {
+            "post": {
+                "description": "Reports that the reviewer was shown, accepted, edited or rejected a suggestion. The AI server records it on the call.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "action_item_suggestions"
+                ],
+                "summary": "Report an oversight event",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "AI call ID",
+                        "name": "callID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The event",
+                        "name": "event",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ai.EventRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/course_phase/{coursePhaseID}/ai/provider-key": {
             "get": {
                 "description": "Returns whether the course phase has a Logos key, its last four characters, and who set it when. Never the key itself.",
@@ -5325,6 +5457,32 @@ const docTemplate = `{
                 }
             }
         },
+        "ai.EventRequest": {
+            "type": "object",
+            "required": [
+                "type"
+            ],
+            "properties": {
+                "editDistance": {
+                    "description": "EditDistance is required for an edit: how far the applied text is from the output.",
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "targetId": {
+                    "description": "TargetID names what the phase applied the output to, for example an action item.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "shown",
+                        "accepted",
+                        "edited",
+                        "rejected"
+                    ]
+                }
+            }
+        },
         "aiProviderKeyDTO.ProviderKeyStatus": {
             "type": "object",
             "properties": {
@@ -6031,6 +6189,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "actionItemsVisible": {
+                    "type": "boolean"
+                },
+                "aiAvailable": {
+                    "description": "Set by the config endpoint, not stored: whether the phase's AI features can run right now,\nthat is AI is on, the phase has a key and the AI server answers healthy.",
                     "type": "boolean"
                 },
                 "aiEnabled": {

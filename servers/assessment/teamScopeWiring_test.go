@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	"github.com/prompt-edu/prompt/servers/assessment/actionItemSuggestion"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/actionItem"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/assessmentCompletion"
@@ -72,6 +73,7 @@ func scopedRoutes(participant uuid.UUID) []scopedRoute {
 		{http.MethodDelete, "/student-assessment/completed/course-participation/" + id, ""},
 		{http.MethodGet, "/evaluation/completed", ""},
 		{http.MethodGet, "/evaluation/feedback-items/course-participation/" + id, ""},
+		{http.MethodPost, "/ai/action-item-suggestions/course-participation/" + id, ""},
 	}
 }
 
@@ -118,6 +120,7 @@ func tutorRouter() *gin.Engine {
 	scoreLevel.RegisterRoutes(api, nil, tutorAuth)
 	evaluationCompletion.RegisterRoutes(api, nil, tutorAuth)
 	feedbackItem.RegisterRoutes(api, nil, tutorAuth)
+	actionItemSuggestion.RegisterRoutes(api, nil, tutorAuth)
 	return router
 }
 

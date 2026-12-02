@@ -31,6 +31,27 @@ definitions:
       id:
         type: string
     type: object
+  ai.EventRequest:
+    properties:
+      editDistance:
+        description: 'EditDistance is required for an edit: how far the applied text
+          is from the output.'
+        minimum: 0
+        type: integer
+      targetId:
+        description: TargetID names what the phase applied the output to, for example
+          an action item.
+        type: string
+      type:
+        enum:
+        - shown
+        - accepted
+        - edited
+        - rejected
+        type: string
+    required:
+    - type
+    type: object
   aiProviderKeyDTO.ProviderKeyStatus:
     properties:
       configured:
@@ -504,6 +525,11 @@ definitions:
   coursePhaseConfigDTO.CoursePhaseConfig:
     properties:
       actionItemsVisible:
+        type: boolean
+      aiAvailable:
+        description: |-
+          Set by the config endpoint, not stored: whether the phase's AI features can run right now,
+          that is AI is on, the phase has a key and the AI server answers healthy.
         type: boolean
       aiEnabled:
         description: 'Set by the config endpoint, not stored: whether AI is switched
@@ -1138,6 +1164,97 @@ paths:
       summary: Phase Copy Endpoints
       tags:
       - copy
+  /course_phase/{coursePhaseID}/ai/action-item-suggestions/course-participation/{courseParticipationID}:
+    post:
+      description: Condenses the student's self, peer and tutor feedback items into
+        action item suggestions and streams the model's answer as OpenAI server-sent
+        events. Only once the assessment is complete.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Course participation ID
+        in: path
+        name: courseParticipationID
+        required: true
+        type: string
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: OpenAI chat completion chunks
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Stream action item suggestions
+      tags:
+      - action_item_suggestions
+  /course_phase/{coursePhaseID}/ai/calls/{callID}/events:
+    post:
+      consumes:
+      - application/json
+      description: Reports that the reviewer was shown, accepted, edited or rejected
+        a suggestion. The AI server records it on the call.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: AI call ID
+        in: path
+        name: callID
+        required: true
+        type: string
+      - description: The event
+        in: body
+        name: event
+        required: true
+        schema:
+          $ref: '#/definitions/ai.EventRequest'
+      responses:
+        "201":
+          description: Created
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Report an oversight event
+      tags:
+      - action_item_suggestions
   /course_phase/{coursePhaseID}/ai/provider-key:
     delete:
       description: Removes the Logos key of the course phase, which turns its AI features

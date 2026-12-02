@@ -89,6 +89,50 @@ func (q *Queries) GetFeedbackItem(ctx context.Context, id uuid.UUID) (FeedbackIt
 	return i, err
 }
 
+const listFeedbackItemsAboutParticipantInPhase = `-- name: ListFeedbackItemsAboutParticipantInPhase :many
+SELECT id, feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, created_at, type
+FROM feedback_items
+WHERE course_participation_id = $1
+  AND course_phase_id = $2
+ORDER BY CASE type WHEN 'self' THEN 0 WHEN 'peer' THEN 1 ELSE 2 END, created_at, id
+`
+
+type ListFeedbackItemsAboutParticipantInPhaseParams struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+}
+
+// Every feedback item about the student in the phase, whatever its type, in the order the
+// suggestions cite them: self, then peer, then tutor, each by creation time.
+func (q *Queries) ListFeedbackItemsAboutParticipantInPhase(ctx context.Context, arg ListFeedbackItemsAboutParticipantInPhaseParams) ([]FeedbackItem, error) {
+	rows, err := q.db.Query(ctx, listFeedbackItemsAboutParticipantInPhase, arg.CourseParticipationID, arg.CoursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FeedbackItem
+	for rows.Next() {
+		var i FeedbackItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.FeedbackType,
+			&i.FeedbackText,
+			&i.CourseParticipationID,
+			&i.CoursePhaseID,
+			&i.AuthorCourseParticipationID,
+			&i.CreatedAt,
+			&i.Type,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFeedbackItemsByAuthorInPhase = `-- name: ListFeedbackItemsByAuthorInPhase :many
 SELECT id, feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, created_at, type
 FROM feedback_items

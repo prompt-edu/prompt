@@ -189,6 +189,8 @@ privacy request reports the AI part as failed.
 | `AI_ENCRYPTION_KEYS` | Keys for the stored content as `1:<key>,2:<key>`, each `openssl rand -base64 32`. New content uses the highest version |
 | `AI_AUDIT_METADATA_RETENTION_DAYS` | Call metadata retention in days |
 | `AI_SERVICE_KEYS` | Phase services allowed to call the model, `service1:key1,service2:key2` like `AUDIT_INGEST_KEYS` |
+| `AI_SERVICE_KEY_ASSESSMENT` | The assessment server's key in `AI_SERVICE_KEYS`, passed to it as `AI_SERVICE_KEY` |
+| `ASSESSMENT_AI_MODEL` | The model the assessment's AI features request, one of `AI_ALLOWED_MODELS` |
 | `ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS` | Keys the assessment server seals the Logos keys of its phases with, in the format of `AI_ENCRYPTION_KEYS`. Required with `AI_ENABLED=true`, which also adds the key routes and the settings card |
 | `AI_HOST` | Where the core client and the AI client reach the AI server; the core host in production |
 | `DB_HOST_AI`, `DB_PORT_AI` | The service's own database (local default port 5442) |
@@ -207,7 +209,10 @@ In production Traefik routes `/ai/api` to the AI server with the API rate limit 
 compress middleware, which would buffer streamed completions, and `/ai` to the AI client. Locally,
 set `AI_ENABLED=true`, `AI_ALLOWED_MODELS` and an `AI_SERVICE_KEYS` entry for every calling phase
 in `.env` (without one, every inference call answers `401`): `make db` then starts the AI database,
-`make server-ai` the server on port 8092 and `make client-ai` the AI client on port 3013. The e2e
+`make server-ai` the server on port 8092 and `make client-ai` the AI client on port 3013. For the
+assessment's AI features, also set `AI_SERVICE_KEY_ASSESSMENT` to the key its `assessment:<key>`
+entry names and `ASSESSMENT_AI_MODEL` to a model in `AI_ALLOWED_MODELS`, then enter the phase's Logos
+key in the phase's Settings. Logos answers only from the TUM network or through eduVPN. The e2e
 shard `ai` runs the stack with the AI server, the AI client and aimock as the provider.
 
 ## Open Items

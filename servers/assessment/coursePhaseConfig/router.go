@@ -71,6 +71,7 @@ func (s *CoursePhaseConfigService) getCoursePhaseConfig(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
 		return
 	}
+	config.AIAvailable = config.AIEnabled && config.AIProviderKeyConfigured && s.aiAvailable != nil && s.aiAvailable(c, coursePhaseID)
 
 	c.JSON(http.StatusOK, config)
 }

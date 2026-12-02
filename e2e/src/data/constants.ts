@@ -170,6 +170,8 @@ export const TEAM_ALLOCATION_TUTOR_SCOPE = {
 // from TEAM_ALLOCATION_TUTOR_SCOPE, so course-editor is their tutor.
 // `tutorNavigation` belongs to the tutor navigation spec: no participants, and its
 // teams come from TEAM_ALLOCATION_TUTOR_SCOPE, whose two tutors fill three rows.
+// `aiSuggestions` belongs to the AI action item suggestions spec in the ai shard: Stan's
+// assessment is complete with a self and a peer feedback item, Selma's is not.
 export const ASSESSMENT_FIXTURE_PHASES = {
   visibility: 'd0000006-0000-0000-0000-000000000006',
   selfEvaluation: 'd0000007-0000-0000-0000-000000000007',
@@ -180,6 +182,7 @@ export const ASSESSMENT_FIXTURE_PHASES = {
   otherTutor: 'd0000019-0000-0000-0000-000000000019',
   tutorResults: 'd000001a-0000-0000-0000-00000000001a',
   tutorNavigation: 'd000001b-0000-0000-0000-00000000001b',
+  aiSuggestions: 'd000001c-0000-0000-0000-00000000001c',
 }
 
 // The tutor record course-editor (Eduard Eduard, login co69edt) has in

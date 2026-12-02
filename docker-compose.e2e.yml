@@ -356,6 +356,10 @@ services:
       - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_ASSESSMENT}
       - AI_ENABLED=${AI_ENABLED:-false}
       - ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS
+      # The AI server only runs in the ai shard; it lists this key in its AI_SERVICE_KEYS.
+      - SERVER_AI_HOST=http://server-ai:8080
+      - AI_SERVICE_KEY=e2e-assessment-ai-key
+      - ASSESSMENT_AI_MODEL=prompt-test-model
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /assessment/api/info through the client-core proxy.

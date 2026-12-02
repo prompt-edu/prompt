@@ -180,6 +180,19 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigReportsTh
 		coursePhaseID)
 	suite.Require().NoError(err)
 	suite.True(getConfig().AIProviderKeyConfigured)
+	suite.False(getConfig().AIAvailable, "a server without an AI gateway offers no AI")
+
+	serverHealthy := true
+	suite.coursePhaseConfigService.SetAIAvailability(func(context.Context, uuid.UUID) bool { return serverHealthy })
+	defer suite.coursePhaseConfigService.SetAIAvailability(nil)
+	suite.True(getConfig().AIAvailable)
+
+	serverHealthy = false
+	suite.False(getConfig().AIAvailable, "an unhealthy AI server")
+
+	serverHealthy = true
+	suite.T().Setenv("AI_ENABLED", "false")
+	suite.False(getConfig().AIAvailable, "AI switched off")
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigInvalidID() {

@@ -98,6 +98,10 @@ INSERT INTO results_released_mail (course_phase_id, course_participation_id)
 VALUES ('d1000000-0000-0000-0000-000000000000', 'd0000000-0000-0000-0000-000000000001'),
        ('d2000000-0000-0000-0000-000000000000', 'd0000000-0000-0000-0000-000000000001');
 
+INSERT INTO ai_provider_key (course_phase_id, encrypted_key, key_suffix, set_by)
+VALUES ('d1000000-0000-0000-0000-000000000000', '\x01'::bytea, 'cdef', 'Lecturer'),
+       ('d2000000-0000-0000-0000-000000000000', '\x01'::bytea, 'cdef', 'Lecturer');
+
 -- One more owned schema per remaining way another phase can use a schema, each of which must hand
 -- the schema over instead of letting the delete cascade into that phase's data:
 --   * d5000000-...-06: selected as the tutor evaluation schema of d2000000-....

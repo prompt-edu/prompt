@@ -3,6 +3,7 @@ import { Card, ManagementPageHeader } from '@tumaet/prompt-ui-components'
 import { AssessmentType } from '../../interfaces/assessmentType'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { getTutorLabel } from '../hooks/useTutorLabel'
+import { AIProviderKeyCard } from './components/AIProviderKeyCard/AIProviderKeyCard'
 import { AssessmentReminderCard } from './components/AssessmentReminderCard/AssessmentReminderCard'
 import { AssessmentSettingsCard } from './components/AssessmentSettingsCard/AssessmentSettingsCard'
 import { ReleaseResultsSection } from './components/AssessmentSettingsCard/components/ReleaseResultsSection'
@@ -51,6 +52,8 @@ export const SettingsPage = () => {
       <ResultsReleasedMailCard />
 
       <AssessmentReminderCard />
+
+      {coursePhaseConfig?.aiEnabled && <AIProviderKeyCard />}
 
       {assessmentEnabled && <GradeExportCard />}
     </div>

@@ -85,8 +85,11 @@ make seed
 make verify-up
 make verify-down
 
-# Run linting
+# Run linting (includes the client type check)
 make lint
+
+# Type check every client workspace, like CI's quality-clients job
+make typecheck-clients
 
 # Run tests (client unit tests + every server suite)
 make test

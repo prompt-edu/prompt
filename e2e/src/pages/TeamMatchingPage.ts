@@ -86,7 +86,9 @@ export class TeamMatchingPage {
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(dialog).toBeHidden({ timeout: 15_000 })
     await expect(
-      this.page.getByText('Saved. Later phases and tutors see the teams, students do not.'),
+      this.page.getByText('Saved. Later phases and tutors see the teams, students do not.', {
+        exact: true,
+      }),
     ).toBeVisible()
   }
 

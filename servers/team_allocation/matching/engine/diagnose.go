@@ -45,7 +45,7 @@ func Diagnose(p Problem) Diagnosis {
 		}
 		if bounded && seats < n {
 			issues = append(issues, DiagnosisIssue{Kind: IssueCapacity, Message: fmt.Sprintf(
-				"The teams have %d seats for %d students. Allow a waitlist or raise the team sizes.", seats, n)})
+				"The teams have %s for %s. Allow a waitlist or raise the team sizes.", plural(seats, "seat"), plural(n, "student"))})
 		}
 	}
 
@@ -55,7 +55,7 @@ func Diagnose(p Problem) Diagnosis {
 	}
 	if needed > n {
 		issues = append(issues, DiagnosisIssue{Kind: IssueMinSizes, Message: fmt.Sprintf(
-			"The minimum team sizes need %d students, but there are only %d.", needed, n)})
+			"The minimum team sizes need %s, but the phase has only %d.", plural(needed, "student"), n)})
 	}
 
 	for _, c := range p.Constraints {
@@ -72,8 +72,8 @@ func Diagnose(p Problem) Diagnosis {
 		if need := *c.Min * teams; need > have {
 			id := c.ID
 			issues = append(issues, DiagnosisIssue{Kind: IssueConstraint, ConstraintID: &id, Message: fmt.Sprintf(
-				"The hard constraint %q needs %d matching students across %d teams, but only %d match.",
-				constraintLabel(c), need, teams, have)})
+				"The hard constraint %q needs %s across %s, but only %d match.",
+				constraintLabel(c), plural(need, "matching student"), plural(teams, "team"), have)})
 		}
 	}
 
@@ -103,12 +103,12 @@ func Diagnose(p Problem) Diagnosis {
 		if maxSize[t] >= 0 && locked[t] > maxSize[t] {
 			id := p.Teams[t].ID
 			issues = append(issues, DiagnosisIssue{Kind: IssueLock, TeamID: &id, Message: fmt.Sprintf(
-				"%d students are locked to this team, but it allows at most %d.", locked[t], maxSize[t])})
+				"%s locked to this team, but it allows at most %d.", studentsAre(locked[t]), maxSize[t])})
 		}
 	}
 	if excludedEverywhere > 0 {
 		issues = append(issues, DiagnosisIssue{Kind: IssueExclusion, Message: fmt.Sprintf(
-			"%d students are excluded from every team.", excludedEverywhere)})
+			"%s excluded from every team.", studentsAre(excludedEverywhere))})
 	}
 	return Diagnosis{Feasible: len(issues) == 0, Issues: issues}
 }
@@ -123,10 +123,28 @@ func excludedFromAll(s Student, teams []Team) bool {
 }
 
 func constraintLabel(c Constraint) string {
-	if c.AttributeKey == TeamSizeKey {
+	switch {
+	case c.AttributeKey == TeamSizeKey:
 		return "team size"
+	case c.Label != "":
+		return c.Label
 	}
 	return fmt.Sprintf("%s %s %s", c.AttributeKey, operatorSymbols[c.Operator], c.Value)
+}
+
+// plural returns "1 student" or "2 students".
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func studentsAre(n int) string {
+	if n == 1 {
+		return "1 student is"
+	}
+	return fmt.Sprintf("%d students are", n)
 }
 
 func boundsLabel(lo, hi int) string {
@@ -178,14 +196,14 @@ func (md *model) diagnosis() Diagnosis {
 				kind = IssueMinSizes
 			}
 			add(DiagnosisIssue{Kind: kind, TeamID: &teamID, Message: fmt.Sprintf(
-				"The team has %d members, but needs %s.", count, boundsLabel(r.min, r.max))})
+				"The team has %s, but needs %s.", plural(count, "member"), boundsLabel(r.min, r.max))})
 			continue
 		}
 		c := md.p.Constraints[r.constraint]
 		id := c.ID
 		add(DiagnosisIssue{Kind: IssueConstraint, ConstraintID: &id, TeamID: &teamID, Message: fmt.Sprintf(
-			"The hard constraint %q has %d matching members in this team, but needs %s.",
-			constraintLabel(c), count, boundsLabel(r.min, r.max))})
+			"The hard constraint %q has %s in this team, but needs %s.",
+			constraintLabel(c), plural(count, "matching member"), boundsLabel(r.min, r.max))})
 	}
 	d.Feasible = len(d.Issues) == 0
 	return d

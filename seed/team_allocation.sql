@@ -111,7 +111,7 @@ FROM allocations
 WHERE course_phase_id = 'f0000004-0000-0000-0000-000000000004';
 
 INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id, placement, claimed_at)
-SELECT course_phase_id, course_participation_id, '3e000001-0000-0000-0000-000000000001', 'team:' || team_id, '2026-04-08 10:05:00+00'
+SELECT course_phase_id, course_participation_id, '3e000001-0000-0000-0000-000000000001', team_id::text, '2026-04-08 10:05:00+00'
 FROM allocations
 WHERE course_phase_id = 'f0000004-0000-0000-0000-000000000004';
 

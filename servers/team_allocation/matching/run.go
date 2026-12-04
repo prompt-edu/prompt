@@ -367,7 +367,7 @@ func (s *MatchingService) buildProblem(ctx context.Context, authHeader string, c
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, err
 	}
-	students, _, err := s.loadStudents(ctx, authHeader, coursePhaseID, config)
+	students, attributes, err := s.loadStudents(ctx, authHeader, coursePhaseID, config)
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, err
 	}
@@ -387,10 +387,10 @@ func (s *MatchingService) buildProblem(ctx context.Context, authHeader string, c
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the exclusions: %w", err)
 	}
-	return newProblem(config, students, teams, constraints, draft, exclusions), workspace, nil
+	return newProblem(config, students, attributes, teams, constraints, draft, exclusions), workspace, nil
 }
 
-func newProblem(config db.MatchingConfig, students []matchingDTO.MatchingStudent, teams []db.Team, constraints []db.MatchingConstraint, draft []db.MatchingDraft, exclusions []db.MatchingExclusion) engine.Problem {
+func newProblem(config db.MatchingConfig, students []matchingDTO.MatchingStudent, attributes []matchingDTO.AttributeDef, teams []db.Team, constraints []db.MatchingConstraint, draft []db.MatchingDraft, exclusions []db.MatchingExclusion) engine.Problem {
 	problem := engine.Problem{
 		Students:         make([]engine.Student, 0, len(students)),
 		Teams:            make([]engine.Team, 0, len(teams)),
@@ -425,6 +425,7 @@ func newProblem(config db.MatchingConfig, students []matchingDTO.MatchingStudent
 			Max:          matchingDTO.IntPtr(constraint.MaxCount.Int32, constraint.MaxCount.Valid),
 			Hard:         constraint.Hard,
 			Weight:       int(constraint.Weight),
+			Label:        ruleLabel(attributes, constraint.AttributeKey, constraint.Operator, constraint.AttributeValue),
 		})
 	}
 
@@ -524,4 +525,24 @@ func diagnosisFromEngine(diagnosis engine.Diagnosis) matchingDTO.Diagnosis {
 		})
 	}
 	return matchingDTO.Diagnosis{Feasible: diagnosis.Feasible, Issues: issues}
+}
+
+var operatorText = map[string]string{"eq": "is", "neq": "is not", "gte": "at least", "lte": "at most"}
+
+// ruleLabel names a constraint the way the client does, like "Swift at least Good", and falls back to
+// the raw key and value for an attribute the catalog does not know.
+func ruleLabel(attributes []matchingDTO.AttributeDef, key, operator, value string) string {
+	attribute, valueLabel := key, value
+	for _, def := range attributes {
+		if def.Key != key {
+			continue
+		}
+		attribute = def.Label
+		for _, v := range def.Values {
+			if v.Value == value {
+				valueLabel = v.Label
+			}
+		}
+	}
+	return fmt.Sprintf("%s %s %s", attribute, operatorText[operator], valueLabel)
 }

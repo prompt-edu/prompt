@@ -44,6 +44,8 @@ type Constraint struct {
 	Min, Max     *int
 	Hard         bool
 	Weight       int // 1..100
+	// Label names the rule in diagnosis messages, like "Swift at least Good". Empty falls back to the key.
+	Label string
 }
 
 type SeatPriority string

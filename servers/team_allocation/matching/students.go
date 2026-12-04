@@ -111,6 +111,13 @@ func (a *attributeCollector) catalog() []matchingDTO.AttributeDef {
 		for value, count := range a.counts[key] {
 			values = append(values, matchingDTO.AttributeValue{Value: value, Label: a.labels[key][value], Count: count})
 		}
+		if def.Type == "level" {
+			for i, label := range levelLabels {
+				if value := strconv.Itoa(i + 1); a.counts[key][value] == 0 {
+					values = append(values, matchingDTO.AttributeValue{Value: value, Label: label})
+				}
+			}
+		}
 		numeric := def.Type == "level" || def.Type == "number"
 		sort.Slice(values, func(i, j int) bool {
 			if numeric {
@@ -121,8 +128,9 @@ func (a *attributeCollector) catalog() []matchingDTO.AttributeDef {
 			return values[i].Label < values[j].Label
 		})
 		def.Values = values
-		// Keys exist when data exists, except team size, which needs none.
-		if len(values) > 0 || key == keyTeamSize {
+		// Keys exist when data exists, except team size and levels: a project can ask for a skill level
+		// before any student answered the survey.
+		if len(values) > 0 || key == keyTeamSize || def.Type == "level" {
 			defs = append(defs, *def)
 		}
 	}
@@ -160,7 +168,9 @@ func buildStudents(
 	if config.LevelSource == levelSourceApplication {
 		levelSource = "application"
 	}
-	collector.define(keyLevel, "Level", "level", levelSource)
+	if config.LevelSource != levelSourceNone {
+		collector.define(keyLevel, "Level", "level", levelSource)
+	}
 	collector.define(keyTeamSize, "Team size", "number", "phase")
 
 	skillsActive := config.SurveyEnabled && config.SkillsEnabled

@@ -39,7 +39,7 @@ All tables live in the team allocation database.
 | `publish_mail` | Mail claims, one row per student and publish |
 | `tease_workspace` | Unused. Kept for a later release that drops it |
 
-The attribute catalog is not stored. The service computes it per phase from core participations (student profile, `applicationAnswers`, `devices`, `scoreLevel`, `score`) and the survey. Keys are `gender`, `nationality`, `studyProgram`, `studyDegree`, `semester`, `device`, `level`, `skill:<id>`, `answer:<id>`, and the special key `teamSize`.
+The attribute catalog is not stored. The service computes it per phase from core participations (student profile, `applicationAnswers`, `devices`, `scoreLevel`, `score`) and the survey. Keys are `gender`, `nationality`, `studyProgram`, `studyDegree`, `semester`, `device`, `level`, `skill:<id>`, `answer:<ref>`, and the special key `teamSize`. A key shows up once a student has a value, except `teamSize` and the level keys (`level` unless the level source is `none`, and `skill:<id>` while the survey asks for skills): they always list all five levels, so a project can ask for "Swift at least Good" before the survey runs. `answer:<ref>` uses the question's access key, since core exports application answers without a question id. Diagnosis messages name a constraint with the same labels as the client.
 
 A student matches a constraint as follows: `eq` needs one equal value, `neq` needs no equal value (a student without values matches), `gte` and `lte` compare the first value as a number, and missing or unparsable values never match. A team's `min_size` and `max_size` act as an implicit hard `teamSize` constraint.
 

@@ -135,3 +135,15 @@ func TestDiagnose(t *testing.T) {
 		})
 	}
 }
+
+func TestDiagnosisNamesTheRuleByItsLabel(t *testing.T) {
+	rule := Constraint{ID: testID(0xc, 3), AttributeKey: "skill:x", Operator: OpGte, Value: "4", Min: ptr(1), Hard: true, Weight: 1, Label: "Swift at least Good"}
+	d := Diagnose(Problem{Students: plainStudents(2), Teams: []Team{{ID: teamID(0)}}, Constraints: []Constraint{rule}})
+	if len(d.Issues) != 1 {
+		t.Fatalf("want one issue, got %+v", d)
+	}
+	want := `The hard constraint "Swift at least Good" needs 1 matching student across 1 team, but only 0 match.`
+	if d.Issues[0].Message != want {
+		t.Errorf("message = %q, want %q", d.Issues[0].Message, want)
+	}
+}

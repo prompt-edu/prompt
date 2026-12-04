@@ -198,3 +198,25 @@ func TestAddApplicationAnswersUsesTheAccessKeyWithoutQuestionIDs(t *testing.T) {
 	assert.Equal(t, "experience", collector.defs["answer:experience"].Label)
 	assert.NotContains(t, student.Attributes, "answer:motivation", "text answers are not matching attributes")
 }
+
+func TestCatalogOffersEveryLevelBeforeAnyAnswer(t *testing.T) {
+	swift := db.Skill{ID: uuid.New(), Name: "Swift"}
+	config := db.MatchingConfig{SurveyEnabled: true, SkillsEnabled: true, LevelSource: levelSourceNone}
+	_, catalog := buildStudents(nil, config, []db.Skill{swift}, nil, nil)
+
+	keys := make([]string, 0, len(catalog))
+	for _, def := range catalog {
+		keys = append(keys, def.Key)
+	}
+	skillKey := SkillKeyPrefix + swift.ID.String()
+	assert.ElementsMatch(t, []string{skillKey, keyTeamSize}, keys, "no level without a level source, the skill without answers")
+	for _, def := range catalog {
+		if def.Key == skillKey {
+			assert.Len(t, def.Values, 5)
+			assert.Equal(t, "Good", def.Values[3].Label)
+		}
+	}
+
+	assert.Equal(t, "Swift at least Good", ruleLabel(catalog, skillKey, "gte", "4"))
+	assert.Equal(t, "device is not MacBook", ruleLabel(catalog, "device", "neq", "MacBook"), "unknown attributes keep their key")
+}

@@ -75,10 +75,10 @@ export const PublishDialog = () => {
       <DialogContent className='max-h-[90vh] max-w-lg overflow-auto'>
         <DialogHeader>
           <DialogTitle>
-            {data && !data.firstPublish ? 'Publish changes to students' : 'Publish to students'}
+            {workspace.published ? 'Publish changes to students' : 'Publish to students'}
           </DialogTitle>
           <DialogDescription>
-            {data && !data.firstPublish
+            {workspace.published
               ? `Students still see the last published state. Only students whose placement changed get the email "${config.changeMail.subject}".`
               : `Students see ${config.waitlistAllowed ? 'their team or their waitlist position' : 'their team'} in PROMPT and get an email. Students may read it right away, so this cannot be taken back quietly.`}
           </DialogDescription>

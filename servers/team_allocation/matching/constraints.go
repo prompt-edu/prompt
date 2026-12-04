@@ -4,15 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/team_allocation/matching/engine"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 )
 
@@ -111,59 +108,6 @@ func (s *MatchingService) validateConstraint(ctx context.Context, authHeader str
 		phaseTeams[id] = true
 	}
 	return ValidateConstraintInput(input, phaseTeams, s.AttributeKeyValidator(ctx, authHeader, coursePhaseID))
-}
-
-// ValidateConstraintInput checks a constraint against the phase's teams and attribute keys and
-// returns it with its team list deduplicated. The origin is not checked: it only matters on create.
-func ValidateConstraintInput(input matchingDTO.ConstraintInput, phaseTeams map[uuid.UUID]bool, checkKey func(string) error) (matchingDTO.ConstraintInput, error) {
-	input.AttributeKey = strings.TrimSpace(input.AttributeKey)
-	if input.AttributeKey == "" {
-		return input, invalid("attributeKey is required")
-	}
-	if err := checkKey(input.AttributeKey); err != nil {
-		return input, err
-	}
-	switch engine.Operator(input.Operator) {
-	case engine.OpEq, engine.OpNeq:
-		if input.AttributeKey != keyTeamSize && input.Value == "" {
-			return input, invalid("value is required")
-		}
-	case engine.OpGte, engine.OpLte:
-		if _, err := strconv.ParseFloat(input.Value, 64); err != nil && input.AttributeKey != keyTeamSize {
-			return input, invalid("value must be a number for %s", input.Operator)
-		}
-	default:
-		return input, invalid("operator must be eq, neq, gte or lte")
-	}
-	if input.Min == nil && input.Max == nil {
-		return input, invalid("a constraint needs a min, a max or both")
-	}
-	if (input.Min != nil && *input.Min < 0) || (input.Max != nil && *input.Max < 0) {
-		return input, invalid("min and max must not be negative")
-	}
-	// The counts are stored as INT
-	if (input.Min != nil && *input.Min > math.MaxInt32) || (input.Max != nil && *input.Max > math.MaxInt32) {
-		return input, invalid("min and max are too large")
-	}
-	if input.Min != nil && input.Max != nil && *input.Min > *input.Max {
-		return input, invalid("min must not be larger than max")
-	}
-	if input.Weight < 1 || input.Weight > 100 {
-		return input, invalid("weight must be between 1 and 100")
-	}
-	teamIDs := make([]uuid.UUID, 0, len(input.TeamIDs))
-	seen := make(map[uuid.UUID]bool, len(input.TeamIDs))
-	for _, teamID := range input.TeamIDs {
-		if !phaseTeams[teamID] {
-			return input, invalid("team %s does not belong to this course phase", teamID)
-		}
-		if !seen[teamID] {
-			seen[teamID] = true
-			teamIDs = append(teamIDs, teamID)
-		}
-	}
-	input.TeamIDs = teamIDs
-	return input, nil
 }
 
 // AttributeKeyValidator returns a check for constraint attribute keys. The keys every phase has

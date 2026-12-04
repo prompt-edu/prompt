@@ -10,13 +10,11 @@ import (
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 )
 
-const maxOpsPerRequest = 500
-
 // ApplyOps changes the draft in one transaction under one new version. Every student an op names
 // counts as changed by hand from this version on, so a later run proposal leaves them where they are.
 func (s *MatchingService) ApplyOps(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, actor matchingDTO.Actor, ops []matchingDTO.Op) (matchingDTO.OpsResponse, error) {
-	if len(ops) == 0 || len(ops) > maxOpsPerRequest {
-		return matchingDTO.OpsResponse{}, invalid("a request needs between 1 and %d ops", maxOpsPerRequest)
+	if err := validateOps(ops); err != nil {
+		return matchingDTO.OpsResponse{}, err
 	}
 	isParticipant, participantIDs, err := s.participantsForCounts(authHeader, coursePhaseID)
 	if err != nil {

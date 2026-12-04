@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -138,35 +137,4 @@ func affectsMatching(a, b db.MatchingConfig) bool {
 		a.WaitlistAllowed != b.WaitlistAllowed ||
 		a.SeatPriority != b.SeatPriority ||
 		a.LevelSource != b.LevelSource
-}
-
-func validateConfig(input matchingDTO.MatchingConfigInput) error {
-	switch {
-	case !slices.Contains([]string{PreferenceNone, PreferenceTopK, PreferenceAll}, input.PreferenceMode):
-		return invalid("preferenceMode must be none, top_k or all")
-	case input.TopK < 1:
-		return invalid("topK must be at least 1")
-	case input.PreferenceWeight < 0 || input.PreferenceWeight > 100:
-		return invalid("preferenceWeight must be between 0 and 100")
-	case input.ConstraintWeight < 0 || input.ConstraintWeight > 100:
-		return invalid("constraintWeight must be between 0 and 100")
-	case input.SeatPriority != "level" && input.SeatPriority != "lot":
-		return invalid("seatPriority must be level or lot")
-	case !slices.Contains([]string{levelSourceAssessment, levelSourceApplication, levelSourceNone}, input.LevelSource):
-		return invalid("levelSource must be assessment, application or none")
-	case len(input.CardAttributes) > 2:
-		return invalid("at most 2 card attributes are allowed")
-	case input.TimeLimitSeconds < 1 || input.TimeLimitSeconds > 300:
-		return invalid("timeLimitSeconds must be between 1 and 300")
-	case strings.TrimSpace(input.PublishMail.Subject) == "" || strings.TrimSpace(input.PublishMail.Content) == "":
-		return invalid("the publish mail needs a subject and a content")
-	case strings.TrimSpace(input.ChangeMail.Subject) == "" || strings.TrimSpace(input.ChangeMail.Content) == "":
-		return invalid("the change mail needs a subject and a content")
-	}
-	for _, key := range input.CardAttributes {
-		if strings.TrimSpace(key) == "" {
-			return invalid("card attributes must not be empty")
-		}
-	}
-	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
+	"github.com/prompt-edu/prompt/servers/team_allocation/caller"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 	log "github.com/sirupsen/logrus"
 )
@@ -49,17 +50,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *MatchingService, auth
 	router.POST("/waitlist/close", audit.Describe("Closed the waitlist"), lecturer, service.closeWaitlist)
 
 	router.GET("/me", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), service.getMyPlacement)
-}
-
-// IsStudentOnly reports whether the caller only has the student role in this phase. Student views
-// show the published state, everyone else sees the saved one.
-func IsStudentOnly(c *gin.Context) bool {
-	user, ok := keycloakTokenVerifier.GetTokenUser(c)
-	if !ok {
-		// Without a known caller, show only what students may see
-		return true
-	}
-	return !user.Roles[promptSDK.PromptAdmin] && !user.IsLecturer && !user.IsEditor
 }
 
 func writeError(c *gin.Context, err error) {
@@ -102,16 +92,6 @@ func phaseID(c *gin.Context) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	return id, true
-}
-
-// ActorName is the display name of the caller, as the draft records it for changes by hand.
-func ActorName(c *gin.Context) string {
-	return actor(c).Name
-}
-
-func actor(c *gin.Context) matchingDTO.Actor {
-	user, _ := keycloakTokenVerifier.GetTokenUser(c)
-	return actorFromTokenUser(user)
 }
 
 func bind(c *gin.Context, target any) bool {
@@ -167,7 +147,7 @@ func (s *MatchingService) updateConfig(c *gin.Context) {
 	if !bind(c, &input) {
 		return
 	}
-	config, err := s.UpdateConfig(c, coursePhaseID, actor(c), input)
+	config, err := s.UpdateConfig(c, coursePhaseID, caller.Actor(c), input)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -367,7 +347,7 @@ func (s *MatchingService) applyOps(c *gin.Context) {
 	if !bind(c, &request) {
 		return
 	}
-	response, err := s.ApplyOps(c, c.GetHeader("Authorization"), coursePhaseID, actor(c), request.Ops)
+	response, err := s.ApplyOps(c, c.GetHeader("Authorization"), coursePhaseID, caller.Actor(c), request.Ops)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -392,7 +372,7 @@ func (s *MatchingService) streamEvents(c *gin.Context) {
 	}
 	// Subscribed before the version is read, so no event between the two is lost: the client sees
 	// any later change either as an event or in the hello version.
-	connectionID, events, unsubscribe := s.hub.subscribe(coursePhaseID, actor(c))
+	connectionID, events, unsubscribe := s.hub.subscribe(coursePhaseID, caller.Actor(c))
 	defer unsubscribe()
 	workspace, err := s.getWorkspaceRow(c, coursePhaseID)
 	if err != nil {
@@ -458,7 +438,7 @@ func (s *MatchingService) startRun(c *gin.Context) {
 	if !ok {
 		return
 	}
-	status, err := s.StartRun(c, c.GetHeader("Authorization"), coursePhaseID, actor(c))
+	status, err := s.StartRun(c, c.GetHeader("Authorization"), coursePhaseID, caller.Actor(c))
 	if err != nil {
 		writeError(c, err)
 		return
@@ -536,7 +516,7 @@ func (s *MatchingService) applyRun(c *gin.Context) {
 	if !bind(c, &request) {
 		return
 	}
-	result, err := s.ApplyRun(c, coursePhaseID, actor(c), request)
+	result, err := s.ApplyRun(c, coursePhaseID, caller.Actor(c), request)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -560,7 +540,7 @@ func (s *MatchingService) save(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := s.Save(c, c.GetHeader("Authorization"), coursePhaseID, actor(c))
+	result, err := s.Save(c, c.GetHeader("Authorization"), coursePhaseID, caller.Actor(c))
 	if err != nil {
 		writeError(c, err)
 		return
@@ -614,7 +594,7 @@ func (s *MatchingService) publish(c *gin.Context) {
 	if !bind(c, &request) {
 		return
 	}
-	result, err := s.Publish(c, c.GetHeader("Authorization"), coursePhaseID, actor(c), request.SendMail)
+	result, err := s.Publish(c, c.GetHeader("Authorization"), coursePhaseID, caller.Actor(c), request.SendMail)
 	if err != nil {
 		writeError(c, err)
 		return

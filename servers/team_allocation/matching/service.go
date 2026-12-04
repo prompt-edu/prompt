@@ -6,16 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
-	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 )
 
 var (
@@ -50,15 +47,6 @@ func NewMatchingService(queries db.Queries, conn *pgxpool.Pool) *MatchingService
 		runs:         newRunRegistry(),
 		participants: &participantCache{entries: make(map[uuid.UUID]cachedParticipants)},
 	}
-}
-
-// actorFromTokenUser names the caller for presence and event attribution.
-func actorFromTokenUser(user keycloakTokenVerifier.TokenUser) matchingDTO.Actor {
-	name := strings.TrimSpace(user.FirstName + " " + user.LastName)
-	if name == "" {
-		name = user.Email
-	}
-	return matchingDTO.Actor{UserID: user.ID, Name: name}
 }
 
 // inTx runs fn in one transaction with the phase's workspace row locked, which serializes every

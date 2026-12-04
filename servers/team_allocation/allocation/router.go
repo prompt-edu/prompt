@@ -14,7 +14,7 @@ import (
 	"github.com/prompt-edu/prompt-sdk/tutorscope"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/team_allocation/allocation/allocationDTO"
-	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
+	"github.com/prompt-edu/prompt/servers/team_allocation/caller"
 )
 
 const maxAllocationBodyBytes = 4 << 10
@@ -36,9 +36,9 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *AllocationService, au
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Success 200 {array} allocationDTO.AllocationWithParticipation
-// @Failure 400 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 403 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/allocation [get]
 func (s *AllocationService) getAllAllocations(c *gin.Context) {
@@ -49,7 +49,7 @@ func (s *AllocationService) getAllAllocations(c *gin.Context) {
 	}
 
 	var allocations []allocationDTO.AllocationWithParticipation
-	if matching.IsStudentOnly(c) {
+	if caller.IsStudentOnly(c) {
 		allocations, err = s.GetPublishedAllocations(c, coursePhaseID)
 	} else {
 		allocations, err = s.GetAllAllocations(c, coursePhaseID)
@@ -74,9 +74,9 @@ func (s *AllocationService) getAllAllocations(c *gin.Context) {
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param courseParticipationID path string true "Course Participation UUID"
 // @Success 200 {object} allocationDTO.Allocation
-// @Failure 400 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 403 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/allocation/{courseParticipationID} [get]
 func (s *AllocationService) getAllocationByCourseParticipationID(c *gin.Context) {
@@ -93,7 +93,7 @@ func (s *AllocationService) getAllocationByCourseParticipationID(c *gin.Context)
 	}
 
 	getAllocation := s.GetAllocationByCourseParticipationID
-	if matching.IsStudentOnly(c) {
+	if caller.IsStudentOnly(c) {
 		getAllocation = s.GetPublishedAllocation
 	}
 	teamID, err := getAllocation(c, courseParticipationID, coursePhaseID)
@@ -134,12 +134,12 @@ func filterAllocationsByTeams(allocations []allocationDTO.AllocationWithParticip
 // @Param courseParticipationID path string true "Course Participation UUID"
 // @Param request body allocationDTO.UpdateAllocationRequest true "Target team"
 // @Success 200 {object} allocationDTO.Allocation
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 413 {object} map[string]string
-// @Failure 500 {object} map[string]string
-// @Failure 502 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 401 {object} sdkUtils.ErrorResponse
+// @Failure 403 {object} sdkUtils.ErrorResponse
+// @Failure 413 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
+// @Failure 502 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/allocation/{courseParticipationID} [put]
 func (s *AllocationService) updateAllocation(c *gin.Context) {
@@ -157,7 +157,7 @@ func (s *AllocationService) updateAllocation(c *gin.Context) {
 		return
 	}
 
-	err := s.UpsertAllocation(c, c.GetHeader("Authorization"), matching.ActorName(c), coursePhaseID, courseParticipationID, request.TeamID)
+	err := s.UpsertAllocation(c, c.GetHeader("Authorization"), caller.Name(c), coursePhaseID, courseParticipationID, request.TeamID)
 	switch {
 	case err == nil:
 		c.JSON(http.StatusOK, allocationDTO.Allocation{TeamAllocation: &request.TeamID})
@@ -178,11 +178,11 @@ func (s *AllocationService) updateAllocation(c *gin.Context) {
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param courseParticipationID path string true "Course Participation UUID"
 // @Success 204
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 401 {object} sdkUtils.ErrorResponse
+// @Failure 403 {object} sdkUtils.ErrorResponse
+// @Failure 404 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/allocation/{courseParticipationID} [delete]
 func (s *AllocationService) deleteAllocation(c *gin.Context) {
@@ -191,7 +191,7 @@ func (s *AllocationService) deleteAllocation(c *gin.Context) {
 		return
 	}
 
-	err := s.DeleteAllocation(c, matching.ActorName(c), coursePhaseID, courseParticipationID)
+	err := s.DeleteAllocation(c, caller.Name(c), coursePhaseID, courseParticipationID)
 	switch {
 	case err == nil:
 		c.Status(http.StatusNoContent)

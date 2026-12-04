@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/team_allocation/survey/surveyDTO"
 	log "github.com/sirupsen/logrus"
 )
@@ -34,9 +35,9 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *SurveyService, authMi
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Success 200 {object} surveyDTO.SurveyForm
-// @Failure 400 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 404 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/form [get]
 // getAvailableSurveyData returns teams and skills if the survey has started.
@@ -45,20 +46,20 @@ func (s *SurveyService) getSurveyForm(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	surveyData, err := s.GetSurveyForm(c, coursePhaseID)
 	if err != nil {
 		if errors.Is(err, ErrSurveyNotActive) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusNotFound, err)
 		} else if err.Error() == "survey has not started yet" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "survey timeframe not configured"})
 		} else {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		}
 		return
 	}
@@ -72,8 +73,8 @@ func (s *SurveyService) getSurveyForm(c *gin.Context) {
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Success 200 {object} surveyDTO.StudentSurveyResponse
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/answers [get]
 // getStudentSurveyResponses returns the student's submitted survey answers.
@@ -82,20 +83,20 @@ func (s *SurveyService) getStudentSurveyResponses(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, ok := c.Get("courseParticipationID")
 	if !ok {
 		log.Error("Error getting courseParticipationID from context")
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "courseParticipationID not found in context"})
 		return
 	}
 
 	responses, err := s.GetStudentSurveyResponses(c, courseParticipationID.(uuid.UUID), coursePhaseID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, responses)
@@ -110,9 +111,9 @@ func (s *SurveyService) getStudentSurveyResponses(c *gin.Context) {
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param request body surveyDTO.StudentSurveyResponse true "Survey responses"
 // @Success 200
-// @Failure 400 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 404 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/answers [post]
 // submitSurveyResponses accepts and stores (or overwrites) the student's survey answers.
@@ -121,7 +122,7 @@ func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -134,24 +135,24 @@ func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 
 	var submission surveyDTO.StudentSurveyResponse
 	if err := c.BindJSON(&submission); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	// validate the request
 	err = s.ValidateStudentResponse(c, coursePhaseID, submission)
 	if errors.Is(err, ErrSurveyNotActive) {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusNotFound, err)
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	err = s.SubmitSurveyResponses(c, courseParticipationID.(uuid.UUID), coursePhaseID, submission)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -166,8 +167,8 @@ func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param request body surveyDTO.SurveyTimeframe true "Survey timeframe"
 // @Success 200
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/timeframe [put]
 // setSurveyTimeframe allows lecturers to set or update the survey timeframe.
@@ -176,19 +177,19 @@ func (s *SurveyService) setSurveyTimeframe(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var req surveyDTO.SurveyTimeframe
 	if err := c.BindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	err = s.SetSurveyTimeframe(c, coursePhaseID, req.SurveyStart, req.SurveyDeadline)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -201,21 +202,21 @@ func (s *SurveyService) setSurveyTimeframe(c *gin.Context) {
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Success 200 {object} surveyDTO.SurveyTimeframe
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/timeframe [get]
 func (s *SurveyService) getSurveyTimeframe(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	timeframe, err := s.GetSurveyTimeframe(c, coursePhaseID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, timeframe)
@@ -228,21 +229,21 @@ func (s *SurveyService) getSurveyTimeframe(c *gin.Context) {
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Success 200 {object} surveyDTO.SurveyStatistics
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/statistics [get]
 func (s *SurveyService) getSurveyStatistics(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	statistics, err := s.GetSurveyStatistics(c, coursePhaseID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, statistics)

@@ -588,6 +588,15 @@ definitions:
       failed:
         type: integer
     type: object
+  matchingDTO.WaitlistEntry:
+    properties:
+      courseParticipationId:
+        type: string
+      manuallyMoved:
+        type: boolean
+      position:
+        type: integer
+    type: object
   matchingDTO.Workspace:
     properties:
       attributes:
@@ -1733,6 +1742,37 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: Save the matching draft
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/waitlist:
+    get:
+      description: The saved waitlist of the phase's participants, ordered by position.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/matchingDTO.WaitlistEntry'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the saved waitlist
       tags:
       - matching
   /course_phase/{coursePhaseID}/matching/waitlist/close:

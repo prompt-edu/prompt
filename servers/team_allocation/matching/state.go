@@ -54,6 +54,19 @@ func participantWaitlist(rows []db.MatchingDraft, participants map[uuid.UUID]boo
 	return waitlist
 }
 
+// participantSavedWaitlist returns the saved waitlist entries of the participants, renumbered
+// 1..n in saved order, so students who left the phase since the save leave no gaps.
+func participantSavedWaitlist(waitlist []db.Waitlist, participants map[uuid.UUID]bool) []db.Waitlist {
+	result := make([]db.Waitlist, 0, len(waitlist))
+	for _, entry := range waitlist {
+		if participants[entry.CourseParticipationID] {
+			entry.Position = int32(len(result) + 1)
+			result = append(result, entry)
+		}
+	}
+	return result
+}
+
 func savedPlaces(allocations []db.Allocation, waitlist []db.Waitlist) map[uuid.UUID]place {
 	places := make(map[uuid.UUID]place, len(allocations)+len(waitlist))
 	for _, allocation := range allocations {
@@ -85,7 +98,7 @@ func countChanged(a, b map[uuid.UUID]place, ids []uuid.UUID) int {
 	return changed
 }
 
-func loadSaved(ctx context.Context, q *db.Queries, coursePhaseID uuid.UUID) (map[uuid.UUID]place, error) {
+func loadSaved(ctx context.Context, q *db.Queries, coursePhaseID uuid.UUID, isParticipant map[uuid.UUID]bool) (map[uuid.UUID]place, error) {
 	allocations, err := q.GetAllocationsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
 		return nil, err
@@ -94,13 +107,13 @@ func loadSaved(ctx context.Context, q *db.Queries, coursePhaseID uuid.UUID) (map
 	if err != nil {
 		return nil, err
 	}
-	return savedPlaces(allocations, waitlist), nil
+	return savedPlaces(allocations, participantSavedWaitlist(waitlist, isParticipant)), nil
 }
 
 // changeCounts counts the participants whose draft differs from the saved state, and whose saved
 // state differs from the published one.
 func changeCounts(ctx context.Context, q *db.Queries, coursePhaseID uuid.UUID, draft []db.MatchingDraft, isParticipant map[uuid.UUID]bool, ids []uuid.UUID) (int, int, error) {
-	saved, err := loadSaved(ctx, q, coursePhaseID)
+	saved, err := loadSaved(ctx, q, coursePhaseID, isParticipant)
 	if err != nil {
 		return 0, 0, fmt.Errorf("could not load the saved state: %w", err)
 	}

@@ -138,7 +138,7 @@ func (s *MatchingService) PublishPreview(ctx context.Context, authHeader string,
 	if err != nil {
 		return matchingDTO.PublishPreview{}, fmt.Errorf("could not load the draft: %w", err)
 	}
-	saved, err := loadSaved(ctx, &s.queries, coursePhaseID)
+	saved, err := loadSaved(ctx, &s.queries, coursePhaseID, isParticipant)
 	if err != nil {
 		return matchingDTO.PublishPreview{}, fmt.Errorf("could not load the saved state: %w", err)
 	}
@@ -212,6 +212,7 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 		if err != nil {
 			return fmt.Errorf("could not load the saved waitlist: %w", err)
 		}
+		waitlist = participantSavedWaitlist(waitlist, isParticipant)
 		saved := savedPlaces(allocations, waitlist)
 		if countChanged(draftPlaces(rows, isParticipant), saved, ids) > 0 {
 			return ErrUnsavedChanges
@@ -443,12 +444,40 @@ func (s *MatchingService) passPlaced(ctx context.Context, authHeader string, cou
 	return len(pending)
 }
 
-// CloseWaitlist fails every student still on the saved waitlist.
+// GetWaitlist returns the saved waitlist of the phase's participants in position order.
+func (s *MatchingService) GetWaitlist(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]matchingDTO.WaitlistEntry, error) {
+	_, isParticipant, _, err := s.participantIDs(authHeader, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.queries.GetWaitlist(ctx, coursePhaseID)
+	if err != nil {
+		return nil, fmt.Errorf("could not load the saved waitlist: %w", err)
+	}
+	waitlist := participantSavedWaitlist(rows, isParticipant)
+	entries := make([]matchingDTO.WaitlistEntry, 0, len(waitlist))
+	for _, entry := range waitlist {
+		entries = append(entries, matchingDTO.WaitlistEntry{
+			CourseParticipationID: entry.CourseParticipationID,
+			Position:              int(entry.Position),
+			ManuallyMoved:         entry.ManuallyMoved,
+		})
+	}
+	return entries, nil
+}
+
+// CloseWaitlist fails every participant still on the saved waitlist.
 func (s *MatchingService) CloseWaitlist(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (matchingDTO.WaitlistCloseResult, error) {
-	waitlist, err := s.queries.GetWaitlist(ctx, coursePhaseID)
+	_, isParticipant, _, err := s.participantIDs(authHeader, coursePhaseID)
+	if err != nil {
+		return matchingDTO.WaitlistCloseResult{}, err
+	}
+	rows, err := s.queries.GetWaitlist(ctx, coursePhaseID)
 	if err != nil {
 		return matchingDTO.WaitlistCloseResult{}, fmt.Errorf("could not load the saved waitlist: %w", err)
 	}
+	// Core's pass status batch fails as a whole, so one student who left the phase would block it.
+	waitlist := participantSavedWaitlist(rows, isParticipant)
 	ids := make([]uuid.UUID, 0, len(waitlist))
 	for _, entry := range waitlist {
 		ids = append(ids, entry.CourseParticipationID)

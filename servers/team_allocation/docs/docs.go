@@ -1203,6 +1203,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/course_phase/{coursePhaseID}/matching/waitlist": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The saved waitlist of the phase's participants, ordered by position.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Get the saved waitlist",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/matchingDTO.WaitlistEntry"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/course_phase/{coursePhaseID}/matching/waitlist/close": {
             "post": {
                 "security": [
@@ -3403,6 +3452,20 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "failed": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.WaitlistEntry": {
+            "type": "object",
+            "properties": {
+                "courseParticipationId": {
+                    "type": "string"
+                },
+                "manuallyMoved": {
+                    "type": "boolean"
+                },
+                "position": {
                     "type": "integer"
                 }
             }

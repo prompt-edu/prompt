@@ -571,6 +571,71 @@ func (suite *MatchingServiceTestSuite) TestPublishPreviewFlagsRemovedStudentsWho
 	suite.Equal([]uuid.UUID{s[1]}, preview.RemovedButPassed)
 }
 
+func (suite *MatchingServiceTestSuite) TestGetWaitlistReturnsTheSavedWaitlistOfParticipants() {
+	p := suite.newPhase(1, 3)
+	s := p.students
+	empty, err := suite.service.GetWaitlist(suite.ctx, testAuthHeader, p.id)
+	suite.Require().NoError(err)
+	suite.NotNil(empty)
+	suite.Empty(empty)
+
+	first := 1
+	suite.allowWaitlist(p)
+	suite.ops(p, waitlist(nil, s[0], s[1], s[2]), waitlist(&first, s[2]))
+	_, err = suite.service.Save(suite.ctx, testAuthHeader, p.id, testActor)
+	suite.Require().NoError(err)
+	suite.core.setParticipants(p.id,
+		fakeParticipant{id: s[1], email: "b@example.com"},
+		fakeParticipant{id: s[2], email: "c@example.com"})
+
+	entries, err := suite.service.GetWaitlist(suite.ctx, testAuthHeader, p.id)
+	suite.Require().NoError(err)
+	suite.Equal([]matchingDTO.WaitlistEntry{
+		{CourseParticipationID: s[2], Position: 1, ManuallyMoved: true},
+		{CourseParticipationID: s[1], Position: 2},
+	}, entries, "the student who left the phase is not listed and leaves no gap")
+	workspace, err := suite.service.GetWorkspace(suite.ctx, testAuthHeader, p.id)
+	suite.Require().NoError(err)
+	suite.Equal(0, workspace.UnsavedChanges, "the closed gap is no unsaved change")
+}
+
+func (suite *MatchingServiceTestSuite) TestCloseWaitlistOnlyFailsCurrentParticipants() {
+	p := suite.newPhase(1, 2)
+	s := p.students
+	suite.allowWaitlist(p)
+	suite.ops(p, waitlist(nil, s...))
+	_, err := suite.service.Save(suite.ctx, testAuthHeader, p.id, testActor)
+	suite.Require().NoError(err)
+	suite.core.setParticipants(p.id, fakeParticipant{id: s[1], email: "b@example.com"})
+
+	result, err := suite.service.CloseWaitlist(suite.ctx, testAuthHeader, p.id)
+	suite.Require().NoError(err)
+	suite.Equal(1, result.Failed)
+	updates := suite.core.recordedPassStatus()
+	suite.Require().Len(updates, 1)
+	suite.Equal(s[1], updates[0].CourseParticipationID)
+}
+
+func (suite *MatchingServiceTestSuite) TestPublishedWaitlistPositionsCloseTheGapsOfLeavers() {
+	p := suite.newPhase(1, 3)
+	s := p.students
+	suite.allowWaitlist(p)
+	suite.ops(p, waitlist(nil, s...))
+	_, err := suite.service.Save(suite.ctx, testAuthHeader, p.id, testActor)
+	suite.Require().NoError(err)
+	suite.core.setParticipants(p.id,
+		fakeParticipant{id: s[1], email: "b@example.com"},
+		fakeParticipant{id: s[2], email: "c@example.com"})
+
+	_, err = suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, false)
+	suite.Require().NoError(err)
+	placement, err := suite.service.GetMyPlacement(suite.ctx, p.id, s[2])
+	suite.Require().NoError(err)
+	suite.Equal("waitlist", placement.Status)
+	suite.Equal(2, *placement.WaitlistPosition)
+	suite.Equal(2, *placement.WaitlistTotal)
+}
+
 func (suite *MatchingServiceTestSuite) TestCloseWaitlistFailsTheSavedWaitlist() {
 	p := suite.newPhase(1, 2)
 	suite.allowWaitlist(p)

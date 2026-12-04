@@ -44,6 +44,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *MatchingService, auth
 	router.POST("/save", audit.Describe("Saved the team allocation"), lecturer, service.save)
 	router.GET("/publish/preview", lecturer, service.publishPreview)
 	router.POST("/publish", audit.Describe("Published the team allocation"), lecturer, service.publish)
+	router.GET("/waitlist", lecturer, service.getWaitlist)
 	router.POST("/waitlist/close", audit.Describe("Closed the waitlist"), lecturer, service.closeWaitlist)
 
 	router.GET("/me", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), service.getMyPlacement)
@@ -611,6 +612,30 @@ func (s *MatchingService) publish(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+// getWaitlist godoc
+// @Summary Get the saved waitlist
+// @Description The saved waitlist of the phase's participants, ordered by position.
+// @Tags matching
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Success 200 {array} matchingDTO.WaitlistEntry
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 502 {object} sdkUtils.ErrorResponse
+// @Security ApiKeyAuth
+// @Router /course_phase/{coursePhaseID}/matching/waitlist [get]
+func (s *MatchingService) getWaitlist(c *gin.Context) {
+	coursePhaseID, ok := phaseID(c)
+	if !ok {
+		return
+	}
+	waitlist, err := s.GetWaitlist(c, c.GetHeader("Authorization"), coursePhaseID)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, waitlist)
 }
 
 // closeWaitlist godoc

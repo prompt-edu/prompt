@@ -40,6 +40,12 @@ type WaitlistCloseResult struct {
 	Failed int `json:"failed"`
 }
 
+type WaitlistEntry struct {
+	CourseParticipationID uuid.UUID `json:"courseParticipationId"`
+	Position              int       `json:"position"`
+	ManuallyMoved         bool      `json:"manuallyMoved"`
+}
+
 type PlacementMember struct {
 	FirstName string `json:"firstName"`
 	LastName  string `json:"lastName"`

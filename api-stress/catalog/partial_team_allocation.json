@@ -418,6 +418,17 @@
     "bodyType": "matchingDTO.PublishRequest"
   },
   {
+    "id": "team_allocation.get.matching-waitlist",
+    "service": "team_allocation",
+    "method": "GET",
+    "path": "/team-allocation/api/course_phase/{coursePhaseID}/matching/waitlist",
+    "pathParams": ["coursePhaseID"],
+    "roles": ["PromptAdmin", "CourseLecturer"],
+    "category": "read",
+    "handler": "getWaitlist",
+    "bodyType": null
+  },
+  {
     "id": "team_allocation.post.matching-waitlist-close",
     "service": "team_allocation",
     "method": "POST",

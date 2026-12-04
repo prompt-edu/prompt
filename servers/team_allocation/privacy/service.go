@@ -50,6 +50,13 @@ func (s *TeamsPrivacyService) DataExportHandler(c *gin.Context, exp *utils.Expor
 	exp.AddJSON("Placement Mails", "publish_mail.json", func() (any, error) {
 		return s.queries.GetPublishMailByCourseParticipationIDs(c, subject.CourseParticipationIDs)
 	})
+	exp.AddJSON("TEASE Draft", "tease_draft.json", func() (any, error) {
+		rows, err := s.queries.GetTeaseWorkspaces(c)
+		if err != nil {
+			return nil, err
+		}
+		return teaseDraftEntries(rows, subject.CourseParticipationIDs), nil
+	})
 	return nil
 }
 
@@ -87,6 +94,22 @@ func (s *TeamsPrivacyService) DataDeletionHandler(c *gin.Context, subject sdkAut
 	}
 	if err := qtx.DeletePublishMailByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
 		return err
+	}
+	workspaces, err := qtx.GetTeaseWorkspaces(c)
+	if err != nil {
+		return err
+	}
+	for _, workspace := range workspaces {
+		params, changed, err := withoutTeaseStudents(workspace, subject.CourseParticipationIDs)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			continue
+		}
+		if err := qtx.UpdateTeaseWorkspaceStudents(c, params); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit(c)

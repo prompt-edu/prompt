@@ -382,6 +382,37 @@ func (q *Queries) GetStudentTeamPreferenceResponseByCourseParticipationIDs(ctx c
 	return items, nil
 }
 
+const getTeaseWorkspaces = `-- name: GetTeaseWorkspaces :many
+SELECT course_phase_id, allocations_draft, locked_students
+FROM tease_workspace
+`
+
+type GetTeaseWorkspacesRow struct {
+	CoursePhaseID    uuid.UUID `json:"course_phase_id"`
+	AllocationsDraft []byte    `json:"allocations_draft"`
+	LockedStudents   []byte    `json:"locked_students"`
+}
+
+func (q *Queries) GetTeaseWorkspaces(ctx context.Context) ([]GetTeaseWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, getTeaseWorkspaces)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetTeaseWorkspacesRow
+	for rows.Next() {
+		var i GetTeaseWorkspacesRow
+		if err := rows.Scan(&i.CoursePhaseID, &i.AllocationsDraft, &i.LockedStudents); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTutorByCourseParticipationIDs = `-- name: GetTutorByCourseParticipationIDs :many
 SELECT t.course_phase_id, t.course_participation_id, t.first_name, t.last_name, t.team_id, t.university_login
 FROM tutor t
@@ -444,4 +475,21 @@ func (q *Queries) GetWaitlistByCourseParticipationIDs(ctx context.Context, dolla
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateTeaseWorkspaceStudents = `-- name: UpdateTeaseWorkspaceStudents :exec
+UPDATE tease_workspace
+SET allocations_draft = $2, locked_students = $3
+WHERE course_phase_id = $1
+`
+
+type UpdateTeaseWorkspaceStudentsParams struct {
+	CoursePhaseID    uuid.UUID `json:"course_phase_id"`
+	AllocationsDraft []byte    `json:"allocations_draft"`
+	LockedStudents   []byte    `json:"locked_students"`
+}
+
+func (q *Queries) UpdateTeaseWorkspaceStudents(ctx context.Context, arg UpdateTeaseWorkspaceStudentsParams) error {
+	_, err := q.db.Exec(ctx, updateTeaseWorkspaceStudents, arg.CoursePhaseID, arg.AllocationsDraft, arg.LockedStudents)
+	return err
 }

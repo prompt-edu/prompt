@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -76,6 +77,10 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 		exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
 		exec(`INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id, placement) VALUES ($1, $2, $3, 'waitlist')`, phaseID, id, uuid.New())
 	}
+	// TEASE wrote the ids in whatever case it got them
+	exec(`INSERT INTO tease_workspace (course_phase_id, allocations_draft, locked_students) VALUES ($1, $2, $3)`, phaseID,
+		`[{"projectId": "`+teamID.String()+`", "students": ["`+strings.ToUpper(subjectID.String())+`", "`+otherID.String()+`"]}]`,
+		`[["`+strings.ToUpper(subjectID.String())+`", "`+teamID.String()+`"], ["`+otherID.String()+`", "`+teamID.String()+`"]]`)
 	service := NewTeamsPrivacyService(*testDB.Queries, testDB.Conn)
 	subject := sdkAuth.SubjectIdentifiers{CourseParticipationIDs: []uuid.UUID{subjectID}}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -98,9 +103,15 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 	for _, file := range archive.File {
 		files[file.Name] = true
 	}
-	for _, name := range []string{"matching_draft.json", "matching_exclusions.json", "waitlist.json", "published_placement.json", "publish_mail.json"} {
+	for _, name := range []string{"matching_draft.json", "matching_exclusions.json", "waitlist.json", "published_placement.json", "publish_mail.json", "tease_draft.json"} {
 		assert.True(t, files[name], name)
 	}
+	tease, err := archive.Open("tease_draft.json")
+	require.NoError(t, err)
+	teaseExport, err := io.ReadAll(tease)
+	require.NoError(t, err)
+	assert.Contains(t, string(teaseExport), subjectID.String())
+	assert.NotContains(t, string(teaseExport), otherID.String())
 
 	require.NoError(t, service.DataDeletionHandler(c, subject))
 	for _, table := range []string{"matching_draft", "matching_exclusion", "waitlist", "published_placement", "publish_mail"} {
@@ -111,4 +122,9 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 		assert.Zero(t, subjectRows, table)
 		assert.Equal(t, 1, otherRows, table)
 	}
+	var draft, locks string
+	require.NoError(t, testDB.Conn.QueryRow(ctx,
+		`SELECT allocations_draft::text, locked_students::text FROM tease_workspace WHERE course_phase_id = $1`, phaseID).Scan(&draft, &locks))
+	assert.JSONEq(t, `[{"projectId": "`+teamID.String()+`", "students": ["`+otherID.String()+`"]}]`, draft)
+	assert.JSONEq(t, `[["`+otherID.String()+`", "`+teamID.String()+`"]]`, locks)
 }

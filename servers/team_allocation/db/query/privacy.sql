@@ -81,3 +81,12 @@ WHERE course_participation_id = ANY ($1::uuid[]);
 -- name: DeletePublishMailByCourseParticipationIDs :exec
 DELETE FROM publish_mail
 WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: GetTeaseWorkspaces :many
+SELECT course_phase_id, allocations_draft, locked_students
+FROM tease_workspace;
+
+-- name: UpdateTeaseWorkspaceStudents :exec
+UPDATE tease_workspace
+SET allocations_draft = $2, locked_students = $3
+WHERE course_phase_id = $1;

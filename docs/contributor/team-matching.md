@@ -13,6 +13,7 @@ The Team Allocation phase matches students to teams natively. The Go service `se
 | `servers/team_allocation/matching/` | Service: config, constraints, workspace, ops, runs, save, publish, events, student view |
 | `servers/team_allocation/matching/engine/` | Pure Go solver. No database, no HTTP |
 | `servers/team_allocation/matching/matchingDTO/` | Request and response types, mirrored by the client interfaces |
+| `servers/team_allocation/caller/` | Who calls a route, from the token user: `IsStudentOnly` (student views show the published state) and the name recorded for changes by hand |
 | `servers/team_allocation/team/import.go` | CSV import of teams, sizes, and project constraints |
 | `servers/team_allocation/db/migration/0012_native_matching.up.sql` | Schema and TEASE data migration |
 | `servers/core/db/migration/0036_team_allocation_optional_inputs.up.sql` | Optional phase inputs in core |
@@ -39,7 +40,7 @@ All tables live in the team allocation database.
 | `waitlist` | The saved waitlist |
 | `published_placement` | What students see. All student endpoints read only this table |
 | `publish_mail` | Mail claims, one row per student and publish |
-| `tease_workspace` | Unused. Kept for a later release that drops it |
+| `tease_workspace` | No longer written. Kept for a later release that drops it |
 
 The attribute catalog is not stored. The service computes it per phase from core participations (student profile, `applicationAnswers`, `devices`, `scoreLevel`, `score`) and the survey. Keys are `gender`, `nationality`, `studyProgram`, `studyDegree`, `semester`, `device`, `level`, `skill:<id>`, `answer:<ref>`, and the special key `teamSize`. A key shows up once a student has a value, except `teamSize` and the level keys (`level` unless the level source is `none`, and `skill:<id>` while the survey asks for skills): they always list all five levels, so a project can ask for "Swift at least Good" before the survey runs. `answer:<ref>` uses the question's access key, since core exports application answers without a question id. Diagnosis messages name a constraint with the same labels as the client.
 
@@ -98,13 +99,13 @@ States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `dis
 
 ## Core Changes
 
-- Migration `0036` makes the Team Allocation inputs `applicationAnswers`, `devices`, and `scoreLevel` optional and adds an optional `score`. Core skips descriptor inserts when the phase type row exists, so the migration updates the rows.
+- Migration `0036` makes the Team Allocation inputs `applicationAnswers`, `devices`, and `scoreLevel` optional and adds an optional `score`. Core skips descriptor inserts when the phase type row exists, so the migration updates the rows. A fresh database gets the same rows from `initTeamAllocation`, which inserts them as optional.
 - `core/provide` exposes `PhaseStudentDetails` next to `StudentNotesAndHistory`. It renders the detail components of the student's earlier phases.
 
 ## Copy, Privacy, and Deletion
 
 - **Copy** (`copy/service.go`): the general settings only, so config (with a new `lot_seed`, skill keys in the card attributes remapped) and skills. Teams change with every course, so neither teams nor constraints are copied, not even those for every project. Also not copied: survey timeframe, answers, draft, allocations, waitlist, and the publish state.
-- **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject.
+- **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject. The legacy `tease_workspace` names students only inside its JSON, so the export lists where the TEASE drafts put the subject (`tease_draft.json`) and the deletion removes the subject's ids from `allocations_draft` and `locked_students`.
 - **Phase deletion**: deletes the rows of every new table for the phase.
 
 ## Migrating TEASE Data

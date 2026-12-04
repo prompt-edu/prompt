@@ -38,7 +38,9 @@ DELETE FROM tutor
 WHERE course_participation_id = ANY($1::uuid[]);
 
 -- name: GetMatchingDraftByCourseParticipationIDs :many
-SELECT *
+-- Without changed_by: it names the lecturer, which is not the student's data
+SELECT course_phase_id, course_participation_id, team_id, waitlist_position, waitlist_manual, locked,
+       change_source, updated_at
 FROM matching_draft
 WHERE course_participation_id = ANY ($1::uuid[]);
 

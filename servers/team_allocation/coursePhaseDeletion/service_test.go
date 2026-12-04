@@ -30,8 +30,14 @@ type CoursePhaseDeletionServiceTestSuite struct {
 	cleanup  func()
 	conn     *pgxpool.Pool
 	queries  *db.Queries
+	runs     *forgottenPhases
 	service  *CoursePhaseDeletionService
 }
+
+// forgottenPhases records the phases whose matching run the deletion dropped.
+type forgottenPhases struct{ ids []uuid.UUID }
+
+func (f *forgottenPhases) ForgetPhase(coursePhaseID uuid.UUID) { f.ids = append(f.ids, coursePhaseID) }
 
 func (suite *CoursePhaseDeletionServiceTestSuite) SetupTest() {
 	suite.suiteCtx = context.Background()
@@ -42,7 +48,8 @@ func (suite *CoursePhaseDeletionServiceTestSuite) SetupTest() {
 	suite.cleanup = cleanup
 	suite.conn = testDB.Conn
 	suite.queries = testDB.Queries
-	suite.service = NewCoursePhaseDeletionService(*testDB.Queries, testDB.Conn)
+	suite.runs = &forgottenPhases{}
+	suite.service = NewCoursePhaseDeletionService(*testDB.Queries, testDB.Conn, suite.runs)
 }
 
 // countRows counts every row of a table. The generated queries for the child tables join their
@@ -119,6 +126,7 @@ func (suite *CoursePhaseDeletionServiceTestSuite) TestHandleCoursePhaseDeletion(
 
 	err = suite.service.HandleCoursePhaseDeletion(suite.testContext(), deletedCoursePhaseID)
 	assert.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{deletedCoursePhaseID}, suite.runs.ids, "Expected the matching run of the phase to be dropped")
 
 	teams, err = suite.queries.GetTeamsByCoursePhase(suite.suiteCtx, deletedCoursePhaseID)
 	assert.NoError(t, err)

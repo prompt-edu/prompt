@@ -69,8 +69,8 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	allocationService := allocation.NewAllocationService(*query, conn, matchingService)
 	configService := config.NewConfigService(*query, surveyService, matchingService)
 	copyService := copy.NewCopyService(*query, conn)
-	privacyService := privacy.NewTeamsPrivacyService(*query, conn)
-	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn)
+	privacyService := privacy.NewTeamsPrivacyService(*query, conn, matchingService)
+	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn, matchingService)
 
 	skills.RegisterRoutes(coursePhaseApi, skillsService, promptSDK.AuthenticationMiddleware)
 	teams.RegisterRoutes(coursePhaseApi, teamsService, promptSDK.AuthenticationMiddleware)

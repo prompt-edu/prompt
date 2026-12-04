@@ -20,6 +20,13 @@ import (
 
 const heartbeatInterval = 20 * time.Second
 
+// How long a stream stays open when the token's expiry cannot be read
+const streamFallbackLifetime = 5 * time.Minute
+
+// Core renews the token only once it expired, so the stream outlives it briefly and the reconnect
+// finds the fresh one instead of failing with the old one.
+const tokenRenewalGrace = 30 * time.Second
+
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *MatchingService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	router := routerGroup.Group("/matching")
 	lecturer := authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer)
@@ -69,8 +76,9 @@ func writeError(c *gin.Context, err error) {
 		log.WithError(err).Error("matching: core request failed")
 		c.JSON(http.StatusBadGateway, sdkUtils.ErrorResponse{Error: "PROMPT core did not answer as expected. Please try again."})
 	default:
+		// Database errors name tables and constraints, so they stay in the log too
 		log.WithError(err).Error("matching request failed")
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: "Something went wrong. Please try again."})
 	}
 }
 
@@ -404,9 +412,19 @@ func (s *MatchingService) streamEvents(c *gin.Context) {
 
 	heartbeat := time.NewTicker(heartbeatInterval)
 	defer heartbeat.Stop()
+	// Auth runs only when the stream opens, so end it with the token. The client reconnects with a
+	// fresh one, and the middleware checks the role again.
+	expiry, ok := caller.TokenExpiry(c)
+	if !ok {
+		expiry = time.Now().Add(streamFallbackLifetime)
+	}
+	tokenExpired := time.NewTimer(time.Until(expiry) + tokenRenewalGrace)
+	defer tokenExpired.Stop()
 	for {
 		select {
 		case <-c.Request.Context().Done():
+			return
+		case <-tokenExpired.C:
 			return
 		case event := <-events:
 			if !write(event.name, event.data) {

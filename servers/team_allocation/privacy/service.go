@@ -10,15 +10,22 @@ import (
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 )
 
-type TeamsPrivacyService struct {
-	queries db.Queries
-	conn    *pgxpool.Pool
+// matchingRuns drops the matching runs the matching keeps in memory, which hold student attributes.
+type matchingRuns interface {
+	ForgetStudents(ids []uuid.UUID)
 }
 
-func NewTeamsPrivacyService(queries db.Queries, conn *pgxpool.Pool) *TeamsPrivacyService {
+type TeamsPrivacyService struct {
+	queries  db.Queries
+	conn     *pgxpool.Pool
+	matching matchingRuns
+}
+
+func NewTeamsPrivacyService(queries db.Queries, conn *pgxpool.Pool, matching matchingRuns) *TeamsPrivacyService {
 	return &TeamsPrivacyService{
-		queries: queries,
-		conn:    conn,
+		queries:  queries,
+		conn:     conn,
+		matching: matching,
 	}
 }
 
@@ -112,7 +119,11 @@ func (s *TeamsPrivacyService) DataDeletionHandler(c *gin.Context, subject sdkAut
 		}
 	}
 
-	return tx.Commit(c)
+	if err := tx.Commit(c); err != nil {
+		return err
+	}
+	s.matching.ForgetStudents(subject.CourseParticipationIDs)
+	return nil
 }
 
 // tutorIDs lists the ids a tutor row of the subject can carry: a tutor imported From Course or

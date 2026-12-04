@@ -162,20 +162,33 @@ func (q *Queries) GetAllocationByCourseParticipationIDs(ctx context.Context, dol
 }
 
 const getMatchingDraftByCourseParticipationIDs = `-- name: GetMatchingDraftByCourseParticipationIDs :many
-SELECT course_phase_id, course_participation_id, team_id, waitlist_position, waitlist_manual, locked, changed_version, change_source, changed_by, updated_at
+SELECT course_phase_id, course_participation_id, team_id, waitlist_position, waitlist_manual, locked,
+       change_source, updated_at
 FROM matching_draft
 WHERE course_participation_id = ANY ($1::uuid[])
 `
 
-func (q *Queries) GetMatchingDraftByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]MatchingDraft, error) {
+type GetMatchingDraftByCourseParticipationIDsRow struct {
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
+	TeamID                pgtype.UUID        `json:"team_id"`
+	WaitlistPosition      pgtype.Int4        `json:"waitlist_position"`
+	WaitlistManual        bool               `json:"waitlist_manual"`
+	Locked                bool               `json:"locked"`
+	ChangeSource          pgtype.Text        `json:"change_source"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+// Without changed_by: it names the lecturer, which is not the student's data
+func (q *Queries) GetMatchingDraftByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GetMatchingDraftByCourseParticipationIDsRow, error) {
 	rows, err := q.db.Query(ctx, getMatchingDraftByCourseParticipationIDs, dollar_1)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []MatchingDraft
+	var items []GetMatchingDraftByCourseParticipationIDsRow
 	for rows.Next() {
-		var i MatchingDraft
+		var i GetMatchingDraftByCourseParticipationIDsRow
 		if err := rows.Scan(
 			&i.CoursePhaseID,
 			&i.CourseParticipationID,
@@ -183,9 +196,7 @@ func (q *Queries) GetMatchingDraftByCourseParticipationIDs(ctx context.Context, 
 			&i.WaitlistPosition,
 			&i.WaitlistManual,
 			&i.Locked,
-			&i.ChangedVersion,
 			&i.ChangeSource,
-			&i.ChangedBy,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err

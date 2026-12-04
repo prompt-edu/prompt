@@ -123,6 +123,10 @@ func (s *MatchingService) solve(ctx context.Context, coursePhaseID uuid.UUID, ru
 		run.status.Violations = violationsFromEngine(result.Violations)
 		run.status.Diagnosis = diagnosisFromEngine(result.Diagnosis)
 	}
+	// Only a done run can still be applied, so the others let go of the students' attributes now.
+	if run.status.State != matchingDTO.RunDone {
+		run.problem = engine.Problem{}
+	}
 	status := run.status
 	s.runs.mu.Unlock()
 
@@ -190,6 +194,7 @@ func (s *MatchingService) DiscardRun(coursePhaseID uuid.UUID) (matchingDTO.RunSt
 	case matchingDTO.RunDone, matchingDTO.RunFailed:
 		run.status.State = matchingDTO.RunDiscarded
 		run.status.Proposal = nil
+		run.problem = engine.Problem{}
 	}
 	status := run.status
 	s.runs.mu.Unlock()
@@ -283,12 +288,51 @@ func (s *MatchingService) ApplyRun(ctx context.Context, coursePhaseID uuid.UUID,
 	}
 
 	s.runs.mu.Lock()
+	// The transaction above was the last reader of the problem.
+	run.problem = engine.Problem{}
 	status = run.status
 	s.runs.mu.Unlock()
 
 	s.hub.publish(coursePhaseID, "run", status)
 	s.hub.publish(coursePhaseID, "workspace", map[string]any{"version": result.Version, "reason": "applied", "actor": actor})
 	return result, nil
+}
+
+// ForgetPhase drops the phase's run after the phase was deleted.
+func (s *MatchingService) ForgetPhase(coursePhaseID uuid.UUID) {
+	s.runs.mu.Lock()
+	defer s.runs.mu.Unlock()
+	s.runs.drop(coursePhaseID)
+}
+
+// ForgetStudents drops every run that holds one of the students, after a privacy deletion.
+func (s *MatchingService) ForgetStudents(ids []uuid.UUID) {
+	forget := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		forget[id] = true
+	}
+	s.runs.mu.Lock()
+	defer s.runs.mu.Unlock()
+	for coursePhaseID, run := range s.runs.runs {
+		if slices.ContainsFunc(run.problem.Students, func(student engine.Student) bool { return forget[student.ID] }) ||
+			slices.ContainsFunc(run.status.Proposal, func(placement matchingDTO.Placement) bool { return forget[placement.CourseParticipationID] }) {
+			s.runs.drop(coursePhaseID)
+		}
+	}
+}
+
+// drop removes the phase's run; the caller holds the mutex. A running run is marked cancelled first,
+// so an engine that still returns a result cannot turn it into a proposal, and solve clears its problem.
+func (r *runRegistry) drop(coursePhaseID uuid.UUID) {
+	run := r.runs[coursePhaseID]
+	if run == nil {
+		return
+	}
+	if run.status.State == matchingDTO.RunRunning {
+		run.status.State = matchingDTO.RunCancelled
+		run.cancel()
+	}
+	delete(r.runs, coursePhaseID)
 }
 
 // applyProposal moves every student of the proposal to their proposed place unless their draft row

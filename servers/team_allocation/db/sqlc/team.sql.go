@@ -296,12 +296,18 @@ func (q *Queries) GetTeamsWithPublishedMembers(ctx context.Context, coursePhaseI
 }
 
 const teamHasSavedOrPublishedMembers = `-- name: TeamHasSavedOrPublishedMembers :one
-SELECT (EXISTS (SELECT 1 FROM allocations a WHERE a.team_id = $1)
-    OR EXISTS (SELECT 1 FROM published_placement p WHERE p.team_id = $1))::boolean AS has_members
+SELECT (EXISTS (SELECT 1 FROM allocations a WHERE a.team_id = $1 AND a.course_phase_id = $2)
+    OR EXISTS (SELECT 1 FROM published_placement p WHERE p.team_id = $1 AND p.course_phase_id = $2))::boolean AS has_members
 `
 
-func (q *Queries) TeamHasSavedOrPublishedMembers(ctx context.Context, teamID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, teamHasSavedOrPublishedMembers, teamID)
+type TeamHasSavedOrPublishedMembersParams struct {
+	TeamID        uuid.UUID `json:"team_id"`
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+}
+
+// Scoped to the phase, so a team id of another phase reveals nothing
+func (q *Queries) TeamHasSavedOrPublishedMembers(ctx context.Context, arg TeamHasSavedOrPublishedMembersParams) (bool, error) {
+	row := q.db.QueryRow(ctx, teamHasSavedOrPublishedMembers, arg.TeamID, arg.CoursePhaseID)
 	var has_members bool
 	err := row.Scan(&has_members)
 	return has_members, err

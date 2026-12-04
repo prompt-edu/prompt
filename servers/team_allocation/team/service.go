@@ -177,7 +177,7 @@ func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uui
 
 	// Deleting would silently drop saved allocations and change what students see; draft placements
 	// only fall back to the pool.
-	hasMembers, err := qtx.TeamHasSavedOrPublishedMembers(ctx, teamID)
+	hasMembers, err := qtx.TeamHasSavedOrPublishedMembers(ctx, db.TeamHasSavedOrPublishedMembersParams{TeamID: teamID, CoursePhaseID: coursePhaseID})
 	if err != nil {
 		return fmt.Errorf("could not check the team's members: %w", err)
 	}

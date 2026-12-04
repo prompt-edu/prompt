@@ -307,6 +307,33 @@ func (suite *MatchingServiceTestSuite) TestOpsRollBackAsAWhole() {
 	suite.EqualValues(0, workspace.Version)
 }
 
+func (suite *MatchingServiceTestSuite) TestOpsRefuseStudentsOutsideThePhase() {
+	p := suite.newPhase(1, 1)
+	stranger := uuid.New()
+	_, err := suite.service.ApplyOps(suite.ctx, testAuthHeader, p.id, testActor, []matchingDTO.Op{move(&p.teams[0], p.students[0], stranger)})
+	suite.ErrorIs(err, ErrInvalidInput)
+	_, err = suite.service.ApplyOps(suite.ctx, testAuthHeader, p.id, testActor, []matchingDTO.Op{
+		{Type: "exclude", CourseParticipationID: stranger, TeamID: &p.teams[0], Excluded: true},
+	})
+	suite.ErrorIs(err, ErrInvalidInput)
+	_, err = suite.service.ApplyOps(suite.ctx, testAuthHeader, p.id, testActor, []matchingDTO.Op{move(&p.teams[0], uuid.Nil)})
+	suite.ErrorContains(err, "must not contain an empty id")
+
+	suite.Empty(suite.draft(p))
+	exclusions, err := suite.queries.GetMatchingExclusions(suite.ctx, p.id)
+	suite.Require().NoError(err)
+	suite.Empty(exclusions)
+}
+
+func (suite *MatchingServiceTestSuite) TestOpsAskCoreAgainForAStudentMissingFromTheCache() {
+	p := suite.newPhase(1, 2)
+	// The cache is from before the second student joined.
+	suite.service.rememberParticipants(p.id, map[uuid.UUID]bool{p.students[0]: true}, p.students[:1])
+
+	response := suite.ops(p, move(&p.teams[0], p.students[1]))
+	suite.Equal(1, response.UnsavedChanges, "the counts use the fresh participants too")
+}
+
 func (suite *MatchingServiceTestSuite) TestOpsResetUnlockedAndSaved() {
 	p := suite.newPhase(2, 3)
 	s := p.students
@@ -378,7 +405,9 @@ func (suite *MatchingServiceTestSuite) TestSaveWritesOnlyParticipantsAndRenumber
 	s := p.students
 	ghost := uuid.New()
 	suite.allowWaitlist(p)
-	suite.ops(p, move(&p.teams[0], s[0]), waitlist(nil, ghost, s[1]))
+	// Ops refuse students outside the phase, so the one who left is put on the waitlist directly.
+	suite.exec(`INSERT INTO matching_draft (course_phase_id, course_participation_id, waitlist_position) VALUES ($1, $2, 1)`, p.id, ghost)
+	suite.ops(p, move(&p.teams[0], s[0]), waitlist(nil, s[1]))
 
 	result, err := suite.service.Save(suite.ctx, testAuthHeader, p.id, testActor)
 	suite.Require().NoError(err)
@@ -743,6 +772,7 @@ func (suite *MatchingServiceTestSuite) TestApplyRunKeepsManualChangesSinceTheSta
 	status, err := suite.service.GetRun(suite.ctx, p.id)
 	suite.Require().NoError(err)
 	suite.Equal(matchingDTO.RunApplied, status.State)
+	suite.Empty(suite.service.runs.runs[p.id].problem.Students, "an applied run lets go of the students' attributes")
 	_, err = suite.service.ApplyRun(suite.ctx, p.id, testActor, matchingDTO.ApplyRunRequest{RunID: runID})
 	suite.ErrorIs(err, ErrRunNotDone)
 }
@@ -811,6 +841,7 @@ func (suite *MatchingServiceTestSuite) TestADiscardedRunStaysCancelledWhenTheEng
 	suite.Equal(matchingDTO.RunCancelled, status.State)
 	suite.Nil(status.Proposal)
 	suite.Nil(status.Stats)
+	suite.Empty(run.problem.Students, "a cancelled run lets go of the students' attributes")
 }
 
 func (suite *MatchingServiceTestSuite) TestAProposalIsAppliedOnlyOnce() {
@@ -842,12 +873,46 @@ func (suite *MatchingServiceTestSuite) TestDiscardRun() {
 	suite.Require().NoError(err)
 	suite.Equal(matchingDTO.RunDiscarded, status.State)
 	suite.Nil(status.Proposal)
+	suite.Empty(suite.service.runs.runs[p.id].problem.Students, "a discarded run lets go of the students' attributes")
 
 	suite.finishedRun(p, 0, nil)
 	suite.service.runs.runs[p.id].status.State = matchingDTO.RunFailed
 	status, err = suite.service.DiscardRun(p.id)
 	suite.Require().NoError(err)
 	suite.Equal(matchingDTO.RunDiscarded, status.State, "a failed run is dismissed for every editor")
+	suite.Empty(suite.service.runs.runs[p.id].problem.Students)
+}
+
+func (suite *MatchingServiceTestSuite) TestForgetPhaseDropsOnlyThatPhasesRun() {
+	deleted, kept := suite.newPhase(1, 1), suite.newPhase(1, 1)
+	suite.finishedRun(deleted, 0, nil)
+	suite.finishedRun(kept, 0, nil)
+	run := suite.service.runs.runs[deleted.id]
+	run.status.State = matchingDTO.RunRunning
+	cancelled := false
+	run.cancel = func() { cancelled = true }
+
+	suite.service.ForgetPhase(deleted.id)
+	suite.NotContains(suite.service.runs.runs, deleted.id)
+	suite.True(cancelled, "a running run is cancelled")
+	suite.Equal(matchingDTO.RunCancelled, run.status.State, "so a late engine result never becomes a proposal")
+	suite.Contains(suite.service.runs.runs, kept.id)
+
+	suite.service.ForgetPhase(uuid.New())
+}
+
+func (suite *MatchingServiceTestSuite) TestForgetStudentsDropsEveryRunHoldingThem() {
+	inProblem, inProposal, other := suite.newPhase(1, 1), suite.newPhase(1, 1), suite.newPhase(1, 1)
+	suite.finishedRun(inProblem, 0, nil)
+	// An applied run has let go of its problem but still names the students in its proposal.
+	suite.finishedRun(inProposal, 0, []matchingDTO.Placement{{CourseParticipationID: inProposal.students[0]}})
+	suite.service.runs.runs[inProposal.id].problem = engine.Problem{}
+	suite.finishedRun(other, 0, []matchingDTO.Placement{{CourseParticipationID: other.students[0]}})
+
+	suite.service.ForgetStudents([]uuid.UUID{inProblem.students[0], inProposal.students[0]})
+	suite.NotContains(suite.service.runs.runs, inProblem.id)
+	suite.NotContains(suite.service.runs.runs, inProposal.id)
+	suite.Contains(suite.service.runs.runs, other.id)
 }
 
 func (suite *MatchingServiceTestSuite) TestStartRunFailsWithoutCore() {

@@ -34,6 +34,9 @@ describe('validateMatchingConfig', () => {
     expect(validateMatchingConfig(config({ topK: 0 }))).toBe(
       'The number of ranked teams must be at least 1.',
     )
+    expect(validateMatchingConfig(config({ topK: 2_147_483_648 }))).toBe(
+      'The number of ranked teams must be at least 1.',
+    )
     expect(validateMatchingConfig(config({ preferenceWeight: Number.NaN }))).toBe(
       'The weights must be whole numbers between 0 and 100.',
     )

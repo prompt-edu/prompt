@@ -14,6 +14,7 @@ import (
 	"github.com/prompt-edu/prompt-sdk/tutorscope"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/team_allocation/caller"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 	log "github.com/sirupsen/logrus"
 )
@@ -435,6 +436,7 @@ func (s *TeamsService) getMyTutor(c *gin.Context) {
 // @Failure 400 {object} sdkUtils.ErrorResponse
 // @Failure 403 {object} sdkUtils.ErrorResponse
 // @Failure 500 {object} sdkUtils.ErrorResponse
+// @Failure 502 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/import [post]
 func (s *TeamsService) importTeams(c *gin.Context) {
@@ -451,8 +453,13 @@ func (s *TeamsService) importTeams(c *gin.Context) {
 	}
 	result, err := s.ImportTeams(c, c.GetHeader("Authorization"), coursePhaseID, request.CSV, dryRun)
 	if err != nil {
+		// The details name internal URLs or database tables, so they stay in the log
 		log.Error("Error importing teams: ", err)
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		if errors.Is(err, matching.ErrCore) {
+			c.JSON(http.StatusBadGateway, sdkUtils.ErrorResponse{Error: "PROMPT core did not answer as expected. Please try again."})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: "Could not import the teams. Please try again."})
 		return
 	}
 	c.JSON(http.StatusOK, result)

@@ -84,6 +84,7 @@ export const useMatchingEvents = (phaseId: string): StreamStatus => {
     const controller = new AbortController()
     const key = teamAllocationKeys.matching.workspace(phaseId)
     let connects = 0
+    let received = false
     // Events can arrive before the first load, and that load may already be older than them
     let early: EarlyEvents | null = queryClient.getQueryData(key) ? null : NO_EARLY_EVENTS
 
@@ -100,6 +101,7 @@ export const useMatchingEvents = (phaseId: string): StreamStatus => {
     const unsubscribe = queryClient.getQueryCache().subscribe(flushEarly)
 
     const handle = (event: MatchingEvent) => {
+      received = true
       setStatus('live')
       flushEarly()
       if (early) {
@@ -140,15 +142,21 @@ export const useMatchingEvents = (phaseId: string): StreamStatus => {
     }
 
     const connect = async () => {
+      let renew = false
       while (!controller.signal.aborted) {
         connects += 1
-        setStatus('connecting')
+        if (!renew) setStatus('connecting')
+        received = false
+        renew = false
         try {
           await streamMatchingEvents(phaseId, handle, controller.signal)
+          // The server ends the stream when the token expires, so reconnect at once with the fresh one
+          renew = received
         } catch {
           // reconnect below
         }
         if (controller.signal.aborted) return
+        if (renew) continue
         setStatus('offline')
         await new Promise<void>((resolve) => {
           const done = () => {

@@ -60,7 +60,7 @@ The solver builds a greedy start, improves it with simulated annealing over move
 
 `POST /matching/ops` applies a batch of ops (`move`, `waitlist`, `lock`, `exclude`, `reset`) in one transaction and bumps the workspace version once. Students named by an op count as changed by hand from that version (`changed_version`). The route skips the audit log (`audit.Skip()`), because every drag sends ops; save and publish are audited.
 
-`GET /matching/events` is a Server-Sent Events stream with a heartbeat comment every 20 seconds. The client reads it with `fetch` and the normal `Authorization` header. Events:
+`GET /matching/events` is a Server-Sent Events stream with a heartbeat comment every 20 seconds. The client reads it with `fetch` and the normal `Authorization` header. The stream ends 30 seconds after the access token expires, when core has renewed it (after 5 minutes if the expiry cannot be read), and the client reconnects at once with the fresh token, so the auth middleware checks the role again. Events:
 
 | Event | Payload |
 | --- | --- |
@@ -105,8 +105,9 @@ States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `dis
 ## Copy, Privacy, and Deletion
 
 - **Copy** (`copy/service.go`): the general settings only, so config (with a new `lot_seed`, skill keys in the card attributes remapped) and skills. Teams change with every course, so neither teams nor constraints are copied, not even those for every project. Also not copied: survey timeframe, answers, draft, allocations, waitlist, and the publish state.
-- **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject. The legacy `tease_workspace` names students only inside its JSON, so the export lists where the TEASE drafts put the subject (`tease_draft.json`) and the deletion removes the subject's ids from `allocations_draft` and `locked_students`.
+- **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject. The export contains the subject's own draft placement too, because it is their data, but not `changed_by`, which names a lecturer. The legacy `tease_workspace` names students only inside its JSON, so the export lists where the TEASE drafts put the subject (`tease_draft.json`) and the deletion removes the subject's ids from `allocations_draft` and `locked_students`.
 - **Phase deletion**: deletes the rows of every new table for the phase.
+- **Runs in memory**: privacy and phase deletion also drop the matching runs held in memory, and a run keeps the student attributes only while it can still be applied.
 
 ## Migrating TEASE Data
 

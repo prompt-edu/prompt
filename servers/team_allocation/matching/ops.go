@@ -20,6 +20,15 @@ func (s *MatchingService) ApplyOps(ctx context.Context, authHeader string, cours
 	if err != nil {
 		return matchingDTO.OpsResponse{}, err
 	}
+	if unknownStudent(ops, isParticipant) != uuid.Nil {
+		// The cache can be a minute old, so a student who just joined gets one fresh look first.
+		if _, isParticipant, participantIDs, err = s.participantIDs(authHeader, coursePhaseID); err != nil {
+			return matchingDTO.OpsResponse{}, err
+		}
+		if id := unknownStudent(ops, isParticipant); id != uuid.Nil {
+			return matchingDTO.OpsResponse{}, invalid("student %s is not a participant of this course phase", id)
+		}
+	}
 
 	var response matchingDTO.OpsResponse
 	reset := false
@@ -133,6 +142,19 @@ func (a *opApplier) apply(op matchingDTO.Op) error {
 		return a.reset(op)
 	}
 	return invalid("unknown op type %q", op.Type)
+}
+
+// unknownStudent returns the first student an op names who is not a participant of the phase. The
+// empty id is left to the op's own checks.
+func unknownStudent(ops []matchingDTO.Op, isParticipant map[uuid.UUID]bool) uuid.UUID {
+	for _, op := range ops {
+		for _, id := range append([]uuid.UUID{op.CourseParticipationID}, op.CourseParticipationIDs...) {
+			if id != uuid.Nil && !isParticipant[id] {
+				return id
+			}
+		}
+	}
+	return uuid.Nil
 }
 
 func (a *opApplier) students(ids []uuid.UUID) error {

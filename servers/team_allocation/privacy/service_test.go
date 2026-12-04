@@ -58,6 +58,11 @@ func TestTutorIDs(t *testing.T) {
 	}
 }
 
+// forgottenStudents records the students whose matching runs the deletion dropped.
+type forgottenStudents struct{ ids [][]uuid.UUID }
+
+func (f *forgottenStudents) ForgetStudents(ids []uuid.UUID) { f.ids = append(f.ids, ids) }
+
 func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 	ctx := context.Background()
 	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
@@ -71,7 +76,7 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 	}
 	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'Apollo', $2)`, teamID, phaseID)
 	for _, id := range []uuid.UUID{subjectID, otherID} {
-		exec(`INSERT INTO matching_draft (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
+		exec(`INSERT INTO matching_draft (course_phase_id, course_participation_id, team_id, change_source, changed_by) VALUES ($1, $2, $3, 'manual', 'Lena Lecturer')`, phaseID, id, teamID)
 		exec(`INSERT INTO matching_exclusion (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
 		exec(`INSERT INTO waitlist (course_phase_id, course_participation_id, position) VALUES ($1, $2, 1)`, phaseID, id)
 		exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
@@ -81,7 +86,8 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 	exec(`INSERT INTO tease_workspace (course_phase_id, allocations_draft, locked_students) VALUES ($1, $2, $3)`, phaseID,
 		`[{"projectId": "`+teamID.String()+`", "students": ["`+strings.ToUpper(subjectID.String())+`", "`+otherID.String()+`"]}]`,
 		`[["`+strings.ToUpper(subjectID.String())+`", "`+teamID.String()+`"], ["`+otherID.String()+`", "`+teamID.String()+`"]]`)
-	service := NewTeamsPrivacyService(*testDB.Queries, testDB.Conn)
+	runs := &forgottenStudents{}
+	service := NewTeamsPrivacyService(*testDB.Queries, testDB.Conn, runs)
 	subject := sdkAuth.SubjectIdentifiers{CourseParticipationIDs: []uuid.UUID{subjectID}}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
@@ -106,6 +112,12 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 	for _, name := range []string{"matching_draft.json", "matching_exclusions.json", "waitlist.json", "published_placement.json", "publish_mail.json", "tease_draft.json"} {
 		assert.True(t, files[name], name)
 	}
+	draftFile, err := archive.Open("matching_draft.json")
+	require.NoError(t, err)
+	draftExport, err := io.ReadAll(draftFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(draftExport), subjectID.String())
+	assert.NotContains(t, string(draftExport), "Lena Lecturer", "the export must not name the lecturer")
 	tease, err := archive.Open("tease_draft.json")
 	require.NoError(t, err)
 	teaseExport, err := io.ReadAll(tease)
@@ -114,6 +126,7 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 	assert.NotContains(t, string(teaseExport), otherID.String())
 
 	require.NoError(t, service.DataDeletionHandler(c, subject))
+	assert.Equal(t, [][]uuid.UUID{{subjectID}}, runs.ids, "the matching runs holding the subject are dropped")
 	for _, table := range []string{"matching_draft", "matching_exclusion", "waitlist", "published_placement", "publish_mail"} {
 		var subjectRows, otherRows int
 		require.NoError(t, testDB.Conn.QueryRow(ctx,

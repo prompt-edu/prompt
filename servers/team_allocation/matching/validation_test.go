@@ -25,6 +25,7 @@ func TestValidateConfig(t *testing.T) {
 	tests := map[string]func(*matchingDTO.MatchingConfigInput){
 		"unknown preference mode":  func(c *matchingDTO.MatchingConfigInput) { c.PreferenceMode = "some" },
 		"top k below one":          func(c *matchingDTO.MatchingConfigInput) { c.TopK = 0 },
+		"top k above int32":        func(c *matchingDTO.MatchingConfigInput) { c.TopK = math.MaxInt32 + 1 },
 		"preference weight > 100":  func(c *matchingDTO.MatchingConfigInput) { c.PreferenceWeight = 101 },
 		"negative constraint wt":   func(c *matchingDTO.MatchingConfigInput) { c.ConstraintWeight = -1 },
 		"unknown seat priority":    func(c *matchingDTO.MatchingConfigInput) { c.SeatPriority = "random" },

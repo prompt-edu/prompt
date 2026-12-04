@@ -3,7 +3,9 @@ import type { MatchingConfigInput } from '../interfaces/matching'
 const inRange = (value: number, min: number, max: number): boolean =>
   Number.isInteger(value) && value >= min && value <= max
 
-const validTopK = (topK: number) => inRange(topK, 1, Number.MAX_SAFE_INTEGER)
+// The service stores it as INT
+const MAX_TOP_K = 2_147_483_647
+const validTopK = (topK: number) => inRange(topK, 1, MAX_TOP_K)
 const validWeight = (weight: number) => inRange(weight, 0, 100)
 
 // The fields the settings show; a hidden one is neither checked nor taken from the form

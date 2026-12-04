@@ -153,6 +153,11 @@ func (suite *TeamServiceTestSuite) TestDeleteTeamWithSavedOrPublishedMembersIsRe
 		`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, otherPhase, uuid.New(), teams[0].ID)
 	suite.Require().NoError(err)
 	suite.ErrorIs(suite.teamService.DeleteTeam(suite.suiteCtx, otherPhase, teams[0].ID), ErrTeamHasMembers)
+
+	// Through another phase the guard says nothing about the team, and nothing is deleted
+	suite.NoError(suite.teamService.DeleteTeam(suite.suiteCtx, uuid.New(), teams[0].ID))
+	_, err = suite.teamService.GetTeamByID(suite.suiteCtx, otherPhase, teams[0].ID)
+	suite.NoError(err)
 }
 
 func (suite *TeamServiceTestSuite) TestDeleteTeamNonExistent() {

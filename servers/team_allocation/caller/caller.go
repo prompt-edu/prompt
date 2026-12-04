@@ -2,7 +2,10 @@
 package caller
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
@@ -34,4 +37,28 @@ func Actor(c *gin.Context) matchingDTO.Actor {
 // Name is the display name of the caller, as the draft records it for changes by hand.
 func Name(c *gin.Context) string {
 	return Actor(c).Name
+}
+
+// TokenExpiry reads the exp claim of the caller's bearer token. The token user carries no expiry,
+// and the auth middleware has already verified the signature, so decoding the payload is enough.
+func TokenExpiry(c *gin.Context) (time.Time, bool) {
+	token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
+	if !ok {
+		return time.Time{}, false
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return time.Time{}, false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return time.Time{}, false
+	}
+	var claims struct {
+		Exp float64 `json:"exp"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil || claims.Exp <= 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(int64(claims.Exp), 0), true
 }

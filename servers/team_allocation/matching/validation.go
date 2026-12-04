@@ -19,6 +19,9 @@ func validateConfig(input matchingDTO.MatchingConfigInput) error {
 		return invalid("preferenceMode must be none, top_k or all")
 	case input.TopK < 1:
 		return invalid("topK must be at least 1")
+	case input.TopK > math.MaxInt32:
+		// Stored as INT, a larger value would wrap
+		return invalid("topK is too large")
 	case input.PreferenceWeight < 0 || input.PreferenceWeight > 100:
 		return invalid("preferenceWeight must be between 0 and 100")
 	case input.ConstraintWeight < 0 || input.ConstraintWeight > 100:

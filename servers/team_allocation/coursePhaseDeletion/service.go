@@ -11,15 +11,22 @@ import (
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 )
 
-type CoursePhaseDeletionService struct {
-	queries db.Queries
-	conn    *pgxpool.Pool
+// matchingRuns drops the phase's matching run, which the matching keeps in memory.
+type matchingRuns interface {
+	ForgetPhase(coursePhaseID uuid.UUID)
 }
 
-func NewCoursePhaseDeletionService(queries db.Queries, conn *pgxpool.Pool) *CoursePhaseDeletionService {
+type CoursePhaseDeletionService struct {
+	queries  db.Queries
+	conn     *pgxpool.Pool
+	matching matchingRuns
+}
+
+func NewCoursePhaseDeletionService(queries db.Queries, conn *pgxpool.Pool, matching matchingRuns) *CoursePhaseDeletionService {
 	return &CoursePhaseDeletionService{
-		queries: queries,
-		conn:    conn,
+		queries:  queries,
+		conn:     conn,
+		matching: matching,
 	}
 }
 
@@ -74,5 +81,6 @@ func (s *CoursePhaseDeletionService) HandleCoursePhaseDeletion(c *gin.Context, c
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("failed to commit deletion of course phase %s: %w", coursePhaseID, err)
 	}
+	s.matching.ForgetPhase(coursePhaseID)
 	return nil
 }

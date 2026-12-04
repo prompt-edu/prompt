@@ -45,10 +45,9 @@ func (c coreClient) phaseName(ctx context.Context, authHeader string, coursePhas
 }
 
 type manualMailRequest struct {
-	Subject                         string            `json:"subject"`
-	Content                         string            `json:"content"`
-	RecipientCourseParticipationIDs []uuid.UUID       `json:"recipientCourseParticipationIDs"`
-	AdditionalPlaceholders          map[string]string `json:"additionalPlaceholders"`
+	Subject                         string      `json:"subject"`
+	Content                         string      `json:"content"`
+	RecipientCourseParticipationIDs []uuid.UUID `json:"recipientCourseParticipationIDs"`
 }
 
 type manualMailReport struct {

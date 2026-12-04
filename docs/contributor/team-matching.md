@@ -22,7 +22,7 @@ The Team Allocation phase matches students to teams natively. The Go service `se
 
 Routes of the client, in sidebar order: `''` (student page), `/participants`, `/matching` (`/allocations` redirects), `/statistics`, `/settings`.
 
-The Settings page saves the matching config on its own: changes are debounced, checked with `validateMatchingConfig`, and sent one after another by `utils/saveQueue.ts`, so a slow request never overwrites a newer value. The survey timeframe saves the same way. The Statistics page reads the matching workspace, so its numbers are the draft; the survey part only loads with the survey on.
+The Settings page saves the matching config on its own: changes are debounced, checked with `validateMatchingConfig`, and sent one after another by `utils/saveQueue.ts`, so a slow request never overwrites a newer value. The survey timeframe saves the same way. The missing settings banner at the top changes after a save, so `useKeepContentInPlace` scrolls by its change and keeps the edited setting where it was; the browser's scroll anchoring does not catch it in the management console. The Statistics page reads the matching workspace, so its numbers are the draft; the survey part only loads with the survey on.
 
 ## Data Model
 
@@ -89,13 +89,13 @@ States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `dis
 
 1. Reject with 409 when the draft has unsaved changes.
 2. In one transaction, replace `published_placement` from `allocations` and `waitlist`, mark the workspace published, and pick the mail recipients. The first publish mails everyone placed or waitlisted. Later publishes mail students whose placement kind changed against the previous published state. The change template goes to students who were mailed before. The recipients are claimed in `publish_mail`.
-3. After the commit (with a context that survives a client disconnect), send the mails through core `POST /mailing/:coursePhaseID/manual`. Core takes one placeholder map per request, so the service groups recipients by identical placeholders (`teamName`, `placement`, `waitlistPosition`, `waitlistTotal`). Claims of mails that surely failed are released. When the outcome is unknown the claims stay, because a missing change mail beats a second publish mail. The preview's `mails` counts the recipients a publish would pick now, so the client keeps **Publish** open after a publish to resend released mails.
+3. After the commit (with a context that survives a client disconnect), send the mails through core `POST /mailing/:coursePhaseID/manual`. The service fills its own placeholders (`coursePhaseName`, `teamName`, `placement`, `waitlistPosition`, `waitlistTotal`) before it sends, HTML-escaped in the content and as they are in the plain text subject, and leaves core's placeholders such as `{{firstName}}` to core. One request carries one filled template, so the service groups recipients by identical values. Claims of mails that surely failed are released. When the outcome is unknown the claims stay, because a missing change mail beats a second publish mail. The preview's `mails` counts the recipients a publish would pick now, so the client keeps **Publish** open after a publish to resend released mails.
 4. Set pass status **passed** for every placed student through core `PUT /course_phases/:id/participations` with the lecturer's token. A failure is logged and reported as zero passed.
 5. Emit `published`.
 
 `GET /matching/publish/preview` reports the counts and the `removedButPassed` students. `POST /matching/waitlist/close` sets the saved waitlist to **failed**. Students are never reset to not assessed automatically.
 
-`GET /matching/me` and `GET /allocation/:id` return the published placement to students. Lecturers, editors, and services see the saved allocation. A missing team yields the response that `promptSDK.ResolveParticipation` treats as no value.
+`GET /matching/me` and `GET /allocation/:id` return the published placement to students. A student only gets their own: `GET /allocation` lists only their allocation, `GET /allocation/:id` answers 403 for anyone else, and `GET /team` lists only the team they are in, with its published members and tutors. Later phases that read teams with a student token (assessment, certificate, presentation) only need that team. Lecturers, editors, and services see the saved allocation and every team. A missing team yields the response that `promptSDK.ResolveParticipation` treats as no value.
 
 ## Core Changes
 
@@ -106,6 +106,7 @@ States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `dis
 
 - **Copy** (`copy/service.go`): the general settings only, so config (with a new `lot_seed`, skill keys in the card attributes remapped) and skills. Teams change with every course, so neither teams nor constraints are copied, not even those for every project. Also not copied: survey timeframe, answers, draft, allocations, waitlist, and the publish state.
 - **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject. The export contains the subject's own draft placement too, because it is their data, but not `changed_by`, which names a lecturer. The legacy `tease_workspace` names students only inside its JSON, so the export lists where the TEASE drafts put the subject (`tease_draft.json`) and the deletion removes the subject's ids from `allocations_draft` and `locked_students`.
+- **Export upload**: the export uploads only to the host core presigns for, `S3_PUBLIC_ENDPOINT` or else `S3_ENDPOINT`. Without either, the service logs a warning and accepts any host.
 - **Phase deletion**: deletes the rows of every new table for the phase.
 - **Runs in memory**: privacy and phase deletion also drop the matching runs held in memory, and a run keeps the student attributes only while it can still be applied.
 

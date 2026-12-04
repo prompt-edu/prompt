@@ -990,8 +990,8 @@ info:
 paths:
   /course_phase/{coursePhaseID}/allocation:
     get:
-      description: Get all team allocations for a course phase. Students get the published
-        ones.
+      description: Get all team allocations for a course phase. Students get only
+        their own published one.
       parameters:
       - description: Course Phase UUID
         in: path
@@ -1071,8 +1071,8 @@ paths:
       - allocation
     get:
       description: 'Get the team allocation for a specific course participation: the
-        saved one, or the published one for students. Without a team, teamAllocation
-        is null.'
+        saved one, or the published one for students, who may only ask for their own.
+        Without a team, teamAllocation is null.'
       parameters:
       - description: Course Phase UUID
         in: path
@@ -2148,7 +2148,7 @@ paths:
     get:
       description: |-
         Get all teams for a course phase
-        Students see the members of the last publish, everyone else the saved members.
+        Students see only their own team, with the members of the last publish. Everyone else sees every team with the saved members.
       parameters:
       - description: Course Phase UUID
         in: path

@@ -100,6 +100,14 @@ func TestMailPlaceholders(t *testing.T) {
 	assert.Empty(t, removed["teamName"])
 }
 
+func TestFillPlaceholdersEscapesOnlyTheContent(t *testing.T) {
+	values := map[string]string{"teamName": `R&D <img src=x>`}
+
+	assert.Equal(t, "<p>Hi {{firstName}}, team R&amp;D &lt;img src=x&gt;</p>",
+		fillPlaceholders("<p>Hi {{firstName}}, team {{ teamName }}</p>", values, true))
+	assert.Equal(t, "Team R&D <img src=x>", fillPlaceholders("Team {{teamName}}", values, false))
+}
+
 func TestAddApplicationAnswersUsesTheAccessKeyWithoutQuestionIDs(t *testing.T) {
 	// This is the shape core exports today: no question ids, only the access key.
 	participation := promptTypes.CoursePhaseParticipationWithStudent{

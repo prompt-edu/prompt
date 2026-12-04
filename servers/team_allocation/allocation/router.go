@@ -31,7 +31,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *AllocationService, au
 
 // getAllAllocations godoc
 // @Summary Get all allocations
-// @Description Get all team allocations for a course phase. Students get the published ones.
+// @Description Get all team allocations for a course phase. Students get only their own published one.
 // @Tags allocation
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
@@ -51,6 +51,11 @@ func (s *AllocationService) getAllAllocations(c *gin.Context) {
 	var allocations []allocationDTO.AllocationWithParticipation
 	if caller.IsStudentOnly(c) {
 		allocations, err = s.GetPublishedAllocations(c, coursePhaseID)
+		// Students see their own allocation only
+		own := caller.OwnParticipation(c)
+		allocations = slices.DeleteFunc(allocations, func(a allocationDTO.AllocationWithParticipation) bool {
+			return a.CourseParticipationID != own
+		})
 	} else {
 		allocations, err = s.GetAllAllocations(c, coursePhaseID)
 	}
@@ -68,7 +73,7 @@ func (s *AllocationService) getAllAllocations(c *gin.Context) {
 
 // getAllocationByCourseParticipationID godoc
 // @Summary Get allocation by course participation ID
-// @Description Get the team allocation for a specific course participation: the saved one, or the published one for students. Without a team, teamAllocation is null.
+// @Description Get the team allocation for a specific course participation: the saved one, or the published one for students, who may only ask for their own. Without a team, teamAllocation is null.
 // @Tags allocation
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
@@ -94,6 +99,10 @@ func (s *AllocationService) getAllocationByCourseParticipationID(c *gin.Context)
 
 	getAllocation := s.GetAllocationByCourseParticipationID
 	if caller.IsStudentOnly(c) {
+		if courseParticipationID != caller.OwnParticipation(c) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "students can only see their own allocation"})
+			return
+		}
 		getAllocation = s.GetPublishedAllocation
 	}
 	teamID, err := getAllocation(c, courseParticipationID, coursePhaseID)

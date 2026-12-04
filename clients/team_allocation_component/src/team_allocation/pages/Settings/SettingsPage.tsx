@@ -41,6 +41,7 @@ import { ProjectsSection } from './components/ProjectsSection'
 import { AUTOSAVE_DELAY_MS, type SaveState, SaveStatus } from './components/SaveStatus'
 import type { ConfigChange } from './components/SettingsLayout'
 import { SurveySection } from './components/SurveySection'
+import { useKeepContentInPlace } from './hooks/useKeepContentInPlace'
 
 const MISSING_CONFIGS: Record<string, { title: string; icon: ElementType; description: string }> = {
   surveyTimeframe: {
@@ -153,6 +154,9 @@ export const SettingsPage = () => {
     saveLatest()
   }
 
+  const missingRef = useRef<HTMLDivElement>(null)
+  useKeepContentInPlace(missingRef)
+
   const checks = useMemo(() => {
     const workspace = workspaceQuery.data
     return workspace && workspace.students.length > 0
@@ -188,7 +192,9 @@ export const SettingsPage = () => {
   return (
     <div className='space-y-6 pb-24'>
       <ManagementPageHeader>Settings</ManagementPageHeader>
-      <MissingSettings elements={missing} />
+      <div ref={missingRef} className='empty:hidden'>
+        <MissingSettings elements={missing} />
+      </div>
       <QueryGate
         queries={[configQuery, attributesQuery, skillsQuery, teamsQuery, timeframeQuery]}
         errorFallback={({ refetch }) => (

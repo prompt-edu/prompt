@@ -22,7 +22,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get all team allocations for a course phase. Students get the published ones.",
+                "description": "Get all team allocations for a course phase. Students get only their own published one.",
                 "produces": [
                     "application/json"
                 ],
@@ -77,7 +77,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get the team allocation for a specific course participation: the saved one, or the published one for students. Without a team, teamAllocation is null.",
+                "description": "Get the team allocation for a specific course participation: the saved one, or the published one for students, who may only ask for their own. Without a team, teamAllocation is null.",
                 "produces": [
                     "application/json"
                 ],
@@ -1814,7 +1814,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get all teams for a course phase\nStudents see the members of the last publish, everyone else the saved members.",
+                "description": "Get all teams for a course phase\nStudents see only their own team, with the members of the last publish. Everyone else sees every team with the saved members.",
                 "produces": [
                     "application/json"
                 ],

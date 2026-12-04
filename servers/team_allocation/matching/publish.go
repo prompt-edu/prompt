@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -380,14 +382,14 @@ func (s *MatchingService) sendPublishMails(ctx context.Context, authHeader strin
 	mailed, failures := 0, 0
 	for _, key := range keys {
 		g := groups[key]
-		request := manualMailRequest{
-			Subject:                         config.PublishMailSubject,
-			Content:                         config.PublishMailContent,
-			RecipientCourseParticipationIDs: g.ids,
-			AdditionalPlaceholders:          g.placeholders,
-		}
+		subject, content := config.PublishMailSubject, config.PublishMailContent
 		if g.template == "change" {
-			request.Subject, request.Content = config.ChangeMailSubject, config.ChangeMailContent
+			subject, content = config.ChangeMailSubject, config.ChangeMailContent
+		}
+		request := manualMailRequest{
+			Subject:                         fillPlaceholders(subject, g.placeholders, false),
+			Content:                         fillPlaceholders(content, g.placeholders, true),
+			RecipientCourseParticipationIDs: g.ids,
 		}
 		report, err := s.core.sendManualMail(ctx, authHeader, coursePhaseID, request)
 		if err != nil {
@@ -421,6 +423,24 @@ func (s *MatchingService) releaseClaims(ctx context.Context, coursePhaseID, publ
 	if err != nil {
 		log.WithError(err).WithField("coursePhaseID", coursePhaseID).Warn("could not release publish mail claims")
 	}
+}
+
+var placeholderPattern = regexp.MustCompile(`{{\s*([^{}]+)\s*}}`)
+
+// fillPlaceholders puts this phase's values into a mail template and leaves core's own placeholders,
+// such as {{firstName}}, for core. Core inserts values as they are, so the HTML content gets ours
+// escaped, while the plain text subject does not.
+func fillPlaceholders(template string, values map[string]string, escape bool) string {
+	return placeholderPattern.ReplaceAllStringFunc(template, func(match string) string {
+		value, ok := values[strings.TrimSpace(strings.Trim(match, "{}"))]
+		if !ok {
+			return match
+		}
+		if escape {
+			return html.EscapeString(value)
+		}
+		return value
+	})
 }
 
 func mailPlaceholders(p place, teams map[uuid.UUID]db.Team, showPosition bool, waitlistTotal int) map[string]string {

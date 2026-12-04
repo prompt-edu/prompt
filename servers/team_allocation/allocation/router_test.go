@@ -499,10 +499,14 @@ func (suite *AllocationRouterTestSuite) TestStudentsSeeOnlyThePublishedAllocatio
 	router := gin.New()
 	RegisterRoutes(router.Group("/api/course_phase/:coursePhaseID"), suite.allocationService,
 		roleAuthMiddleware(keycloakTokenVerifier.TokenUser{IsStudentOfCourse: true, CourseParticipationID: studentID}))
-	get := func(path string) *httptest.ResponseRecorder {
+	request := func(path string) *httptest.ResponseRecorder {
 		req, _ := http.NewRequest("GET", "/api/course_phase/"+coursePhaseID.String()+"/allocation"+path, nil)
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, req)
+		return resp
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		resp := request(path)
 		suite.Require().Equal(http.StatusOK, resp.Code)
 		return resp
 	}
@@ -510,8 +514,11 @@ func (suite *AllocationRouterTestSuite) TestStudentsSeeOnlyThePublishedAllocatio
 	suite.JSONEq(`[]`, get("").Body.String(), "the saved allocation is not published yet")
 	suite.JSONEq(`{"teamAllocation":null}`, get("/"+studentID.String()).Body.String())
 
-	exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`,
-		coursePhaseID, studentID, teamID)
-	suite.JSONEq(`[{"courseParticipationID":"`+studentID.String()+`","teamAllocation":"`+teamID.String()+`"}]`, get("").Body.String())
+	otherStudentID := uuid.New()
+	exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3), ($1, $4, $3)`,
+		coursePhaseID, studentID, teamID, otherStudentID)
+	suite.JSONEq(`[{"courseParticipationID":"`+studentID.String()+`","teamAllocation":"`+teamID.String()+`"}]`, get("").Body.String(),
+		"students see their own allocation only")
 	suite.JSONEq(`{"teamAllocation":"`+teamID.String()+`"}`, get("/"+studentID.String()).Body.String())
+	suite.Equal(http.StatusForbidden, request("/"+otherStudentID.String()).Code)
 }

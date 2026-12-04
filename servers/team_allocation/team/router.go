@@ -11,6 +11,7 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt-sdk/tutorscope"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/team_allocation/caller"
@@ -46,7 +47,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *TeamsService, authMid
 // @Tags team
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
-// @Description Students see the members of the last publish, everyone else the saved members.
+// @Description Students see only their own team, with the members of the last publish. Everyone else sees every team with the saved members.
 // @Success 200 {object} map[string][]teamDTO.Team
 // @Failure 400 {object} sdkUtils.ErrorResponse
 // @Failure 403 {object} sdkUtils.ErrorResponse
@@ -61,10 +62,15 @@ func (s *TeamsService) getAllTeams(c *gin.Context) {
 		return
 	}
 
-	teams, err := s.GetAllTeams(c, coursePhaseID, caller.IsStudentOnly(c))
+	studentOnly := caller.IsStudentOnly(c)
+	teams, err := s.GetAllTeams(c, coursePhaseID, studentOnly)
 	if err != nil {
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
+	}
+	if studentOnly {
+		// The other teams' members are not a student's to see
+		teams = teamsWithMember(teams, caller.OwnParticipation(c))
 	}
 
 	if tutorTeamIDs, scoped := tutorscope.TeamIDs(c); scoped {
@@ -72,6 +78,16 @@ func (s *TeamsService) getAllTeams(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"teams": teams})
+}
+
+func teamsWithMember(teams []teamDTO.Team, courseParticipationID uuid.UUID) []teamDTO.Team {
+	result := make([]teamDTO.Team, 0, 1)
+	for _, t := range teams {
+		if slices.ContainsFunc(t.Members, func(member promptTypes.Person) bool { return member.ID == courseParticipationID }) {
+			result = append(result, t)
+		}
+	}
+	return result
 }
 
 func filterTeamsByID(teams []teamDTO.Team, teamIDs []uuid.UUID) []teamDTO.Team {

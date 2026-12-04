@@ -642,28 +642,33 @@ func (suite *TeamRouterTestSuite) TestStudentsSeeTheirTeamOnlyOncePublished() {
 		router.ServeHTTP(resp, req)
 		return resp
 	}
-	members := func(resp *httptest.ResponseRecorder) []string {
+	members := func(resp *httptest.ResponseRecorder) map[string][]string {
 		suite.Require().Equal(http.StatusOK, resp.Code)
 		var body struct {
 			Teams []teamDTO.Team `json:"teams"`
 		}
 		suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &body))
-		suite.Require().Len(body.Teams, 1)
-		names := []string{}
-		for _, member := range body.Teams[0].Members {
-			names = append(names, member.FirstName)
+		names := map[string][]string{}
+		for _, team := range body.Teams {
+			names[team.Name] = []string{}
+			for _, member := range team.Members {
+				names[team.Name] = append(names[team.Name], member.FirstName)
+			}
 		}
 		return names
 	}
 
+	otherTeamID := uuid.New()
+	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'Zeus', $2)`, otherTeamID, coursePhaseID)
+
 	suite.Empty(members(get(student, "")), "nothing is published yet")
 	suite.Equal(http.StatusNotFound, get(student, "/"+teamID.String()).Code)
-	suite.Equal([]string{"Saved"}, members(get(suite.router, "")), "lecturers see the saved state")
+	suite.Equal(map[string][]string{"Apollo": {"Saved"}, "Zeus": {}}, members(get(suite.router, "")), "lecturers see the saved state")
 
 	exec(`INSERT INTO matching_workspace (course_phase_id, published) VALUES ($1, TRUE)`, coursePhaseID)
 	exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id, student_first_name, student_last_name)
-		VALUES ($1, $2, $3, 'Published', 'Member')`, coursePhaseID, studentID, teamID)
+		VALUES ($1, $2, $3, 'Published', 'Member'), ($1, $4, $5, 'Other', 'Student')`, coursePhaseID, studentID, teamID, uuid.New(), otherTeamID)
 
-	suite.Equal([]string{"Published"}, members(get(student, "")))
+	suite.Equal(map[string][]string{"Apollo": {"Published"}}, members(get(student, "")), "students see their own team only")
 	suite.Equal(http.StatusOK, get(student, "/"+teamID.String()).Code)
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
@@ -22,6 +23,12 @@ func IsStudentOnly(c *gin.Context) bool {
 		return true
 	}
 	return !user.Roles[promptSDK.PromptAdmin] && !user.IsLecturer && !user.IsEditor
+}
+
+// OwnParticipation is the caller's course participation, which the auth middleware sets for students.
+func OwnParticipation(c *gin.Context) uuid.UUID {
+	user, _ := keycloakTokenVerifier.GetTokenUser(c)
+	return user.CourseParticipationID
 }
 
 // Actor names the caller for presence and event attribution.

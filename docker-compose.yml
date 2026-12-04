@@ -81,6 +81,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=local
       - AUDIT_ENABLED

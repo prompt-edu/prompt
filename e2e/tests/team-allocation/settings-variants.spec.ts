@@ -174,4 +174,21 @@ test.describe('team allocation: settings variants', () => {
       await matching.distributeAndApply()
     })
   }
+
+  test('keeps a changed setting in place while the missing settings above it change', async ({
+    page,
+  }) => {
+    const settings = new TeamAllocationPage(page)
+    await settings.goto(COURSE_ID, PHASE_ID, '/settings')
+    await settings.expectSettingsLoaded()
+    const toggle = page.getByRole('switch', { name: 'Ask students', exact: true })
+    await toggle.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const before = await toggle.boundingBox()
+
+    // Without a survey timeframe, turning the survey on adds it to the missing settings
+    await settings.setSwitch('Ask students', true)
+    await settings.expectSaved()
+    await expect(page.getByText('Missing: Survey Timeframe')).toBeVisible()
+    expect((await toggle.boundingBox())?.y).toBeCloseTo(before?.y ?? Number.NaN, 0)
+  })
 })

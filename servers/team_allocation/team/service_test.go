@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -16,6 +17,7 @@ type TeamServiceTestSuite struct {
 	suite.Suite
 	suiteCtx    context.Context
 	cleanup     func()
+	queries     *db.Queries
 	teamService *TeamsService
 }
 
@@ -26,7 +28,8 @@ func (suite *TeamServiceTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn)
+	suite.queries = testDB.Queries
+	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
 }
 
 func (suite *TeamServiceTestSuite) TearDownSuite() {
@@ -38,7 +41,7 @@ func (suite *TeamServiceTestSuite) TearDownSuite() {
 func (suite *TeamServiceTestSuite) TestGetAllTeams() {
 	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
 
-	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, coursePhaseID)
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, coursePhaseID, false)
 	assert.NoError(suite.T(), err)
 	assert.GreaterOrEqual(suite.T(), len(teams), 0, "Expected at least zero teams")
 
@@ -51,7 +54,7 @@ func (suite *TeamServiceTestSuite) TestGetAllTeams() {
 func (suite *TeamServiceTestSuite) TestGetAllTeamsNonExistentCoursePhase() {
 	nonExistentID := uuid.New()
 
-	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, nonExistentID)
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, nonExistentID, false)
 	assert.NoError(suite.T(), err, "Should not error for non-existent course phase")
 	assert.Equal(suite.T(), 0, len(teams), "Should return empty list for non-existent course phase")
 }
@@ -78,7 +81,7 @@ func (suite *TeamServiceTestSuite) TestCreateNewTeams() {
 	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
 	newTeamNames := []string{"Team Epsilon", "Team Zeta", "Team Eta"}
 
-	err := suite.teamService.CreateNewTeams(suite.suiteCtx, newTeamNames, coursePhaseID)
+	err := suite.teamService.CreateNewTeams(suite.suiteCtx, newTeamNames, coursePhaseID, nil, nil)
 	assert.NoError(suite.T(), err)
 
 	// Note: We can't easily verify the teams were created without calling GetAllTeams
@@ -89,7 +92,7 @@ func (suite *TeamServiceTestSuite) TestCreateNewTeamsEmptyList() {
 	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
 	emptyTeamNames := []string{}
 
-	err := suite.teamService.CreateNewTeams(suite.suiteCtx, emptyTeamNames, coursePhaseID)
+	err := suite.teamService.CreateNewTeams(suite.suiteCtx, emptyTeamNames, coursePhaseID, nil, nil)
 	assert.NoError(suite.T(), err, "Should not error for empty team list")
 }
 
@@ -98,7 +101,7 @@ func (suite *TeamServiceTestSuite) TestUpdateTeamName() {
 	teamID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 	newTeamName := "Updated Team Alpha"
 
-	err := suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, teamID, newTeamName)
+	err := suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, teamID, newTeamName, nil, nil)
 	assert.NoError(suite.T(), err)
 
 	// Verify the team was updated
@@ -112,7 +115,7 @@ func (suite *TeamServiceTestSuite) TestUpdateTeamNameNonExistent() {
 	nonExistentID := uuid.New()
 	newTeamName := "Non-existent Team"
 
-	err := suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, nonExistentID, newTeamName)
+	err := suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, nonExistentID, newTeamName, nil, nil)
 	assert.NoError(suite.T(), err, "UpdateTeam does not return error for non-existent team")
 }
 

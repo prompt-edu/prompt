@@ -23,3 +23,43 @@ WHERE course_phase_id = $1;
 DELETE
 FROM tease_workspace
 WHERE course_phase_id = $1;
+
+-- name: DeleteMatchingConfigByCoursePhase :exec
+DELETE
+FROM matching_config
+WHERE course_phase_id = $1;
+
+-- name: DeleteMatchingConstraintsByCoursePhase :exec
+DELETE
+FROM matching_constraint
+WHERE course_phase_id = $1;
+
+-- name: DeleteMatchingDraftByCoursePhase :exec
+DELETE
+FROM matching_draft
+WHERE course_phase_id = $1;
+
+-- name: DeleteMatchingExclusionsByCoursePhase :exec
+DELETE
+FROM matching_exclusion
+WHERE course_phase_id = $1;
+
+-- name: DeleteMatchingWorkspaceByCoursePhase :exec
+DELETE
+FROM matching_workspace
+WHERE course_phase_id = $1;
+
+-- name: DeleteWaitlistByCoursePhase :exec
+DELETE
+FROM waitlist
+WHERE course_phase_id = $1;
+
+-- name: DeletePublishedPlacementsByCoursePhase :exec
+DELETE
+FROM published_placement
+WHERE course_phase_id = $1;
+
+-- name: DeletePublishMailByCoursePhase :exec
+DELETE
+FROM publish_mail
+WHERE course_phase_id = $1;

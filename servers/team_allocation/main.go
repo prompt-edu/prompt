@@ -11,11 +11,11 @@ import (
 	"github.com/prompt-edu/prompt/servers/team_allocation/copy"
 	"github.com/prompt-edu/prompt/servers/team_allocation/coursePhaseDeletion"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/privacy"
 	"github.com/prompt-edu/prompt/servers/team_allocation/skills"
 	"github.com/prompt-edu/prompt/servers/team_allocation/survey"
 	teams "github.com/prompt-edu/prompt/servers/team_allocation/team"
-	"github.com/prompt-edu/prompt/servers/team_allocation/tease"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -62,12 +62,12 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 
 	query := db.New(conn)
 
+	matchingService := matching.NewMatchingService(*query, conn)
 	skillsService := skills.NewSkillsService(*query, conn)
-	teamsService := teams.NewTeamsService(*query, conn)
-	surveyService := survey.NewSurveyService(*query, conn)
-	allocationService := allocation.NewAllocationService(*query, conn)
-	teaseService := tease.NewTeaseService(*query, conn)
-	configService := config.NewConfigService(*query, surveyService)
+	teamsService := teams.NewTeamsService(*query, conn, matchingService)
+	surveyService := survey.NewSurveyService(*query, conn, matchingService)
+	allocationService := allocation.NewAllocationService(*query, conn, matchingService)
+	configService := config.NewConfigService(*query, surveyService, matchingService)
 	copyService := copy.NewCopyService(*query, conn)
 	privacyService := privacy.NewTeamsPrivacyService(*query, conn)
 	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn)
@@ -76,8 +76,8 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	teams.RegisterRoutes(coursePhaseApi, teamsService, promptSDK.AuthenticationMiddleware)
 	survey.RegisterRoutes(coursePhaseApi, surveyService, promptSDK.AuthenticationMiddleware)
 	allocation.RegisterRoutes(coursePhaseApi, allocationService, promptSDK.AuthenticationMiddleware)
+	matching.RegisterRoutes(coursePhaseApi, matchingService, promptSDK.AuthenticationMiddleware)
 
-	tease.RegisterRoutes(api, teaseService, promptSDK.AuthenticationMiddleware) // some tease endpoint are coursePhase independent
 	copy.RegisterRoutes(api, copyService)
 
 	config.RegisterRoutes(coursePhaseApi, configService)

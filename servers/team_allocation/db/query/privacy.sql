@@ -36,3 +36,48 @@ WHERE course_participation_id = ANY($1::uuid[]);
 -- name: DeleteTutorByCourseParticipationIDs :exec
 DELETE FROM tutor
 WHERE course_participation_id = ANY($1::uuid[]);
+
+-- name: GetMatchingDraftByCourseParticipationIDs :many
+SELECT *
+FROM matching_draft
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: GetMatchingExclusionByCourseParticipationIDs :many
+SELECT *
+FROM matching_exclusion
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: GetWaitlistByCourseParticipationIDs :many
+SELECT *
+FROM waitlist
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: GetPublishedPlacementByCourseParticipationIDs :many
+SELECT *
+FROM published_placement
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: GetPublishMailByCourseParticipationIDs :many
+SELECT *
+FROM publish_mail
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: DeleteMatchingDraftByCourseParticipationIDs :exec
+DELETE FROM matching_draft
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: DeleteMatchingExclusionByCourseParticipationIDs :exec
+DELETE FROM matching_exclusion
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: DeleteWaitlistByCourseParticipationIDs :exec
+DELETE FROM waitlist
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: DeletePublishedPlacementByCourseParticipationIDs :exec
+DELETE FROM published_placement
+WHERE course_participation_id = ANY ($1::uuid[]);
+
+-- name: DeletePublishMailByCourseParticipationIDs :exec
+DELETE FROM publish_mail
+WHERE course_participation_id = ANY ($1::uuid[]);

@@ -5,102 +5,108 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/survey/surveyDTO"
 	log "github.com/sirupsen/logrus"
 )
 
-// ValidateStudentResponse validates the survey submission from a student.
+const (
+	preferenceModeNone = "none"
+	preferenceModeTopK = "top_k"
+)
+
+// ValidateStudentResponse validates the survey submission from a student against what the phase's
+// matching config asks for. It returns ErrSurveyNotActive when the survey is off.
 func (s *SurveyService) ValidateStudentResponse(ctx context.Context, coursePhaseID uuid.UUID, submission surveyDTO.StudentSurveyResponse) error {
-	log.Info("validating student survey response")
-	/* ----------------------------------------------------------------
-	   1. Fetch course‑phase data
-	-----------------------------------------------------------------*/
+	config, err := s.activeSurveyConfig(ctx, coursePhaseID)
+	if err != nil {
+		return err
+	}
 	validTeams, err := s.queries.GetTeamsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("failed to fetch teams: ", err)
 		return fmt.Errorf("failed to fetch teams")
 	}
-
 	validSkills, err := s.queries.GetSkillsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("failed to fetch skills: ", err)
 		return fmt.Errorf("failed to fetch skills")
 	}
+	return validateSubmission(config, validTeams, validSkills, submission)
+}
 
-	/* ----------------------------------------------------------------
-	   2. Build lookup maps
-	-----------------------------------------------------------------*/
-	validTeamIDs := make(map[uuid.UUID]bool, len(validTeams))
-	for _, t := range validTeams {
-		validTeamIDs[t.ID] = true
+func validateSubmission(config db.MatchingConfig, teams []db.Team, skills []db.Skill, submission surveyDTO.StudentSurveyResponse) error {
+	if err := validateSkillResponses(config.SkillsEnabled, skills, submission.SkillResponses); err != nil {
+		return err
 	}
+	return validateTeamPreferences(config, teams, submission.TeamPreferences)
+}
 
-	validSkillIDs := make(map[uuid.UUID]bool, len(validSkills))
-	for _, skill := range validSkills {
+// validateSkillResponses requires a rating for every skill when skills are on, and none otherwise.
+func validateSkillResponses(skillsEnabled bool, skills []db.Skill, responses []surveyDTO.StudentSkillResponse) error {
+	if !skillsEnabled {
+		if len(responses) > 0 {
+			return fmt.Errorf("this survey does not ask for skills")
+		}
+		return nil
+	}
+	validSkillIDs := make(map[uuid.UUID]bool, len(skills))
+	for _, skill := range skills {
 		validSkillIDs[skill.ID] = true
 	}
-
-	/* ----------------------------------------------------------------
-	   3. Validate skill responses
-	-----------------------------------------------------------------*/
-	// --- 3a. Quick cardinality check
-	if len(submission.SkillResponses) != len(validSkills) {
-		return fmt.Errorf(
-			"skill responses count (%d) does not match number of available skills (%d)",
-			len(submission.SkillResponses), len(validSkills),
-		)
-	}
-
-	seenSkillIDs := make(map[uuid.UUID]bool, len(validSkills))
-	for _, sr := range submission.SkillResponses {
-		// id must be valid
-		if !validSkillIDs[sr.SkillID] {
-			return fmt.Errorf("skill %s is not valid for this course phase", sr.SkillID)
+	seen := make(map[uuid.UUID]bool, len(skills))
+	for _, response := range responses {
+		if !validSkillIDs[response.SkillID] {
+			return fmt.Errorf("skill %s is not valid for this course phase", response.SkillID)
 		}
-		// no duplicates
-		if seenSkillIDs[sr.SkillID] {
-			return fmt.Errorf("duplicate rating found for skill %s", sr.SkillID)
+		if seen[response.SkillID] {
+			return fmt.Errorf("duplicate rating found for skill %s", response.SkillID)
 		}
-		seenSkillIDs[sr.SkillID] = true
+		seen[response.SkillID] = true
 	}
-
-	// --- 3b. every valid skill appears exactly once
-	// (The cardinality check + duplicate check above are enough, but the
-	//   loop below keeps the intent very explicit.)
-	for _, skill := range validSkills {
-		if !seenSkillIDs[skill.ID] {
+	for _, skill := range skills {
+		if !seen[skill.ID] {
 			return fmt.Errorf("missing rating for skill %s", skill.ID)
 		}
 	}
+	return nil
+}
 
-	/* ----------------------------------------------------------------
-	   4. Validate team‑preference list (unchanged)
-	-----------------------------------------------------------------*/
-	if len(submission.TeamPreferences) != len(validTeams) {
-		return fmt.Errorf(
-			"team preferences count (%d) does not match number of available teams (%d)",
-			len(submission.TeamPreferences), len(validTeams),
-		)
+// validateTeamPreferences checks the ranking the preference mode asks for: none takes no ranking,
+// top_k exactly min(topK, teams) distinct teams ranked 1..k, and all a full ranking of every team.
+func validateTeamPreferences(config db.MatchingConfig, teams []db.Team, preferences []surveyDTO.StudentTeamPreferenceResponse) error {
+	required := len(teams)
+	switch config.PreferenceMode {
+	case preferenceModeNone:
+		required = 0
+	case preferenceModeTopK:
+		required = min(int(config.TopK), len(teams))
+	}
+	if len(preferences) != required {
+		return fmt.Errorf("team preferences count (%d) does not match the %d teams to rank", len(preferences), required)
 	}
 
-	rankMap := make(map[int]bool, len(validTeams))
-	for _, tp := range submission.TeamPreferences {
-		if !validTeamIDs[tp.TeamID] {
-			return fmt.Errorf("team %s is not valid for this course phase", tp.TeamID)
-		}
-		if tp.Preference < 1 || int(tp.Preference) > len(validTeams) {
-			return fmt.Errorf("invalid preference rank %d for team %s", tp.Preference, tp.TeamID)
-		}
-		if rankMap[int(tp.Preference)] {
-			return fmt.Errorf("duplicate preference rank %d found", tp.Preference)
-		}
-		rankMap[int(tp.Preference)] = true
+	validTeamIDs := make(map[uuid.UUID]bool, len(teams))
+	for _, team := range teams {
+		validTeamIDs[team.ID] = true
 	}
-	for i := 1; i <= len(validTeams); i++ {
-		if !rankMap[i] {
-			return fmt.Errorf("missing preference rank %d", i)
+	seenTeams := make(map[uuid.UUID]bool, required)
+	seenRanks := make(map[int]bool, required)
+	for _, preference := range preferences {
+		if !validTeamIDs[preference.TeamID] {
+			return fmt.Errorf("team %s is not valid for this course phase", preference.TeamID)
 		}
+		if seenTeams[preference.TeamID] {
+			return fmt.Errorf("team %s is ranked more than once", preference.TeamID)
+		}
+		seenTeams[preference.TeamID] = true
+		if preference.Preference < 1 || int(preference.Preference) > required {
+			return fmt.Errorf("invalid preference rank %d for team %s", preference.Preference, preference.TeamID)
+		}
+		if seenRanks[int(preference.Preference)] {
+			return fmt.Errorf("duplicate preference rank %d found", preference.Preference)
+		}
+		seenRanks[int(preference.Preference)] = true
 	}
-
 	return nil
 }

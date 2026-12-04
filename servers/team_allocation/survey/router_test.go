@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/survey/surveyDTO"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -34,7 +35,7 @@ func (suite *SurveyRouterTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.surveyService = NewSurveyService(*testDB.Queries, testDB.Conn)
+	suite.surveyService = NewSurveyService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
 	testMiddleware := func(allowedRoles ...string) gin.HandlerFunc {
@@ -235,4 +236,23 @@ func (suite *SurveyRouterTestSuite) TestGetSurveyStatisticsEmptyPhase() {
 
 func TestSurveyRouterTestSuite(t *testing.T) {
 	suite.Run(t, new(SurveyRouterTestSuite))
+}
+
+func (suite *SurveyRouterTestSuite) TestSurveyIsNotFoundWhileTurnedOff() {
+	coursePhaseID := uuid.New()
+	_, err := suite.surveyService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO matching_config (course_phase_id, survey_enabled) VALUES ($1, FALSE)`, coursePhaseID)
+	suite.Require().NoError(err)
+
+	for _, request := range []struct{ method, body string }{{"GET", ""}, {"POST", `{"teamPreferences":[],"skillResponses":[]}`}} {
+		path := "/api/course_phase/" + coursePhaseID.String() + "/survey/form"
+		if request.method == "POST" {
+			path = "/api/course_phase/" + coursePhaseID.String() + "/survey/answers"
+		}
+		req, _ := http.NewRequest(request.method, path, bytes.NewBufferString(request.body))
+		resp := httptest.NewRecorder()
+		suite.router.ServeHTTP(resp, req)
+		suite.Equal(http.StatusNotFound, resp.Code, request.method)
+		suite.JSONEq(`{"error":"survey not active"}`, resp.Body.String())
+	}
 }

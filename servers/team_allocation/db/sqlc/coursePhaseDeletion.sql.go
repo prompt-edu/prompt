@@ -11,6 +11,83 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteMatchingConfigByCoursePhase = `-- name: DeleteMatchingConfigByCoursePhase :exec
+DELETE
+FROM matching_config
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeleteMatchingConfigByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingConfigByCoursePhase, coursePhaseID)
+	return err
+}
+
+const deleteMatchingConstraintsByCoursePhase = `-- name: DeleteMatchingConstraintsByCoursePhase :exec
+DELETE
+FROM matching_constraint
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeleteMatchingConstraintsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingConstraintsByCoursePhase, coursePhaseID)
+	return err
+}
+
+const deleteMatchingDraftByCoursePhase = `-- name: DeleteMatchingDraftByCoursePhase :exec
+DELETE
+FROM matching_draft
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeleteMatchingDraftByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingDraftByCoursePhase, coursePhaseID)
+	return err
+}
+
+const deleteMatchingExclusionsByCoursePhase = `-- name: DeleteMatchingExclusionsByCoursePhase :exec
+DELETE
+FROM matching_exclusion
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeleteMatchingExclusionsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingExclusionsByCoursePhase, coursePhaseID)
+	return err
+}
+
+const deleteMatchingWorkspaceByCoursePhase = `-- name: DeleteMatchingWorkspaceByCoursePhase :exec
+DELETE
+FROM matching_workspace
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeleteMatchingWorkspaceByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingWorkspaceByCoursePhase, coursePhaseID)
+	return err
+}
+
+const deletePublishMailByCoursePhase = `-- name: DeletePublishMailByCoursePhase :exec
+DELETE
+FROM publish_mail
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeletePublishMailByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePublishMailByCoursePhase, coursePhaseID)
+	return err
+}
+
+const deletePublishedPlacementsByCoursePhase = `-- name: DeletePublishedPlacementsByCoursePhase :exec
+DELETE
+FROM published_placement
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeletePublishedPlacementsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePublishedPlacementsByCoursePhase, coursePhaseID)
+	return err
+}
+
 const deleteSkillsByCoursePhase = `-- name: DeleteSkillsByCoursePhase :exec
 DELETE
 FROM skill
@@ -58,5 +135,16 @@ WHERE course_phase_id = $1
 
 func (q *Queries) DeleteTeaseWorkspaceByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteTeaseWorkspaceByCoursePhase, coursePhaseID)
+	return err
+}
+
+const deleteWaitlistByCoursePhase = `-- name: DeleteWaitlistByCoursePhase :exec
+DELETE
+FROM waitlist
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeleteWaitlistByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWaitlistByCoursePhase, coursePhaseID)
 	return err
 }

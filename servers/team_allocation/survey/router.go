@@ -29,12 +29,13 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *SurveyService, authMi
 
 // getSurveyForm godoc
 // @Summary Get survey form
-// @Description Get available survey data (teams, skills, and deadline) for a course phase
+// @Description Get available survey data (teams, skills, deadline and what to answer) for a course phase. 404 when the survey is off.
 // @Tags survey
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Success 200 {object} surveyDTO.SurveyForm
 // @Failure 400 {object} map[string]string
+// @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/form [get]
@@ -50,7 +51,9 @@ func (s *SurveyService) getSurveyForm(c *gin.Context) {
 
 	surveyData, err := s.GetSurveyForm(c, coursePhaseID)
 	if err != nil {
-		if err.Error() == "survey has not started yet" {
+		if errors.Is(err, ErrSurveyNotActive) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		} else if err.Error() == "survey has not started yet" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "survey timeframe not configured"})
@@ -100,7 +103,7 @@ func (s *SurveyService) getStudentSurveyResponses(c *gin.Context) {
 
 // submitSurveyResponses godoc
 // @Summary Submit survey responses
-// @Description Create or update the authenticated student's survey answers
+// @Description Create or update the authenticated student's survey answers. What they must contain follows the phase's preference mode and skills setting.
 // @Tags survey
 // @Accept json
 // @Produce json
@@ -108,6 +111,7 @@ func (s *SurveyService) getStudentSurveyResponses(c *gin.Context) {
 // @Param request body surveyDTO.StudentSurveyResponse true "Survey responses"
 // @Success 200
 // @Failure 400 {object} map[string]string
+// @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/survey/answers [post]
@@ -136,6 +140,10 @@ func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 
 	// validate the request
 	err = s.ValidateStudentResponse(c, coursePhaseID, submission)
+	if errors.Is(err, ErrSurveyNotActive) {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

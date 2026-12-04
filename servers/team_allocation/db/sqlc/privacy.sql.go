@@ -22,6 +22,46 @@ func (q *Queries) DeleteAllocationsByCourseParticipationIDs(ctx context.Context,
 	return err
 }
 
+const deleteMatchingDraftByCourseParticipationIDs = `-- name: DeleteMatchingDraftByCourseParticipationIDs :exec
+DELETE FROM matching_draft
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) DeleteMatchingDraftByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingDraftByCourseParticipationIDs, dollar_1)
+	return err
+}
+
+const deleteMatchingExclusionByCourseParticipationIDs = `-- name: DeleteMatchingExclusionByCourseParticipationIDs :exec
+DELETE FROM matching_exclusion
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) DeleteMatchingExclusionByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingExclusionByCourseParticipationIDs, dollar_1)
+	return err
+}
+
+const deletePublishMailByCourseParticipationIDs = `-- name: DeletePublishMailByCourseParticipationIDs :exec
+DELETE FROM publish_mail
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) DeletePublishMailByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePublishMailByCourseParticipationIDs, dollar_1)
+	return err
+}
+
+const deletePublishedPlacementByCourseParticipationIDs = `-- name: DeletePublishedPlacementByCourseParticipationIDs :exec
+DELETE FROM published_placement
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) DeletePublishedPlacementByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePublishedPlacementByCourseParticipationIDs, dollar_1)
+	return err
+}
+
 const deleteStudentSkillResponseByCourseParticipationIDs = `-- name: DeleteStudentSkillResponseByCourseParticipationIDs :exec
 DELETE FROM student_skill_response
 WHERE course_participation_id = ANY($1::uuid[])
@@ -52,8 +92,18 @@ func (q *Queries) DeleteTutorByCourseParticipationIDs(ctx context.Context, dolla
 	return err
 }
 
+const deleteWaitlistByCourseParticipationIDs = `-- name: DeleteWaitlistByCourseParticipationIDs :exec
+DELETE FROM waitlist
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) DeleteWaitlistByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWaitlistByCourseParticipationIDs, dollar_1)
+	return err
+}
+
 const getAllocationByCourseParticipationIDs = `-- name: GetAllocationByCourseParticipationIDs :many
-SELECT a.id, a.course_participation_id, a.team_id, a.course_phase_id, a.created_at, a.updated_at, a.student_first_name, a.student_last_name, t.id, t.name, t.course_phase_id, t.created_at
+SELECT a.id, a.course_participation_id, a.team_id, a.course_phase_id, a.created_at, a.updated_at, a.student_first_name, a.student_last_name, t.id, t.name, t.course_phase_id, t.created_at, t.min_size, t.max_size
 FROM allocations a, team t
 WHERE a.course_participation_id = ANY($1::uuid[])
 AND a.team_id = t.id
@@ -72,6 +122,8 @@ type GetAllocationByCourseParticipationIDsRow struct {
 	Name                  string           `json:"name"`
 	CoursePhaseID_2       uuid.UUID        `json:"course_phase_id_2"`
 	CreatedAt_2           pgtype.Timestamp `json:"created_at_2"`
+	MinSize               pgtype.Int4      `json:"min_size"`
+	MaxSize               pgtype.Int4      `json:"max_size"`
 }
 
 func (q *Queries) GetAllocationByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GetAllocationByCourseParticipationIDsRow, error) {
@@ -96,6 +148,136 @@ func (q *Queries) GetAllocationByCourseParticipationIDs(ctx context.Context, dol
 			&i.Name,
 			&i.CoursePhaseID_2,
 			&i.CreatedAt_2,
+			&i.MinSize,
+			&i.MaxSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getMatchingDraftByCourseParticipationIDs = `-- name: GetMatchingDraftByCourseParticipationIDs :many
+SELECT course_phase_id, course_participation_id, team_id, waitlist_position, waitlist_manual, locked, changed_version, change_source, changed_by, updated_at
+FROM matching_draft
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) GetMatchingDraftByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]MatchingDraft, error) {
+	rows, err := q.db.Query(ctx, getMatchingDraftByCourseParticipationIDs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchingDraft
+	for rows.Next() {
+		var i MatchingDraft
+		if err := rows.Scan(
+			&i.CoursePhaseID,
+			&i.CourseParticipationID,
+			&i.TeamID,
+			&i.WaitlistPosition,
+			&i.WaitlistManual,
+			&i.Locked,
+			&i.ChangedVersion,
+			&i.ChangeSource,
+			&i.ChangedBy,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getMatchingExclusionByCourseParticipationIDs = `-- name: GetMatchingExclusionByCourseParticipationIDs :many
+SELECT course_phase_id, course_participation_id, team_id
+FROM matching_exclusion
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) GetMatchingExclusionByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]MatchingExclusion, error) {
+	rows, err := q.db.Query(ctx, getMatchingExclusionByCourseParticipationIDs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchingExclusion
+	for rows.Next() {
+		var i MatchingExclusion
+		if err := rows.Scan(&i.CoursePhaseID, &i.CourseParticipationID, &i.TeamID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPublishMailByCourseParticipationIDs = `-- name: GetPublishMailByCourseParticipationIDs :many
+SELECT course_phase_id, course_participation_id, publish_id, claimed_at
+FROM publish_mail
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) GetPublishMailByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]PublishMail, error) {
+	rows, err := q.db.Query(ctx, getPublishMailByCourseParticipationIDs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishMail
+	for rows.Next() {
+		var i PublishMail
+		if err := rows.Scan(
+			&i.CoursePhaseID,
+			&i.CourseParticipationID,
+			&i.PublishID,
+			&i.ClaimedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPublishedPlacementByCourseParticipationIDs = `-- name: GetPublishedPlacementByCourseParticipationIDs :many
+SELECT course_phase_id, course_participation_id, team_id, waitlist_position, student_first_name, student_last_name, published_at
+FROM published_placement
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) GetPublishedPlacementByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]PublishedPlacement, error) {
+	rows, err := q.db.Query(ctx, getPublishedPlacementByCourseParticipationIDs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedPlacement
+	for rows.Next() {
+		var i PublishedPlacement
+		if err := rows.Scan(
+			&i.CoursePhaseID,
+			&i.CourseParticipationID,
+			&i.TeamID,
+			&i.WaitlistPosition,
+			&i.StudentFirstName,
+			&i.StudentLastName,
+			&i.PublishedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -151,7 +333,7 @@ func (q *Queries) GetStudentSkillResponseByCourseParticipationIDs(ctx context.Co
 }
 
 const getStudentTeamPreferenceResponseByCourseParticipationIDs = `-- name: GetStudentTeamPreferenceResponseByCourseParticipationIDs :many
-SELECT spr.course_participation_id, spr.team_id, spr.preference, t.id, t.name, t.course_phase_id, t.created_at
+SELECT spr.course_participation_id, spr.team_id, spr.preference, t.id, t.name, t.course_phase_id, t.created_at, t.min_size, t.max_size
 FROM student_team_preference_response spr, team t
 WHERE course_participation_id = ANY($1::uuid[])
 AND spr.team_id = t.id
@@ -165,6 +347,8 @@ type GetStudentTeamPreferenceResponseByCourseParticipationIDsRow struct {
 	Name                  string           `json:"name"`
 	CoursePhaseID         uuid.UUID        `json:"course_phase_id"`
 	CreatedAt             pgtype.Timestamp `json:"created_at"`
+	MinSize               pgtype.Int4      `json:"min_size"`
+	MaxSize               pgtype.Int4      `json:"max_size"`
 }
 
 func (q *Queries) GetStudentTeamPreferenceResponseByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GetStudentTeamPreferenceResponseByCourseParticipationIDsRow, error) {
@@ -184,6 +368,8 @@ func (q *Queries) GetStudentTeamPreferenceResponseByCourseParticipationIDs(ctx c
 			&i.Name,
 			&i.CoursePhaseID,
 			&i.CreatedAt,
+			&i.MinSize,
+			&i.MaxSize,
 		); err != nil {
 			return nil, err
 		}
@@ -217,6 +403,37 @@ func (q *Queries) GetTutorByCourseParticipationIDs(ctx context.Context, dollar_1
 			&i.LastName,
 			&i.TeamID,
 			&i.UniversityLogin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getWaitlistByCourseParticipationIDs = `-- name: GetWaitlistByCourseParticipationIDs :many
+SELECT course_phase_id, course_participation_id, position, manually_moved
+FROM waitlist
+WHERE course_participation_id = ANY ($1::uuid[])
+`
+
+func (q *Queries) GetWaitlistByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]Waitlist, error) {
+	rows, err := q.db.Query(ctx, getWaitlistByCourseParticipationIDs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Waitlist
+	for rows.Next() {
+		var i Waitlist
+		if err := rows.Scan(
+			&i.CoursePhaseID,
+			&i.CourseParticipationID,
+			&i.Position,
+			&i.ManuallyMoved,
 		); err != nil {
 			return nil, err
 		}

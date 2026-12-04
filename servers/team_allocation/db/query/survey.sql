@@ -60,7 +60,8 @@ FROM team t
 LEFT JOIN student_team_preference_response r ON r.team_id = t.id
 WHERE t.course_phase_id = $1
 GROUP BY t.id, t.name
-ORDER BY AVG(r.preference) ASC NULLS LAST;
+-- With top_k only some students rank a team, so the number of rankings breaks ties.
+ORDER BY AVG(r.preference) ASC NULLS LAST, COUNT(r.course_participation_id) DESC, t.name;
 
 -- name: GetTeamPreferenceCounts :many
 SELECT

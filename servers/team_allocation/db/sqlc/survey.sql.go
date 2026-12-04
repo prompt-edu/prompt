@@ -228,7 +228,7 @@ FROM team t
 LEFT JOIN student_team_preference_response r ON r.team_id = t.id
 WHERE t.course_phase_id = $1
 GROUP BY t.id, t.name
-ORDER BY AVG(r.preference) ASC NULLS LAST
+ORDER BY AVG(r.preference) ASC NULLS LAST, COUNT(r.course_participation_id) DESC, t.name
 `
 
 type GetTeamPopularityStatisticsRow struct {
@@ -238,6 +238,7 @@ type GetTeamPopularityStatisticsRow struct {
 	ResponseCount int64     `json:"response_count"`
 }
 
+// With top_k only some students rank a team, so the number of rankings breaks ties.
 func (q *Queries) GetTeamPopularityStatistics(ctx context.Context, coursePhaseID uuid.UUID) ([]GetTeamPopularityStatisticsRow, error) {
 	rows, err := q.db.Query(ctx, getTeamPopularityStatistics, coursePhaseID)
 	if err != nil {

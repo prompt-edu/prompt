@@ -2,6 +2,7 @@ package coursePhaseType
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/google/uuid"
@@ -156,4 +157,52 @@ func TestDevServiceURLFollowsTheStackPortOffset(t *testing.T) {
 
 	t.Setenv("PROMPT_PORT_OFFSET", "not-a-number")
 	assert.Equal(t, "http://localhost:8085/assessment/api", devServiceURL(8085, "/assessment/api"))
+}
+
+func assertTeamAllocationInputsOptional(t *testing.T, queries *db.Queries, typeID uuid.UUID) {
+	inputs, err := queries.GetCoursePhaseRequiredParticipationInputs(context.Background(), typeID)
+	require.NoError(t, err)
+	names := map[string]bool{}
+	for _, input := range inputs {
+		assert.True(t, input.Optional, input.DtoName)
+		names[input.DtoName] = true
+	}
+	assert.Equal(t, map[string]bool{"applicationAnswers": true, "devices": true, "scoreLevel": true, "score": true}, names)
+}
+
+func TestTeamAllocationInputsAreOptional(t *testing.T) {
+	ctx := context.Background()
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries {
+		return db.New(conn)
+	}, "../database_dumps/copy_course_test.sql")
+	require.NoError(t, err)
+	defer cleanup()
+
+	service := NewCoursePhaseTypeService(*testDB.Queries, testDB.Conn, false)
+	require.NoError(t, service.initTeamAllocation())
+
+	var typeID uuid.UUID
+	require.NoError(t, testDB.Conn.QueryRow(ctx, "SELECT id FROM course_phase_type WHERE name = 'Team Allocation'").Scan(&typeID))
+
+	// the state of a database that predates the change
+	reset := func() {
+		_, err := testDB.Conn.Exec(ctx, "UPDATE course_phase_type_participation_required_input_dto SET optional = false WHERE course_phase_type_id = $1", typeID)
+		require.NoError(t, err)
+		_, err = testDB.Conn.Exec(ctx, "DELETE FROM course_phase_type_participation_required_input_dto WHERE course_phase_type_id = $1 AND dto_name = 'score'", typeID)
+		require.NoError(t, err)
+	}
+
+	// init path for new databases
+	reset()
+	require.NoError(t, testDB.Queries.MakeTeamAllocationInputsOptional(ctx, typeID))
+	require.NoError(t, testDB.Queries.MakeTeamAllocationInputsOptional(ctx, typeID), "must be idempotent")
+	assertTeamAllocationInputsOptional(t, testDB.Queries, typeID)
+
+	// migration path for existing databases
+	reset()
+	migration, err := os.ReadFile("../db/migration/0036_team_allocation_optional_inputs.up.sql")
+	require.NoError(t, err)
+	_, err = testDB.Conn.Exec(ctx, string(migration))
+	require.NoError(t, err)
+	assertTeamAllocationInputsOptional(t, testDB.Queries, typeID)
 }

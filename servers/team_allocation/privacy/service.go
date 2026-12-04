@@ -35,6 +35,21 @@ func (s *TeamsPrivacyService) DataExportHandler(c *gin.Context, exp *utils.Expor
 	exp.AddJSON("Tutor Assignment", "tutor.json", func() (any, error) {
 		return s.queries.GetTutorByCourseParticipationIDs(c, tutorIDs(subject))
 	})
+	exp.AddJSON("Matching Draft", "matching_draft.json", func() (any, error) {
+		return s.queries.GetMatchingDraftByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+	})
+	exp.AddJSON("Matching Exclusions", "matching_exclusions.json", func() (any, error) {
+		return s.queries.GetMatchingExclusionByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+	})
+	exp.AddJSON("Waitlist", "waitlist.json", func() (any, error) {
+		return s.queries.GetWaitlistByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+	})
+	exp.AddJSON("Published Placement", "published_placement.json", func() (any, error) {
+		return s.queries.GetPublishedPlacementByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+	})
+	exp.AddJSON("Placement Mails", "publish_mail.json", func() (any, error) {
+		return s.queries.GetPublishMailByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+	})
 	return nil
 }
 
@@ -56,6 +71,21 @@ func (s *TeamsPrivacyService) DataDeletionHandler(c *gin.Context, subject sdkAut
 		return err
 	}
 	if err := qtx.DeleteTutorByCourseParticipationIDs(c, tutorIDs(subject)); err != nil {
+		return err
+	}
+	if err := qtx.DeleteMatchingDraftByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
+		return err
+	}
+	if err := qtx.DeleteMatchingExclusionByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
+		return err
+	}
+	if err := qtx.DeleteWaitlistByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
+		return err
+	}
+	if err := qtx.DeletePublishedPlacementByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
+		return err
+	}
+	if err := qtx.DeletePublishMailByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
 		return err
 	}
 

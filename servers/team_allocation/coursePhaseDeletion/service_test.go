@@ -56,6 +56,44 @@ func (suite *CoursePhaseDeletionServiceTestSuite) countRows(table string) int64 
 	return count
 }
 
+func (suite *CoursePhaseDeletionServiceTestSuite) countPhaseRows(table string, coursePhaseID uuid.UUID) int64 {
+	var count int64
+	err := suite.conn.QueryRow(suite.suiteCtx, "SELECT count(*) FROM "+table+" WHERE course_phase_id = $1", coursePhaseID).Scan(&count)
+	suite.Require().NoError(err, "Failed to count rows of %s", table)
+	return count
+}
+
+var matchingTables = []string{
+	"matching_config", "matching_constraint", "matching_draft", "matching_exclusion",
+	"matching_workspace", "waitlist", "published_placement", "publish_mail",
+}
+
+// seedMatching gives the phase a row in every matching table.
+func (suite *CoursePhaseDeletionServiceTestSuite) seedMatching(coursePhaseID uuid.UUID) {
+	teams, err := suite.queries.GetTeamsByCoursePhase(suite.suiteCtx, coursePhaseID)
+	suite.Require().NoError(err)
+	suite.Require().NotEmpty(teams)
+	teamID := teams[0].ID
+	student, waitlisted := uuid.New(), uuid.New()
+	statements := []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO matching_config (course_phase_id) VALUES ($1)`, []any{coursePhaseID}},
+		{`INSERT INTO matching_constraint (id, course_phase_id, attribute_key, min_count, origin) VALUES (gen_random_uuid(), $1, 'gender', 1, 'project')`, []any{coursePhaseID}},
+		{`INSERT INTO matching_draft (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, []any{coursePhaseID, student, teamID}},
+		{`INSERT INTO matching_exclusion (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, []any{coursePhaseID, waitlisted, teamID}},
+		{`INSERT INTO matching_workspace (course_phase_id) VALUES ($1)`, []any{coursePhaseID}},
+		{`INSERT INTO waitlist (course_phase_id, course_participation_id, position) VALUES ($1, $2, 1)`, []any{coursePhaseID, waitlisted}},
+		{`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, []any{coursePhaseID, student, teamID}},
+		{`INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id) VALUES ($1, $2, gen_random_uuid())`, []any{coursePhaseID, student}},
+	}
+	for _, statement := range statements {
+		_, err := suite.conn.Exec(suite.suiteCtx, statement.sql, statement.args...)
+		suite.Require().NoError(err, statement.sql)
+	}
+}
+
 func (suite *CoursePhaseDeletionServiceTestSuite) TearDownTest() {
 	if suite.cleanup != nil {
 		suite.cleanup()
@@ -71,6 +109,8 @@ func (suite *CoursePhaseDeletionServiceTestSuite) testContext() *gin.Context {
 
 func (suite *CoursePhaseDeletionServiceTestSuite) TestHandleCoursePhaseDeletion() {
 	t := suite.T()
+
+	suite.seedMatching(deletedCoursePhaseID)
 
 	// The seeded course phase holds data before the deletion.
 	teams, err := suite.queries.GetTeamsByCoursePhase(suite.suiteCtx, deletedCoursePhaseID)
@@ -91,8 +131,10 @@ func (suite *CoursePhaseDeletionServiceTestSuite) TestHandleCoursePhaseDeletion(
 	_, err = suite.queries.GetSurveyTimeframe(suite.suiteCtx, deletedCoursePhaseID)
 	assert.ErrorIs(t, err, pgx.ErrNoRows, "Expected the survey timeframe to be deleted")
 
-	_, err = suite.queries.GetTeaseWorkspace(suite.suiteCtx, deletedCoursePhaseID)
-	assert.ErrorIs(t, err, pgx.ErrNoRows, "Expected the tease workspace to be deleted")
+	assert.Zero(t, suite.countPhaseRows("tease_workspace", deletedCoursePhaseID), "Expected the tease workspace to be deleted")
+	for _, table := range matchingTables {
+		assert.Zero(t, suite.countPhaseRows(table, deletedCoursePhaseID), "Expected %s to be emptied for the phase", table)
+	}
 
 	// The remaining tables are emptied by the ON DELETE CASCADE constraints.
 	allocations, err := suite.queries.GetAllocationsByCoursePhase(suite.suiteCtx, deletedCoursePhaseID)
@@ -118,8 +160,15 @@ func (suite *CoursePhaseDeletionServiceTestSuite) TestHandleCoursePhaseDeletion(
 func (suite *CoursePhaseDeletionServiceTestSuite) TestHandleCoursePhaseDeletionKeepsOtherCoursePhases() {
 	t := suite.T()
 
+	suite.seedMatching(deletedCoursePhaseID)
+	suite.seedMatching(retainedCoursePhaseID)
+
 	err := suite.service.HandleCoursePhaseDeletion(suite.testContext(), deletedCoursePhaseID)
 	assert.NoError(t, err)
+
+	for _, table := range matchingTables {
+		assert.EqualValues(t, 1, suite.countPhaseRows(table, retainedCoursePhaseID), "Expected the other course phase to keep its %s row", table)
+	}
 
 	teams, err := suite.queries.GetTeamsByCoursePhase(suite.suiteCtx, retainedCoursePhaseID)
 	assert.NoError(t, err)
@@ -132,8 +181,7 @@ func (suite *CoursePhaseDeletionServiceTestSuite) TestHandleCoursePhaseDeletionK
 	_, err = suite.queries.GetSurveyTimeframe(suite.suiteCtx, retainedCoursePhaseID)
 	assert.NoError(t, err, "Expected the other course phase to keep its survey timeframe")
 
-	_, err = suite.queries.GetTeaseWorkspace(suite.suiteCtx, retainedCoursePhaseID)
-	assert.NoError(t, err, "Expected the other course phase to keep its tease workspace")
+	assert.EqualValues(t, 1, suite.countPhaseRows("tease_workspace", retainedCoursePhaseID), "Expected the other course phase to keep its tease workspace")
 
 	allocations, err := suite.queries.GetAllocationsByCoursePhase(suite.suiteCtx, retainedCoursePhaseID)
 	assert.NoError(t, err)

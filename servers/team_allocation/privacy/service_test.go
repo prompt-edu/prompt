@@ -1,11 +1,23 @@
 package privacy
 
 import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	sdkAuth "github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
+	"github.com/prompt-edu/prompt-sdk/utils"
+	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTutorIDs(t *testing.T) {
@@ -42,5 +54,61 @@ func TestTutorIDs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, tutorIDs(tt.subject))
 		})
+	}
+}
+
+func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
+	ctx := context.Background()
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	require.NoError(t, err)
+	defer cleanup()
+
+	phaseID, teamID, subjectID, otherID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		_, err := testDB.Conn.Exec(ctx, sql, args...)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'Apollo', $2)`, teamID, phaseID)
+	for _, id := range []uuid.UUID{subjectID, otherID} {
+		exec(`INSERT INTO matching_draft (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
+		exec(`INSERT INTO matching_exclusion (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
+		exec(`INSERT INTO waitlist (course_phase_id, course_participation_id, position) VALUES ($1, $2, 1)`, phaseID, id)
+		exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
+		exec(`INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id) VALUES ($1, $2, $3)`, phaseID, id, uuid.New())
+	}
+	service := NewTeamsPrivacyService(*testDB.Queries, testDB.Conn)
+	subject := sdkAuth.SubjectIdentifiers{CourseParticipationIDs: []uuid.UUID{subjectID}}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+
+	var uploaded []byte
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		uploaded, _ = io.ReadAll(r.Body)
+	}))
+	defer storage.Close()
+	export, err := utils.NewExport()
+	require.NoError(t, err)
+	require.NoError(t, service.DataExportHandler(c, export, subject))
+	require.NoError(t, export.Err())
+	require.NoError(t, export.UploadTo(ctx, storage.URL))
+
+	archive, err := zip.NewReader(bytes.NewReader(uploaded), int64(len(uploaded)))
+	require.NoError(t, err)
+	files := map[string]bool{}
+	for _, file := range archive.File {
+		files[file.Name] = true
+	}
+	for _, name := range []string{"matching_draft.json", "matching_exclusions.json", "waitlist.json", "published_placement.json", "publish_mail.json"} {
+		assert.True(t, files[name], name)
+	}
+
+	require.NoError(t, service.DataDeletionHandler(c, subject))
+	for _, table := range []string{"matching_draft", "matching_exclusion", "waitlist", "published_placement", "publish_mail"} {
+		var subjectRows, otherRows int
+		require.NoError(t, testDB.Conn.QueryRow(ctx,
+			`SELECT COUNT(*) FILTER (WHERE course_participation_id = $1), COUNT(*) FILTER (WHERE course_participation_id = $2) FROM `+table,
+			subjectID, otherID).Scan(&subjectRows, &otherRows))
+		assert.Zero(t, subjectRows, table)
+		assert.Equal(t, 1, otherRows, table)
 	}
 }

@@ -493,6 +493,13 @@ func (s *CoursePhaseTypeService) initTeamAllocation() error {
 			return err
 		}
 
+		// all inputs are optional, plus the optional application score
+		err = qtx.MakeTeamAllocationInputsOptional(ctx, newTeamAllocation.ID)
+		if err != nil {
+			log.Error("failed to mark team allocation inputs optional: ", err)
+			return err
+		}
+
 		// 3.) Provided Output
 		err = qtx.InsertTeamAllocationOutput(ctx, newTeamAllocation.ID)
 		if err != nil {

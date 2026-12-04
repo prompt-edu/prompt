@@ -836,6 +836,29 @@ func (q *Queries) InsertTeamRequiredInput(ctx context.Context, arg InsertTeamReq
 	return err
 }
 
+const makeTeamAllocationInputsOptional = `-- name: MakeTeamAllocationInputsOptional :exec
+WITH made_optional AS (
+    UPDATE course_phase_type_participation_required_input_dto
+    SET optional = true
+    WHERE course_phase_type_id = $1
+      AND dto_name IN ('applicationAnswers', 'devices', 'scoreLevel')
+)
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
+SELECT gen_random_uuid(), $1, 'score', '{"type": "integer"}'::jsonb, true
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM course_phase_type_participation_required_input_dto
+    WHERE course_phase_type_id = $1
+      AND dto_name = 'score'
+)
+`
+
+// Team Allocation works without any of its participation inputs; adds the optional application score.
+func (q *Queries) MakeTeamAllocationInputsOptional(ctx context.Context, coursePhaseTypeID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, makeTeamAllocationInputsOptional, coursePhaseTypeID)
+	return err
+}
+
 const testApplicationPhaseTypeExists = `-- name: TestApplicationPhaseTypeExists :one
 SELECT EXISTS (
         SELECT 1

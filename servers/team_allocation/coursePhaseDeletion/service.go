@@ -1,6 +1,7 @@
 package coursePhaseDeletion
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
@@ -50,6 +51,24 @@ func (s *CoursePhaseDeletionService) HandleCoursePhaseDeletion(c *gin.Context, c
 	}
 	if err := qtx.DeleteTeaseWorkspaceByCoursePhase(ctx, coursePhaseID); err != nil {
 		return fmt.Errorf("failed to delete tease workspace for course phase %s: %w", coursePhaseID, err)
+	}
+	matchingDeletes := []struct {
+		name   string
+		delete func(ctx context.Context, coursePhaseID uuid.UUID) error
+	}{
+		{"matching config", qtx.DeleteMatchingConfigByCoursePhase},
+		{"matching constraints", qtx.DeleteMatchingConstraintsByCoursePhase},
+		{"matching draft", qtx.DeleteMatchingDraftByCoursePhase},
+		{"matching exclusions", qtx.DeleteMatchingExclusionsByCoursePhase},
+		{"matching workspace", qtx.DeleteMatchingWorkspaceByCoursePhase},
+		{"waitlist", qtx.DeleteWaitlistByCoursePhase},
+		{"published placements", qtx.DeletePublishedPlacementsByCoursePhase},
+		{"publish mails", qtx.DeletePublishMailByCoursePhase},
+	}
+	for _, d := range matchingDeletes {
+		if err := d.delete(ctx, coursePhaseID); err != nil {
+			return fmt.Errorf("failed to delete the %s of course phase %s: %w", d.name, coursePhaseID, err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

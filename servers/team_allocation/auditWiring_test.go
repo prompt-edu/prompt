@@ -32,11 +32,10 @@ const (
 	auditTeamID              = "10000000-0000-0000-0000-000000000003"
 	auditSkillID             = "10000000-0000-0000-0000-000000000004"
 	auditParticipationID     = "10000000-0000-0000-0000-000000000005"
+	auditConstraintID        = "10000000-0000-0000-0000-000000000006"
 	auditBase                = "/team-allocation/api"
 	auditCoursePhaseRoute    = auditBase + "/course_phase/" + auditCoursePhaseID
 	auditCoursePhaseTemplate = auditBase + "/course_phase/:coursePhaseID"
-	auditTeaseRoute          = auditBase + "/tease/course_phase/" + auditCoursePhaseID
-	auditTeaseTemplate       = auditBase + "/tease/course_phase/:coursePhaseID"
 	auditCopyRoute           = auditBase + "/copy"
 )
 
@@ -212,27 +211,35 @@ func TestAuditMiddlewareUsesDescribedLabels(t *testing.T) {
 	}
 }
 
-// The TEASE routes hang off their own subgroup of api rather than off coursePhaseApi, so
-// they only reach the middleware because main.go consolidated the three sibling api groups
-// into one.
-func TestAuditMiddlewareCoversTeaseRoutes(t *testing.T) {
+func matchingRouteCase(name, method, path, action string) auditRouteCase {
+	route := path
+	if path == "/matching/constraints/:constraintID" {
+		route = "/matching/constraints/" + auditConstraintID
+	}
+	return auditRouteCase{
+		name:          name,
+		method:        method,
+		url:           auditCoursePhaseRoute + route,
+		action:        action,
+		actionKey:     method + " " + auditCoursePhaseTemplate + path,
+		coursePhaseID: auditCoursePhaseID,
+	}
+}
+
+func TestAuditMiddlewareCoversMatchingRoutes(t *testing.T) {
 	tests := []auditRouteCase{
-		{
-			name:          "workspace update",
-			method:        http.MethodPut,
-			url:           auditTeaseRoute + "/workspace",
-			action:        "Updated the TEASE workspace",
-			actionKey:     "PUT " + auditTeaseTemplate + "/workspace",
-			coursePhaseID: auditCoursePhaseID,
-		},
-		{
-			name:          "allocation publication",
-			method:        http.MethodPost,
-			url:           auditTeaseRoute + "/save",
-			action:        "Published TEASE allocations",
-			actionKey:     "POST " + auditTeaseTemplate + "/save",
-			coursePhaseID: auditCoursePhaseID,
-		},
+		matchingRouteCase("team import", http.MethodPost, "/team/import", "Imported teams"),
+		matchingRouteCase("config update", http.MethodPut, "/matching/config", "Updated the matching configuration"),
+		matchingRouteCase("constraint creation", http.MethodPost, "/matching/constraints", "Created a matching constraint"),
+		matchingRouteCase("constraint update", http.MethodPut, "/matching/constraints/:constraintID", "Updated a matching constraint"),
+		matchingRouteCase("constraint deletion", http.MethodDelete, "/matching/constraints/:constraintID", "Deleted a matching constraint"),
+		matchingRouteCase("draft change", http.MethodPost, "/matching/ops", "Changed the matching draft"),
+		matchingRouteCase("run start", http.MethodPost, "/matching/run", "Started a matching run"),
+		matchingRouteCase("run discard", http.MethodDelete, "/matching/run", "Discarded the matching run"),
+		matchingRouteCase("proposal apply", http.MethodPost, "/matching/run/apply", "Applied the matching proposal"),
+		matchingRouteCase("save", http.MethodPost, "/matching/save", "Saved the team allocation"),
+		matchingRouteCase("publish", http.MethodPost, "/matching/publish", "Published the team allocation"),
+		matchingRouteCase("waitlist close", http.MethodPost, "/matching/waitlist/close", "Closed the waitlist"),
 	}
 
 	for _, tt := range tests {

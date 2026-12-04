@@ -19,6 +19,7 @@ import (
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -92,7 +93,7 @@ func (suite *TeamRouterTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn)
+	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
 	testMiddleware := func(allowedRoles ...string) gin.HandlerFunc {
@@ -378,7 +379,7 @@ func (suite *TeamRouterTestSuite) TestTutorOfSeveralTeamsSeesEachOfThem() {
 }
 
 func (suite *TeamRouterTestSuite) TestTeamsListATutorUnderEachTeamTheyLead() {
-	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02"))
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02"), false)
 	assert.NoError(suite.T(), err)
 
 	leadTeams := make([]string, 0)
@@ -609,4 +610,47 @@ func (suite *TeamRouterTestSuite) TestGetMyTutorNotFoundForNonTutor() {
 
 		assert.Equal(suite.T(), http.StatusNotFound, resp.Code, "login %q", login)
 	}
+}
+
+func (suite *TeamRouterTestSuite) TestStudentsSeeTheirTeamOnlyOncePublished() {
+	coursePhaseID, teamID, studentID := uuid.New(), uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		_, err := suite.teamService.conn.Exec(suite.suiteCtx, sql, args...)
+		suite.Require().NoError(err)
+	}
+	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'Apollo', $2)`, teamID, coursePhaseID)
+	exec(`INSERT INTO allocations (id, course_participation_id, team_id, course_phase_id, student_first_name, student_last_name)
+		VALUES ($1, $2, $3, $4, 'Saved', 'Member')`, uuid.New(), studentID, teamID, coursePhaseID)
+
+	student := suite.routerWith(roleAuthMiddleware(keycloakTokenVerifier.TokenUser{IsStudentOfCourse: true, CourseParticipationID: studentID}))
+	get := func(router *gin.Engine, path string) *httptest.ResponseRecorder {
+		req, _ := http.NewRequest("GET", "/api/course_phase/"+coursePhaseID.String()+"/team"+path, nil)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		return resp
+	}
+	members := func(resp *httptest.ResponseRecorder) []string {
+		suite.Require().Equal(http.StatusOK, resp.Code)
+		var body struct {
+			Teams []teamDTO.Team `json:"teams"`
+		}
+		suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &body))
+		suite.Require().Len(body.Teams, 1)
+		names := []string{}
+		for _, member := range body.Teams[0].Members {
+			names = append(names, member.FirstName)
+		}
+		return names
+	}
+
+	suite.Empty(members(get(student, "")), "nothing is published yet")
+	suite.Equal(http.StatusNotFound, get(student, "/"+teamID.String()).Code)
+	suite.Equal([]string{"Saved"}, members(get(suite.router, "")), "lecturers see the saved state")
+
+	exec(`INSERT INTO matching_workspace (course_phase_id, published) VALUES ($1, TRUE)`, coursePhaseID)
+	exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id, student_first_name, student_last_name)
+		VALUES ($1, $2, $3, 'Published', 'Member')`, coursePhaseID, studentID, teamID)
+
+	suite.Equal([]string{"Published"}, members(get(student, "")))
+	suite.Equal(http.StatusOK, get(student, "/"+teamID.String()).Code)
 }

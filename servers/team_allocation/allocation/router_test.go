@@ -20,6 +20,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/team_allocation/allocation/allocationDTO"
 	"github.com/prompt-edu/prompt/servers/team_allocation/coreRequests"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -65,7 +66,8 @@ func roleAuthMiddleware(tokenUser keycloakTokenVerifier.TokenUser) func(allowedR
 			if !admits(promptSDK.PromptAdmin, tokenUser.Roles[promptSDK.PromptAdmin]) &&
 				!admits(promptSDK.PromptLecturer, tokenUser.Roles[promptSDK.PromptLecturer]) &&
 				!admits(promptSDK.CourseLecturer, tokenUser.IsLecturer) &&
-				!admits(promptSDK.CourseEditor, tokenUser.IsEditor) {
+				!admits(promptSDK.CourseEditor, tokenUser.IsEditor) &&
+				!admits(promptSDK.CourseStudent, tokenUser.IsStudentOfCourse) {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Access denied"})
 				return
 			}
@@ -125,7 +127,7 @@ func (suite *AllocationRouterTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.allocationService = NewAllocationService(*testDB.Queries, testDB.Conn)
+	suite.allocationService = NewAllocationService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
 	suite.allocationService.resolveParticipants = stubParticipants(tutorFreeParticip, deltaParticip, epsilonParticip, staffFreeParticip)
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
@@ -178,7 +180,7 @@ func (suite *AllocationRouterTestSuite) TestGetAllocationByCourseParticipationID
 	var allocation allocationDTO.Allocation
 	err := json.Unmarshal(resp.Body.Bytes(), &allocation)
 	assert.NoError(suite.T(), err)
-	assert.Equal(suite.T(), uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), allocation.TeamAllocation)
+	assert.Equal(suite.T(), new(uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")), allocation.TeamAllocation)
 }
 
 func (suite *AllocationRouterTestSuite) TestGetAllocationByCourseParticipationIDInvalidID() {
@@ -191,7 +193,9 @@ func (suite *AllocationRouterTestSuite) TestGetAllocationByCourseParticipationID
 	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
 }
 
-func (suite *AllocationRouterTestSuite) TestGetAllocationByCourseParticipationIDNotFound() {
+// A participant without a team gets null rather than a 404, which promptSDK.ResolveParticipation
+// would turn into an error for every phase that resolves the team allocation.
+func (suite *AllocationRouterTestSuite) TestGetAllocationByCourseParticipationIDWithoutTeam() {
 	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02"
 	nonExistentID := uuid.New().String()
 	req, _ := http.NewRequest("GET", "/api/course_phase/"+coursePhaseID+"/allocation/"+nonExistentID, nil)
@@ -199,7 +203,8 @@ func (suite *AllocationRouterTestSuite) TestGetAllocationByCourseParticipationID
 
 	suite.router.ServeHTTP(resp, req)
 
-	assert.Equal(suite.T(), http.StatusNotFound, resp.Code)
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+	assert.JSONEq(suite.T(), `{"teamAllocation": null}`, resp.Body.String())
 }
 
 func (suite *AllocationRouterTestSuite) TestTutorSeesOnlyOwnTeamAllocations() {
@@ -334,7 +339,7 @@ func (suite *AllocationRouterTestSuite) TestAdminAssignsParticipantToAnyTeam() {
 
 	var allocation allocationDTO.Allocation
 	assert.NoError(suite.T(), json.Unmarshal(resp.Body.Bytes(), &allocation))
-	assert.Equal(suite.T(), uuid.MustParse(teamEpsilon), allocation.TeamAllocation)
+	assert.Equal(suite.T(), new(uuid.MustParse(teamEpsilon)), allocation.TeamAllocation)
 
 	stored, err := suite.allocationService.queries.GetAllocationForStudent(suite.suiteCtx, db.GetAllocationForStudentParams{
 		CourseParticipationID: uuid.MustParse(staffFreeParticip),
@@ -479,4 +484,34 @@ func (suite *AllocationRouterTestSuite) TestPromptLecturerTutorCannotWrite() {
 
 func TestAllocationRouterTestSuite(t *testing.T) {
 	suite.Run(t, new(AllocationRouterTestSuite))
+}
+
+func (suite *AllocationRouterTestSuite) TestStudentsSeeOnlyThePublishedAllocation() {
+	coursePhaseID, teamID, studentID := uuid.New(), uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		_, err := suite.allocationService.conn.Exec(suite.suiteCtx, sql, args...)
+		suite.Require().NoError(err)
+	}
+	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'Apollo', $2)`, teamID, coursePhaseID)
+	exec(`INSERT INTO allocations (id, course_participation_id, team_id, course_phase_id) VALUES ($1, $2, $3, $4)`,
+		uuid.New(), studentID, teamID, coursePhaseID)
+
+	router := gin.New()
+	RegisterRoutes(router.Group("/api/course_phase/:coursePhaseID"), suite.allocationService,
+		roleAuthMiddleware(keycloakTokenVerifier.TokenUser{IsStudentOfCourse: true, CourseParticipationID: studentID}))
+	get := func(path string) *httptest.ResponseRecorder {
+		req, _ := http.NewRequest("GET", "/api/course_phase/"+coursePhaseID.String()+"/allocation"+path, nil)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		suite.Require().Equal(http.StatusOK, resp.Code)
+		return resp
+	}
+
+	suite.JSONEq(`[]`, get("").Body.String(), "the saved allocation is not published yet")
+	suite.JSONEq(`{"teamAllocation":null}`, get("/"+studentID.String()).Body.String())
+
+	exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`,
+		coursePhaseID, studentID, teamID)
+	suite.JSONEq(`[{"courseParticipationID":"`+studentID.String()+`","teamAllocation":"`+teamID.String()+`"}]`, get("").Body.String())
+	suite.JSONEq(`{"teamAllocation":"`+teamID.String()+`"}`, get("/"+studentID.String()).Body.String())
 }

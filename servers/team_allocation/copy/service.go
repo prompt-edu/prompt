@@ -87,9 +87,74 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 		}
 	}
 
+	if err := copyMatchingSetup(ctx, qtx, sourceCoursePhaseID, targetCoursePhaseID); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		log.Error("could not commit phase copy: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return nil
+}
+
+// copyMatchingSetup copies what a lecturer set up before matching: the matching config (with a new
+// lot seed), the teams with their sizes and the project constraints. Constraints added while
+// matching belong to the old cohort and stay behind, like answers, the draft and the publish state.
+func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID) error {
+	if err := qtx.CopyMatchingConfig(ctx, db.CopyMatchingConfigParams{
+		TargetCoursePhaseID: targetCoursePhaseID,
+		SourceCoursePhaseID: sourceCoursePhaseID,
+	}); err != nil {
+		return fmt.Errorf("could not copy the matching config: %w", err)
+	}
+
+	teams, err := qtx.GetTeamsByCoursePhase(ctx, sourceCoursePhaseID)
+	if err != nil {
+		return fmt.Errorf("could not load the teams: %w", err)
+	}
+	teamIDs := make(map[uuid.UUID]uuid.UUID, len(teams))
+	for _, team := range teams {
+		teamIDs[team.ID] = uuid.New()
+		if err := qtx.CreateTeam(ctx, db.CreateTeamParams{
+			ID:            teamIDs[team.ID],
+			Name:          team.Name,
+			CoursePhaseID: targetCoursePhaseID,
+			MinSize:       team.MinSize,
+			MaxSize:       team.MaxSize,
+		}); err != nil {
+			return fmt.Errorf("could not copy team %q: %w", team.Name, err)
+		}
+	}
+
+	constraints, err := qtx.ListMatchingConstraints(ctx, sourceCoursePhaseID)
+	if err != nil {
+		return fmt.Errorf("could not load the constraints: %w", err)
+	}
+	for _, constraint := range constraints {
+		if constraint.Origin != "project" {
+			continue
+		}
+		remapped := make([]uuid.UUID, 0, len(constraint.TeamIds))
+		for _, teamID := range constraint.TeamIds {
+			remapped = append(remapped, teamIDs[teamID])
+		}
+		if _, err := qtx.CreateMatchingConstraint(ctx, db.CreateMatchingConstraintParams{
+			ID:             uuid.New(),
+			CoursePhaseID:  targetCoursePhaseID,
+			TeamIds:        remapped,
+			AttributeKey:   constraint.AttributeKey,
+			Operator:       constraint.Operator,
+			AttributeValue: constraint.AttributeValue,
+			MinCount:       constraint.MinCount,
+			MaxCount:       constraint.MaxCount,
+			Hard:           constraint.Hard,
+			Weight:         constraint.Weight,
+			Origin:         constraint.Origin,
+			Active:         constraint.Active,
+		}); err != nil {
+			return fmt.Errorf("could not copy a constraint: %w", err)
+		}
 	}
 	return nil
 }

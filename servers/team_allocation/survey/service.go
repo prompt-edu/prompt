@@ -16,21 +16,48 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// SurveyService encapsulates survey-related operations.
-type SurveyService struct {
-	queries db.Queries
-	conn    *pgxpool.Pool
+// ErrSurveyNotActive means the phase's matching config switched the survey off.
+var ErrSurveyNotActive = errors.New("survey not active")
+
+// matchingConfigProvider gives the survey the phase's matching config, which decides whether there
+// is a survey and what it asks.
+type matchingConfigProvider interface {
+	GetConfig(ctx context.Context, coursePhaseID uuid.UUID) (db.MatchingConfig, error)
 }
 
-func NewSurveyService(queries db.Queries, conn *pgxpool.Pool) *SurveyService {
+// SurveyService encapsulates survey-related operations.
+type SurveyService struct {
+	queries  db.Queries
+	conn     *pgxpool.Pool
+	matching matchingConfigProvider
+}
+
+func NewSurveyService(queries db.Queries, conn *pgxpool.Pool, matching matchingConfigProvider) *SurveyService {
 	return &SurveyService{
-		queries: queries,
-		conn:    conn,
+		queries:  queries,
+		conn:     conn,
+		matching: matching,
 	}
+}
+
+// activeSurveyConfig returns the matching config, or ErrSurveyNotActive when the survey is off.
+func (s *SurveyService) activeSurveyConfig(ctx context.Context, coursePhaseID uuid.UUID) (db.MatchingConfig, error) {
+	config, err := s.matching.GetConfig(ctx, coursePhaseID)
+	if err != nil {
+		return db.MatchingConfig{}, err
+	}
+	if !config.SurveyEnabled {
+		return db.MatchingConfig{}, ErrSurveyNotActive
+	}
+	return config, nil
 }
 
 // GetSurveyForm returns available teams and skills if the survey has started.
 func (s *SurveyService) GetSurveyForm(ctx context.Context, coursePhaseID uuid.UUID) (surveyDTO.SurveyForm, error) {
+	config, err := s.activeSurveyConfig(ctx, coursePhaseID)
+	if err != nil {
+		return surveyDTO.SurveyForm{}, err
+	}
 	// Get survey timeframe
 	timeframe, err := s.queries.GetSurveyTimeframe(ctx, coursePhaseID)
 	if err != nil {
@@ -52,7 +79,14 @@ func (s *SurveyService) GetSurveyForm(ctx context.Context, coursePhaseID uuid.UU
 		log.Error("could not get skills: ", err)
 		return surveyDTO.SurveyForm{}, errors.New("could not get skills")
 	}
-	return surveyDTO.GetSurveyDataDTOFromDBModels(teams, skills, timeframe.SurveyDeadline.Time), nil
+	if !config.SkillsEnabled {
+		skills = nil
+	}
+	form := surveyDTO.GetSurveyDataDTOFromDBModels(teams, skills, timeframe.SurveyDeadline.Time)
+	form.PreferenceMode = config.PreferenceMode
+	form.TopK = int(config.TopK)
+	form.SkillsEnabled = config.SkillsEnabled
+	return form, nil
 }
 
 // GetStudentSurveyResponses returns any submitted survey answers for the student.
@@ -194,7 +228,14 @@ func (s *SurveyService) GetSurveyStatistics(ctx context.Context, coursePhaseID u
 		log.Error("could not count survey respondents: ", err)
 		return surveyDTO.SurveyStatistics{}, errors.New("could not count survey respondents")
 	}
-	return surveyDTO.GetSurveyStatisticsDTOFromDBModels(respondentCount, teamRows, teamCountRows, skillRows), nil
+	config, err := s.matching.GetConfig(ctx, coursePhaseID)
+	if err != nil {
+		return surveyDTO.SurveyStatistics{}, err
+	}
+	statistics := surveyDTO.GetSurveyStatisticsDTOFromDBModels(respondentCount, teamRows, teamCountRows, skillRows)
+	statistics.PreferenceMode = config.PreferenceMode
+	statistics.TopK = int(config.TopK)
+	return statistics, nil
 }
 
 func (s *SurveyService) GetSurveyTimeframe(ctx context.Context, coursePhaseID uuid.UUID) (surveyDTO.SurveyTimeframe, error) {

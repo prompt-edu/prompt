@@ -11,9 +11,9 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
-	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt-sdk/tutorscope"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 	log "github.com/sirupsen/logrus"
 )
@@ -24,6 +24,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *TeamsService, authMid
 
 	teamRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), scopingMW, service.getAllTeams)
 	teamRouter.POST("", audit.Describe("Created teams"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.createTeams)
+	teamRouter.POST("/import", audit.Describe("Imported teams"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.importTeams)
 	teamRouter.PUT("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.updateTeam)
 	teamRouter.DELETE("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.deleteTeam)
 
@@ -44,7 +45,8 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *TeamsService, authMid
 // @Tags team
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
-// @Success 200 {object} map[string][]promptTypes.Team
+// @Description Students see the members of the last publish, everyone else the saved members.
+// @Success 200 {object} map[string][]teamDTO.Team
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
@@ -58,7 +60,7 @@ func (s *TeamsService) getAllTeams(c *gin.Context) {
 		return
 	}
 
-	teams, err := s.GetAllTeams(c, coursePhaseID)
+	teams, err := s.GetAllTeams(c, coursePhaseID, matching.IsStudentOnly(c))
 	if err != nil {
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
@@ -71,8 +73,8 @@ func (s *TeamsService) getAllTeams(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"teams": teams})
 }
 
-func filterTeamsByID(teams []promptTypes.Team, teamIDs []uuid.UUID) []promptTypes.Team {
-	result := make([]promptTypes.Team, 0, len(teamIDs))
+func filterTeamsByID(teams []teamDTO.Team, teamIDs []uuid.UUID) []teamDTO.Team {
+	result := make([]teamDTO.Team, 0, len(teamIDs))
 	for _, t := range teams {
 		if slices.Contains(teamIDs, t.ID) {
 			result = append(result, t)
@@ -83,14 +85,15 @@ func filterTeamsByID(teams []promptTypes.Team, teamIDs []uuid.UUID) []promptType
 
 // getTeamByID godoc
 // @Summary Get team by ID
-// @Description Get a specific team by its ID
+// @Description Get a specific team by its ID. Students only get it once the allocation is published.
 // @Tags team
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param teamID path string true "Team UUID"
-// @Success 200 {object} promptTypes.Team
+// @Success 200 {object} teamDTO.Team
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID} [get]
@@ -114,6 +117,18 @@ func (s *TeamsService) getTeamByID(c *gin.Context) {
 		return
 	}
 
+	if matching.IsStudentOnly(c) {
+		published, err := s.IsPublished(c, coursePhaseID)
+		if err != nil {
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+			return
+		}
+		if !published {
+			c.JSON(http.StatusNotFound, gin.H{"error": "the teams are not published yet"})
+			return
+		}
+	}
+
 	team, err := s.GetTeamByID(c, coursePhaseID, teamID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -128,12 +143,12 @@ func (s *TeamsService) getTeamByID(c *gin.Context) {
 
 // createTeams godoc
 // @Summary Create new teams
-// @Description Create one or more new teams for a course phase
+// @Description Create one or more new teams for a course phase, optionally all with the same hard size bounds
 // @Tags team
 // @Accept json
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
-// @Param request body teamDTO.CreateTeamsRequest true "Team names to create"
+// @Param request body teamDTO.CreateTeamsRequest true "Team names to create and their sizes"
 // @Success 201
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
@@ -153,7 +168,11 @@ func (s *TeamsService) createTeams(c *gin.Context) {
 		return
 	}
 
-	err = s.CreateNewTeams(c, request.TeamNames, coursePhaseID)
+	err = s.CreateNewTeams(c, request.TeamNames, coursePhaseID, request.MinSize, request.MaxSize)
+	if errors.Is(err, ErrInvalidTeamSize) {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
 	if err != nil {
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
@@ -163,13 +182,13 @@ func (s *TeamsService) createTeams(c *gin.Context) {
 
 // updateTeam godoc
 // @Summary Update team
-// @Description Update a team name
+// @Description Replace a team's name and hard size bounds. A missing size clears it.
 // @Tags team
 // @Accept json
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param teamID path string true "Team UUID"
-// @Param request body teamDTO.UpdateTeamRequest true "New team name"
+// @Param request body teamDTO.UpdateTeamRequest true "New team name and sizes"
 // @Success 200
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
@@ -196,7 +215,11 @@ func (s *TeamsService) updateTeam(c *gin.Context) {
 		return
 	}
 
-	err = s.UpdateTeam(c, coursePhaseID, teamID, request.NewTeamName)
+	err = s.UpdateTeam(c, coursePhaseID, teamID, request.NewTeamName, request.MinSize, request.MaxSize)
+	if errors.Is(err, ErrInvalidTeamSize) {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
 	if err != nil {
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
@@ -386,4 +409,39 @@ func (s *TeamsService) getMyTutor(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, tutor)
+}
+
+// importTeams godoc
+// @Summary Import teams from a CSV
+// @Description Header name,minSize,maxSize, then optional constraint columns like device=MacBook or ~nationality=German (soft). Cells: n, a-b, a- or -b. Teams are matched by name, case-insensitive; an existing team's single-team project constraints are replaced. Any row error writes nothing.
+// @Tags team
+// @Accept json
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Param dryRun query bool false "Only validate"
+// @Param request body teamDTO.TeamImportRequest true "CSV content"
+// @Success 200 {object} teamDTO.TeamImportResult
+// @Failure 400 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Security ApiKeyAuth
+// @Router /course_phase/{coursePhaseID}/team/import [post]
+func (s *TeamsService) importTeams(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+	dryRun := c.Query("dryRun") == "true"
+	var request teamDTO.TeamImportRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+	result, err := s.ImportTeams(c, c.GetHeader("Authorization"), coursePhaseID, request.CSV, dryRun)
+	if err != nil {
+		log.Error("Error importing teams: ", err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }

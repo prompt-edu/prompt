@@ -29,6 +29,7 @@ export const filterViews = (views: CardView[], query: string): CardView[] => {
 
 const StudentList = ({ kind }: { kind: typeof POOL | typeof WAITLIST }) => {
   const { model } = useMatchingData()
+  const { config } = useMatchingSettings()
   const poolSearch = useMatchingUiStore((s) => s.poolSearch)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const views = filterViews(model.views.get(kind) ?? [], poolSearch)
@@ -36,7 +37,7 @@ const StudentList = ({ kind }: { kind: typeof POOL | typeof WAITLIST }) => {
   const shown = views.slice(0, limit)
 
   return (
-    <Droppable droppableId={kind}>
+    <Droppable droppableId={kind} isDropDisabled={waitlist && !config.waitlistAllowed}>
       {(provided, snapshot) => (
         <div
           ref={provided.innerRef}

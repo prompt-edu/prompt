@@ -170,19 +170,16 @@ const MatchingPage = () => {
     return reset
   }, [reset])
 
-  return (
-    <QueryGate queries={[workspaceQuery]}>
-      {() =>
-        workspaceQuery.data && (
-          <MatchingWorkspace
-            workspace={workspaceQuery.data}
-            phaseId={phaseId}
-            courseId={courseId}
-            streamStatus={streamStatus}
-          />
-        )
-      }
-    </QueryGate>
+  // Gate only the first load: a failed refetch keeps the board and shows a banner instead
+  return workspaceQuery.data ? (
+    <MatchingWorkspace
+      workspace={workspaceQuery.data}
+      phaseId={phaseId}
+      courseId={courseId}
+      streamStatus={streamStatus}
+    />
+  ) : (
+    <QueryGate queries={[workspaceQuery]}>{null}</QueryGate>
   )
 }
 

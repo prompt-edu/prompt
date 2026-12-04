@@ -1,13 +1,13 @@
 import type { CoursePhaseParticipationWithStudent } from '@tumaet/prompt-shared-state'
 import type { ExtraParticipantColumn } from '@tumaet/prompt-ui-components'
-import type { Placement } from '../../../interfaces/matching'
+import type { SavedWaitlistEntry } from '../../../interfaces/waitlist'
 
 export const createWaitlistColumn = (
   participations: CoursePhaseParticipationWithStudent[],
-  placements: Placement[],
+  waitlist: SavedWaitlistEntry[],
 ): ExtraParticipantColumn<number | null> => {
   const positionByParticipation = new Map(
-    placements.map((p) => [p.courseParticipationId, p.waitlistPosition]),
+    waitlist.map((entry) => [entry.courseParticipationId, entry.position]),
   )
   const positionOf = (courseParticipationID: string) =>
     positionByParticipation.get(courseParticipationID) ?? null

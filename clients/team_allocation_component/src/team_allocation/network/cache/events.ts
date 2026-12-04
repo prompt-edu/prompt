@@ -79,6 +79,7 @@ export const teamAllocationCache = {
     invalidate(queryClient, [
       teamAllocationKeys.matching.workspace(phaseId),
       teamAllocationKeys.matching.publishPreview(phaseId),
+      teamAllocationKeys.matching.waitlist(phaseId),
       teamAllocationKeys.allocations(phaseId),
     ]),
 

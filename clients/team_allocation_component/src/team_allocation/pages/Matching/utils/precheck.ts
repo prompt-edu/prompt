@@ -4,8 +4,6 @@ import { type AttributeIndex, ruleLabel, studentMatches } from './constraints'
 
 export interface PrecheckIssue {
   message: string
-  /** The run cannot place everyone: seats are missing and there is no waitlist. */
-  blocking: boolean
   tone: 'info' | 'warning' | 'error'
 }
 
@@ -38,7 +36,6 @@ export const precheck = (
     if (evaluation.maxSize !== null && locked.length > evaluation.maxSize) {
       issues.push({
         message: `${team.name} has ${locked.length} locked students but room for ${evaluation.maxSize}.`,
-        blocking: false,
         tone: 'error',
       })
     }
@@ -50,20 +47,17 @@ export const precheck = (
       workspace.config.waitlistAllowed
         ? {
             message: `At least ${missing} students will go to the waitlist.`,
-            blocking: false,
             tone: 'info',
           }
         : {
-            message: `${missing} seats are missing and the waitlist is off. Raise the team sizes or allow a waitlist in Setup.`,
-            blocking: true,
-            tone: 'error',
+            message: `${missing} seats are missing and the waitlist is off, so at least ${missing} students stay without team. Raise the team sizes or allow a waitlist in Setup.`,
+            tone: 'warning',
           },
     )
   }
   if (seatsMin > students) {
     issues.push({
       message: 'Too few students to fill every project to its minimum size.',
-      blocking: false,
       tone: 'warning',
     })
   }
@@ -76,7 +70,6 @@ export const precheck = (
     if (available < needed) {
       issues.push({
         message: `"${ruleLabel(constraint, attributes)}" needs ${needed} matching students in ${teamCount} projects, but only ${available} exist.`,
-        blocking: false,
         tone: 'warning',
       })
     }

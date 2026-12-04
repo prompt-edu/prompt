@@ -5,9 +5,17 @@ import type { ConstraintInput, Op, Workspace } from '../../interfaces/matching'
 import { teamAllocationCache } from '../cache/events'
 import { teamAllocationKeys } from '../cache/keys'
 import { deleteConstraint, saveConstraint } from '../mutations/saveConstraint'
-import { apiErrorMessage, matchingApi } from './matchingApi'
+import { apiErrorMessage, isNotFound, matchingApi } from './matchingApi'
 import { type MatchingEvent, streamMatchingEvents } from './matchingEvents'
-import { applyOptimisticOps, applyVersionedRows, type VersionedRows } from './workspaceUpdates'
+import {
+  applyOptimisticOps,
+  applyVersionedRows,
+  catchUp,
+  type EarlyEvents,
+  NO_EARLY_EVENTS,
+  recordEarlyEvent,
+  type VersionedRows,
+} from './workspaceUpdates'
 
 export const matchingKeys = {
   workspace: teamAllocationKeys.matching.workspace,
@@ -66,13 +74,36 @@ export const useMatchingEvents = (phaseId: string): StreamStatus => {
   useEffect(() => {
     if (!phaseId) return
     const controller = new AbortController()
+    const key = matchingKeys.workspace(phaseId)
     let connects = 0
+    // Events can arrive before the first load, and that load may already be older than them
+    let early: EarlyEvents | null = queryClient.getQueryData(key) ? null : NO_EARLY_EVENTS
+
+    const flushEarly = () => {
+      if (!early) return
+      const loaded = queryClient.getQueryData<Workspace>(key)
+      if (!loaded) return
+      const caught = catchUp(loaded, early)
+      early = null
+      unsubscribe()
+      if (caught.workspace !== loaded) queryClient.setQueryData(key, caught.workspace)
+      if (caught.stale) refreshWorkspace(queryClient, phaseId)
+    }
+    const unsubscribe = queryClient.getQueryCache().subscribe(flushEarly)
 
     const handle = (event: MatchingEvent) => {
       setStatus('live')
+      flushEarly()
+      if (early) {
+        early = recordEarlyEvent(early, event)
+        // Keys besides the workspace still need their invalidation
+        if (event.type === 'saved') teamAllocationCache.matchingSaved(queryClient, phaseId)
+        if (event.type === 'published') teamAllocationCache.matchingPublished(queryClient, phaseId)
+        return
+      }
       switch (event.type) {
         case 'hello': {
-          const local = queryClient.getQueryData<Workspace>(matchingKeys.workspace(phaseId))
+          const local = queryClient.getQueryData<Workspace>(key)
           // After a reconnect we may have missed runs or presence changes, which carry no version
           if (connects > 1 || (local && local.version !== event.data.version)) {
             refreshWorkspace(queryClient, phaseId)
@@ -112,21 +143,22 @@ export const useMatchingEvents = (phaseId: string): StreamStatus => {
         if (controller.signal.aborted) return
         setStatus('offline')
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, RECONNECT_DELAY_MS)
-          controller.signal.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true },
-          )
+          const done = () => {
+            clearTimeout(timer)
+            controller.signal.removeEventListener('abort', done)
+            resolve()
+          }
+          const timer = setTimeout(done, RECONNECT_DELAY_MS)
+          controller.signal.addEventListener('abort', done, { once: true })
         })
       }
     }
 
     void connect()
-    return () => controller.abort()
+    return () => {
+      unsubscribe()
+      controller.abort()
+    }
   }, [phaseId, queryClient])
 
   return status
@@ -139,10 +171,17 @@ export const useMatchingOps = (phaseId: string) => {
     mutationKey: matchingKeys.ops(phaseId),
     mutationFn: (ops: Op[]) => matchingApi.postOps(phaseId, ops),
     onMutate: async (ops) => {
-      await queryClient.cancelQueries({ queryKey: matchingKeys.workspace(phaseId) })
+      const key = matchingKeys.workspace(phaseId)
+      // A refetch landing now would drop the optimistic rows, so cancel it and fetch again after
+      const refetch = queryClient.isFetching({ queryKey: key }) > 0
+      await queryClient.cancelQueries({ queryKey: key })
       updateWorkspace(queryClient, phaseId, (ws) => applyOptimisticOps(ws, ops))
+      return { refetch }
     },
     onSuccess: (rows) => applyRows(queryClient, phaseId, rows),
+    onSettled: (_rows, _error, _ops, context) => {
+      if (context?.refetch) refreshWorkspace(queryClient, phaseId)
+    },
     onError: (error) => {
       toast({
         title: 'Change not saved',
@@ -235,13 +274,27 @@ export const useCloseWaitlist = (phaseId: string) =>
     },
   )
 
-export const useSaveConstraint = (phaseId: string) =>
-  useWorkspaceMutation(
-    phaseId,
-    ({ id, input }: { id?: string; input: ConstraintInput }) => saveConstraint(phaseId, input, id),
-    'Constraint not saved',
-    teamAllocationCache.constraintsChanged,
-  )
+export const useSaveConstraint = (phaseId: string) => {
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: ConstraintInput }) =>
+      saveConstraint(phaseId, input, id),
+    onSuccess: () => teamAllocationCache.constraintsChanged(queryClient, phaseId),
+    onError: (error) => {
+      if (!isNotFound(error)) {
+        toast({
+          title: 'Constraint not saved',
+          description: apiErrorMessage(error),
+          variant: 'destructive',
+        })
+        return
+      }
+      toast({ title: 'This constraint was deleted', variant: 'destructive' })
+      teamAllocationCache.constraintsChanged(queryClient, phaseId)
+    },
+  })
+}
 
 export const useDeleteConstraint = (phaseId: string) =>
   useWorkspaceMutation(

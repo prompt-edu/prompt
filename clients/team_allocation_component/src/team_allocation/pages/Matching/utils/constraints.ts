@@ -132,7 +132,8 @@ export const evaluateTeam = (
       if (rule.hard) hardOpen += 1
       else softOpen += 1
     }
-    if (rule.attributeKey === TEAM_SIZE_KEY) {
+    // Only hard bounds limit seats: the engine may break a soft size rule
+    if (rule.attributeKey === TEAM_SIZE_KEY && rule.hard) {
       if (rule.min !== null) minSize = Math.max(minSize ?? 0, rule.min)
       if (rule.max !== null) maxSize = Math.min(maxSize ?? rule.max, rule.max)
     }

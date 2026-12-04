@@ -80,9 +80,9 @@ describe('formatConstraint', () => {
     )
   })
 
-  it('falls back to the raw key and value for attributes the catalog no longer has', () => {
+  it('marks attributes the catalog no longer has and keeps their raw value', () => {
     expect(formatConstraint(input({ attributeKey: 'answer:q1', value: 'Yes' }), ATTRIBUTES)).toBe(
-      'answer:q1 is Yes',
+      'Unknown attribute (answer:q1) is Yes',
     )
     expect(attributeValueLabel(undefined, 'x')).toBe('x')
   })

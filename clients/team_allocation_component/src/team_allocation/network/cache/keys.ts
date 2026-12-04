@@ -20,6 +20,7 @@ export const teamAllocationKeys = {
     run: (phaseId: Id) => ['team_allocation_matching_run', phaseId] as const,
     publishPreview: (phaseId: Id) => ['team_allocation_matching_publish_preview', phaseId] as const,
     myPlacement: (phaseId: Id) => ['team_allocation_matching_my_placement', phaseId] as const,
+    waitlist: (phaseId: Id) => ['team_allocation_matching_waitlist', phaseId] as const,
   },
   tutorImport: {
     // Self Team Allocation reads the same endpoint under the same literal, so the entry is shared

@@ -21,10 +21,12 @@ import type { Allocation } from '../../interfaces/allocation'
 import type { MatchingStudent, Workspace } from '../../interfaces/matching'
 import type { StudentName } from '../../interfaces/studentNameUpdateRequest'
 import type { TeamWithSize } from '../../interfaces/team'
+import type { SavedWaitlistEntry } from '../../interfaces/waitlist'
 import { teamAllocationKeys } from '../../network/cache'
 import { addStudentNamesToTeams } from '../../network/mutations/addStudentNamesToTeams'
 import { getAllTeams } from '../../network/queries/getAllTeams'
 import { getMatchingWorkspace } from '../../network/queries/getMatchingWorkspace'
+import { getSavedWaitlist } from '../../network/queries/getSavedWaitlist'
 import { getTeamAllocations } from '../../network/queries/getTeamAllocations'
 import { SURVEY_STATUS_COLUMN_ID, SURVEY_STATUS_OPTIONS } from '../../utils/surveyStatus'
 import { StudentDetailDialog } from './components/StudentDetailDialog'
@@ -60,6 +62,13 @@ export const TeamAllocationParticipantsPage = () => {
   const workspace = workspaceQuery.data
   const showSurvey = workspace?.config.surveyEnabled ?? false
   const showWaitlist = workspace?.config.waitlistAllowed ?? false
+
+  const waitlistQuery = useQuery<SavedWaitlistEntry[]>({
+    queryKey: teamAllocationKeys.matching.waitlist(phaseId),
+    queryFn: () => getSavedWaitlist(phaseId ?? ''),
+    enabled: showWaitlist,
+  })
+  const waitlist = waitlistQuery.data
 
   const studentByParticipation = useMemo(
     () =>
@@ -118,18 +127,16 @@ export const TeamAllocationParticipantsPage = () => {
 
         extraData: teamNameExtraData,
       } satisfies ExtraParticipantColumn<string>,
-      ...(workspace && showWaitlist
-        ? [createWaitlistColumn(participations, workspace.placements)]
-        : []),
+      ...(showWaitlist && waitlist ? [createWaitlistColumn(participations, waitlist)] : []),
       ...(showSurvey ? [createSurveyStatusColumn(participations, studentByParticipation)] : []),
     ]
   }, [
     coursePhaseParticipations?.participations,
     teams,
     teamAllocations,
-    workspace,
     showSurvey,
     showWaitlist,
+    waitlist,
     studentByParticipation,
   ])
 
@@ -184,7 +191,6 @@ export const TeamAllocationParticipantsPage = () => {
       <p className='text-sm text-muted-foreground mb-4'>
         This table shows all participants and their teams from the saved matching.
         {showSurvey && ' Click on a participant to see their survey answers.'}
-        {showWaitlist && ' The waitlist column shows the current matching draft.'}
       </p>
       {retryMatchingData && (
         <Alert variant='destructive' className='mb-4'>
@@ -231,7 +237,10 @@ export const TeamAllocationParticipantsPage = () => {
         <ErrorPage onRetry={refetch} description='Could not fetch participants or teams' />
       )}
     >
-      <QueryGate queries={[workspaceQuery]} errorFallback={({ refetch }) => renderTable(refetch)}>
+      <QueryGate
+        queries={[workspaceQuery, waitlistQuery]}
+        errorFallback={({ refetch }) => renderTable(refetch)}
+      >
         {() => renderTable()}
       </QueryGate>
     </QueryGate>

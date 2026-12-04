@@ -105,7 +105,8 @@ describe('precheck', () => {
       attributeIndex([]),
     )
     expect(result).toMatchObject({ students: 5, seatsMin: 1, seatsMax: 3, locked: 1 })
-    expect(result.issues.map((i) => i.blocking)).toEqual([true, false])
+    expect(result.issues.map((i) => i.tone)).toEqual(['warning', 'warning'])
+    expect(result.issues[0].message).toMatch(/^2 seats are missing and the waitlist is off/)
   })
 
   it('only informs when the waitlist takes the rest', () => {
@@ -122,8 +123,27 @@ describe('precheck', () => {
       attributeIndex([]),
     )
     expect(result.issues).toEqual([
-      { message: 'At least 3 students will go to the waitlist.', blocking: false, tone: 'info' },
+      { message: 'At least 3 students will go to the waitlist.', tone: 'info' },
     ])
+  })
+
+  it('counts only hard size rules as seats', () => {
+    const soft = workspace({
+      ...ws,
+      teams: [team('t1', null, null)],
+      constraints: [
+        constraint('ideal', { attributeKey: 'teamSize', min: 3, max: 3, hard: false }),
+        constraint('cap', { attributeKey: 'teamSize', min: null, max: 10, hard: true }),
+      ],
+    })
+    const board = buildBoard(soft)
+    const result = precheck(
+      soft,
+      board,
+      evaluateBoard(soft.teams, soft.constraints, board),
+      attributeIndex([]),
+    )
+    expect(result).toMatchObject({ seatsMin: 0, seatsMax: 10, issues: [] })
   })
 })
 

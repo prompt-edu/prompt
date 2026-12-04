@@ -59,6 +59,10 @@ describe('teamAllocationKeys', () => {
       'team_allocation_matching_my_placement',
       PHASE,
     ])
+    expect(teamAllocationKeys.matching.waitlist(PHASE)).toEqual([
+      'team_allocation_matching_waitlist',
+      PHASE,
+    ])
   })
 
   it('builds the tutor import keys, including the one shared with Self Team Allocation', () => {

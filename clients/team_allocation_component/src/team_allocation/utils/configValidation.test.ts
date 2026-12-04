@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MatchingConfigInput } from '../interfaces/matching'
-import { validateMatchingConfig } from './configValidation'
+import { validateMatchingConfig, withValidHiddenFields } from './configValidation'
 
 const config = (overrides: Partial<MatchingConfigInput> = {}): MatchingConfigInput => ({
   surveyEnabled: true,
@@ -45,9 +45,35 @@ describe('validateMatchingConfig', () => {
     )
   })
 
+  it('ignores fields the current mode hides', () => {
+    expect(validateMatchingConfig(config({ preferenceMode: 'all', topK: Number.NaN }))).toBeNull()
+    expect(
+      validateMatchingConfig(config({ preferenceMode: 'none', preferenceWeight: Number.NaN })),
+    ).toBeNull()
+    expect(
+      validateMatchingConfig(
+        config({ surveyEnabled: false, topK: 0, preferenceWeight: Number.NaN }),
+      ),
+    ).toBeNull()
+  })
+
   it('allows at most two card attributes', () => {
     expect(validateMatchingConfig(config({ cardAttributes: ['a', 'b', 'c'] }))).toBe(
       'Pick at most two card attributes.',
     )
+  })
+})
+
+describe('withValidHiddenFields', () => {
+  it('sends the saved value for an invalid hidden field and keeps everything else', () => {
+    const saved = config()
+    expect(
+      withValidHiddenFields(
+        config({ surveyEnabled: false, topK: Number.NaN, preferenceWeight: Number.NaN }),
+        saved,
+      ),
+    ).toEqual(config({ surveyEnabled: false }))
+    expect(withValidHiddenFields(config({ preferenceMode: 'all', topK: 5 }), saved).topK).toBe(5)
+    expect(withValidHiddenFields(config({ topK: Number.NaN }), saved).topK).toBeNaN()
   })
 })

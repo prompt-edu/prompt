@@ -15,6 +15,7 @@ import {
   isSurveyComplete,
   rankedTeamCount,
   type SkillRatings,
+  savedRankingFits,
 } from '../../../utils/surveyRules'
 import { SkillRanking } from './SkillRanking'
 import { SurveyStatusBar } from './SurveyStatusBar'
@@ -35,6 +36,8 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
   const [skillRatings, setSkillRatings] = useState<SkillRatings>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false)
+  // Whether the student moved a team since the form loaded
+  const [rankingTouched, setRankingTouched] = useState(false)
 
   // Store the original data for comparison
   const [initialTeamRanking, setInitialTeamRanking] = useState<string[]>([])
@@ -46,6 +49,11 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
     surveyForm.teams.length,
   )
   const asksSkills = surveyForm.skillsEnabled && surveyForm.skills.length > 0
+  const savedFits = savedRankingFits(surveyForm, surveyResponse)
+  const rankingChosen = rankingTouched || savedFits
+  // The student ranked before, but the teams or the number to rank changed since
+  const needsNewRanking =
+    rankedCount > 0 && (surveyResponse?.teamPreferences?.length ?? 0) > 0 && !savedFits
 
   // When form and response are loaded, initialize the local state.
   useEffect(() => {
@@ -56,6 +64,7 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
     const newTeamRanking = initialRanking(surveyForm, surveyResponse, shuffled)
     setTeamRanking(newTeamRanking)
     setInitialTeamRanking(newTeamRanking)
+    setRankingTouched(false)
 
     const currentSkillIDs = new Set(surveyForm.skills.map((s) => s.id))
     const newSkillRatings: SkillRatings = {}
@@ -128,12 +137,26 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
           <SurveyStatusBar deadline={surveyForm.deadline} status={status} />
 
           <form onSubmit={handleSubmit} className='space-y-8'>
+            {needsNewRanking && (
+              <Alert>
+                <AlertTriangle className='h-4 w-4' />
+                <AlertTitle>Please rank the teams again</AlertTitle>
+                <AlertDescription>
+                  The teams or the number of teams to rank changed after you submitted. Your earlier
+                  ranking no longer counts, so order the teams and submit again.
+                </AlertDescription>
+              </Alert>
+            )}
+
             {rankedCount > 0 && (
               <TeamRanking
                 teamRanking={teamRanking}
                 teams={surveyForm.teams}
                 rankedCount={rankedCount}
-                setTeamRanking={setTeamRanking}
+                setTeamRanking={(ranking) => {
+                  setTeamRanking(ranking)
+                  setRankingTouched(true)
+                }}
                 disabled={!isStudent || updateSurveyResponseMutation.isPending || hasDeadlinePassed}
               />
             )}
@@ -162,13 +185,20 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
               </div>
             )}
 
+            {rankedCount > 0 && !rankingChosen && (
+              <p className='text-sm text-muted-foreground'>
+                The teams start in a random order. Move at least one team to set your own order
+                before you submit.
+              </p>
+            )}
+
             <Button
               type='submit'
               size='lg'
               disabled={
                 !isStudent ||
                 updateSurveyResponseMutation.isPending ||
-                !isSurveyComplete(surveyForm, teamRanking, skillRatings) ||
+                !isSurveyComplete(surveyForm, teamRanking, skillRatings, rankingChosen) ||
                 hasDeadlinePassed
               }
               className='w-full sm:w-auto'

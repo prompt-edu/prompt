@@ -18,6 +18,7 @@ import {
 } from '@tumaet/prompt-ui-components'
 import { type ReactNode, useState } from 'react'
 import type { ConstraintInput, ConstraintOperator } from '../../../interfaces/matching'
+import { isNotFound } from '../../../network/matching/matchingApi'
 import { useSaveConstraint } from '../../../network/matching/useMatching'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import { studentMatches, TEAM_SIZE_KEY } from '../utils/constraints'
@@ -113,14 +114,18 @@ export const ConstraintBuilderDialog = ({
     }
     if (!isSize && input.value.trim() === '') return setError('Choose a value.')
     const weight = Math.min(100, Math.max(1, Math.round(input.weight)))
-    save.mutate({ id: existing?.id, input: { ...input, min, max, weight } }, { onSuccess: back })
+    // The id comes from the prop: a co-editor may have deleted the constraint in the meantime
+    save.mutate(
+      { id: constraintId, input: { ...input, min, max, weight } },
+      { onSuccess: back, onError: (e) => isNotFound(e) && back() },
+    )
   }
 
   return (
     <Dialog open onOpenChange={(open) => !open && back()}>
       <DialogContent className='max-h-[90vh] max-w-xl overflow-auto'>
         <DialogHeader>
-          <DialogTitle>{existing ? 'Edit Constraint' : 'Constraint Builder'}</DialogTitle>
+          <DialogTitle>{constraintId ? 'Edit Constraint' : 'Constraint Builder'}</DialogTitle>
           <DialogDescription>
             Counts the students of a project who match a filter and keeps that number within bounds.
           </DialogDescription>
@@ -301,7 +306,7 @@ export const ConstraintBuilderDialog = ({
             Cancel
           </Button>
           <Button disabled={save.isPending} onClick={submit}>
-            {existing ? 'Save Constraint' : 'Add Constraint'}
+            {constraintId ? 'Save Constraint' : 'Add Constraint'}
           </Button>
         </DialogFooter>
       </DialogContent>

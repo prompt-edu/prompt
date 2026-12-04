@@ -110,7 +110,8 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
     ['Gender', student.gender ?? '-'],
     ['Nationality', student.nationality ?? '-'],
     ...[...attributes.values()]
-      .filter((a) => (student.attributes[a.key] ?? []).length > 0)
+      // Profile fields are listed above already
+      .filter((a) => a.source !== 'profile' && (student.attributes[a.key] ?? []).length > 0)
       .map((a): [string, string] => [
         a.label,
         (student.attributes[a.key] ?? []).map((v) => valueLabel(attributes, a.key, v)).join(', '),
@@ -405,7 +406,7 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
             </section>
             <div className='grid items-start gap-3.5 min-[900px]:grid-cols-2'>
               <section aria-label='Earlier phases' className='flex min-w-0 flex-col gap-3.5'>
-                <FromCore>
+                <FromCore key={id}>
                   <PhaseStudentDetails
                     courseId={courseId}
                     coursePhaseId={phaseId}
@@ -415,7 +416,7 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
                 </FromCore>
               </section>
               <section aria-label='Notes and history' className='flex min-w-0 flex-col gap-3.5'>
-                <FromCore>
+                <FromCore key={id}>
                   <StudentNotesAndHistory studentId={student.studentId} />
                 </FromCore>
               </section>

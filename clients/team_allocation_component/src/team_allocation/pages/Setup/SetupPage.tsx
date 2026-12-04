@@ -22,7 +22,7 @@ import { getConfig } from '../../network/queries/getConfig'
 import { getMatchingAttributes } from '../../network/queries/getMatchingAttributes'
 import { getMatchingConfig } from '../../network/queries/getMatchingConfig'
 import { getSurveyTimeframe } from '../../network/queries/getSurveyTimeframe'
-import { validateMatchingConfig } from '../../utils/configValidation'
+import { validateMatchingConfig, withValidHiddenFields } from '../../utils/configValidation'
 import { serverErrorMessage } from '../../utils/serverError'
 import { MailTemplatesSection } from './components/MailTemplatesSection'
 import { MatchingSection } from './components/MatchingSection'
@@ -87,11 +87,11 @@ export const SetupPage = () => {
     })
 
   const saveConfig = async () => {
-    if (!draft) return
+    if (!draft || !saved) return
     const problem = validateMatchingConfig(draft)
     if (problem) throw new Error(problem)
     try {
-      const savedConfig = await updateMatchingConfig(phaseId, draft)
+      const savedConfig = await updateMatchingConfig(phaseId, withValidHiddenFields(draft, saved))
       // Shown right away, so the form does not flash the old values until the refetch
       queryClient.setQueryData(teamAllocationKeys.matching.config(phaseId), savedConfig)
     } catch (error) {

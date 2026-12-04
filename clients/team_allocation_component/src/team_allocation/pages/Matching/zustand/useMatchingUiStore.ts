@@ -38,6 +38,8 @@ interface MatchingUiState {
   detailStudentId: string | null
   moveStudentId: string | null
   dialog: MatchingDialog
+  /** The server keeps a failed run until the next one, so hiding its banner is local. */
+  dismissedRunId: string | null
   set: (patch: Partial<Omit<MatchingUiState, 'set' | 'reset'>>) => void
   /** Closes everything that belongs to one visit of the page. */
   reset: () => void
@@ -56,13 +58,18 @@ export const useMatchingUiStore = create<MatchingUiState>((set) => ({
   detailStudentId: null,
   moveStudentId: null,
   dialog: null,
+  dismissedRunId: null,
   set: (patch) => set(patch),
   reset: () =>
     set({
+      search: '',
+      onlyOpen: false,
+      poolSearch: '',
       highlight: null,
       hoverCard: null,
       detailStudentId: null,
       moveStudentId: null,
       dialog: null,
+      dismissedRunId: null,
     }),
 }))

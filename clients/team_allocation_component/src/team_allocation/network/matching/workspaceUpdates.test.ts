@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { Placement, Workspace } from '../../interfaces/matching'
+import type { Actor, Placement, RunStatus, Workspace } from '../../interfaces/matching'
 import { parseEventBlock } from './matchingEvents'
-import { applyOptimisticOps, applyVersionedRows, replaceRows } from './workspaceUpdates'
+import {
+  applyOptimisticOps,
+  applyVersionedRows,
+  catchUp,
+  NO_EARLY_EVENTS,
+  recordEarlyEvent,
+  replaceRows,
+} from './workspaceUpdates'
 
 const placement = (id: string, rest: Partial<Placement> = {}): Placement => ({
   courseParticipationId: id,
@@ -20,6 +27,14 @@ const workspace = (placements: Placement[], version = 3): Workspace =>
     placements,
     exclusions: [{ courseParticipationId: 'a', teamId: 't2' }],
   }) as Workspace
+
+const rowsAt = (version: number) => ({
+  version,
+  placements: [],
+  exclusions: [],
+  unsavedChanges: 0,
+  unpublishedChanges: 0,
+})
 
 const byId = (ws: Workspace) => new Map(ws.placements.map((p) => [p.courseParticipationId, p]))
 
@@ -58,6 +73,41 @@ describe('applyVersionedRows', () => {
   it('keeps exclusions of untouched students', () => {
     const next = replaceRows(ws, [placement('b')], [])
     expect(next.exclusions).toEqual([{ courseParticipationId: 'a', teamId: 't2' }])
+  })
+})
+
+describe('events before the first load', () => {
+  const ws = workspace([], 5)
+  const ana: Actor = { userId: 'u1', name: 'Ana Lee' }
+  const run = { id: 'r1', state: 'running' } as RunStatus
+  const record = (...events: Parameters<typeof recordEarlyEvent>[1][]) =>
+    events.reduce(recordEarlyEvent, NO_EARLY_EVENTS)
+
+  it('needs no refetch when the load is as new as the stream', () => {
+    const early = record(
+      { type: 'hello', data: { version: 4, clientId: 'c' } },
+      { type: 'ops', data: { ...rowsAt(5) } },
+    )
+    expect(catchUp(ws, early)).toEqual({ workspace: ws, stale: false })
+  })
+
+  it('refetches when the stream is ahead of the load or sent an unversioned change', () => {
+    expect(catchUp(ws, record({ type: 'ops', data: rowsAt(6) })).stale).toBe(true)
+    expect(
+      catchUp(ws, record({ type: 'saved', data: { savedVersion: 5, lastSavedAt: '', actor: ana } }))
+        .stale,
+    ).toBe(true)
+  })
+
+  it('applies the latest run and presence', () => {
+    const early = record(
+      { type: 'presence', data: { users: [] } },
+      { type: 'run', data: run },
+      { type: 'presence', data: { users: [ana] } },
+    )
+    const caught = catchUp(ws, early)
+    expect(caught.workspace).toMatchObject({ run, presence: [ana] })
+    expect(caught.stale).toBe(false)
   })
 })
 

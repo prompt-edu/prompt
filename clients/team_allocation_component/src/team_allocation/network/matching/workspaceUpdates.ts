@@ -1,4 +1,12 @@
-import type { Exclusion, Op, Placement, Workspace } from '../../interfaces/matching'
+import type {
+  Actor,
+  Exclusion,
+  Op,
+  Placement,
+  RunStatus,
+  Workspace,
+} from '../../interfaces/matching'
+import type { MatchingEvent } from './matchingEvents'
 
 export interface VersionedRows {
   version: number
@@ -61,6 +69,50 @@ export const applyVersionedRows = (workspace: Workspace, rows: VersionedRows): A
     },
   }
 }
+
+/** What the stream sent before the first workspace load, folded in once it arrives. */
+export interface EarlyEvents {
+  version: number
+  refetch: boolean
+  run?: RunStatus
+  presence?: Actor[]
+}
+
+export const NO_EARLY_EVENTS: EarlyEvents = { version: 0, refetch: false }
+
+export const recordEarlyEvent = (early: EarlyEvents, event: MatchingEvent): EarlyEvents => {
+  switch (event.type) {
+    case 'hello':
+    case 'ops':
+      return { ...early, version: Math.max(early.version, event.data.version) }
+    case 'run':
+      return { ...early, run: event.data }
+    case 'presence':
+      return { ...early, presence: event.data.users }
+    default:
+      // workspace, saved and published may change what the load already read
+      return { ...early, refetch: true }
+  }
+}
+
+/**
+ * Applies the latest run and presence the stream sent before the load. Any later change sends
+ * another event, so this cannot hide a newer state. `stale` asks for one more fetch.
+ */
+export const catchUp = (
+  workspace: Workspace,
+  early: EarlyEvents,
+): { workspace: Workspace; stale: boolean } => ({
+  workspace:
+    early.run || early.presence
+      ? {
+          ...workspace,
+          run: early.run ?? workspace.run,
+          presence: early.presence ?? workspace.presence,
+        }
+      : workspace,
+  stale: early.refetch || early.version > workspace.version,
+})
 
 const renumberWaitlist = (placements: Map<string, Placement>, order: string[]) => {
   order.forEach((id, index) => {

@@ -12,7 +12,11 @@ import {
 } from '@tumaet/prompt-ui-components'
 import type { ReactNode } from 'react'
 import type { Actor } from '../../../interfaces/matching'
-import type { StreamStatus } from '../../../network/matching/useMatching'
+import {
+  type StreamStatus,
+  useDiscardRun,
+  useMatchingWorkspace,
+} from '../../../network/matching/useMatching'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import { canPublish, constraintsChangedSinceRun, workspaceState } from '../utils/status'
 import { type Density, useMatchingUiStore } from '../zustand/useMatchingUiStore'
@@ -78,8 +82,11 @@ const Banner = ({
 /** Title, state, presence and the main actions, then the banners and the board tools. */
 export const MatchingHeader = ({ streamStatus }: { streamStatus: StreamStatus }) => {
   const { workspace, model } = useMatchingData()
-  const { config } = useMatchingSettings()
+  const { phaseId, config } = useMatchingSettings()
+  const workspaceQuery = useMatchingWorkspace(phaseId)
+  const discardRun = useDiscardRun(phaseId)
   const set = useMatchingUiStore((s) => s.set)
+  const dismissedRunId = useMatchingUiStore((s) => s.dismissedRunId)
   const density = useMatchingUiStore((s) => s.density)
   const search = useMatchingUiStore((s) => s.search)
   const onlyOpen = useMatchingUiStore((s) => s.onlyOpen)
@@ -139,6 +146,19 @@ export const MatchingHeader = ({ streamStatus }: { streamStatus: StreamStatus })
       {streamStatus === 'offline' && (
         <Banner tone='warning'>Live updates are paused. Reconnecting...</Banner>
       )}
+      {workspaceQuery.isError && (
+        <Banner tone='warning'>
+          <span>Could not refresh the workspace. The board may be out of date.</span>
+          <Button
+            size='sm'
+            variant='outline'
+            disabled={workspaceQuery.isFetching}
+            onClick={() => workspaceQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </Banner>
+      )}
       {run?.state === 'running' && (
         <Banner>
           <span>
@@ -164,6 +184,33 @@ export const MatchingHeader = ({ streamStatus }: { streamStatus: StreamStatus })
             onClick={() => set({ dialog: { type: 'distribute' } })}
           >
             Review proposal
+          </Button>
+        </Banner>
+      )}
+      {run?.state === 'failed' && run.id !== dismissedRunId && (
+        <Banner tone='warning'>
+          <span>
+            The run started by {run.startedBy.name} failed
+            {run.error ? `: ${run.error}` : '.'}
+            {run.diagnosis.issues.length > 0 &&
+              ` ${run.diagnosis.issues.length} problem${run.diagnosis.issues.length === 1 ? '' : 's'} found.`}
+          </span>
+          <Button
+            size='sm'
+            variant='outline'
+            onClick={() => set({ dialog: { type: 'distribute' } })}
+          >
+            Show details
+          </Button>
+          <Button
+            size='sm'
+            variant='ghost'
+            onClick={() => {
+              set({ dismissedRunId: run.id })
+              discardRun.mutate()
+            }}
+          >
+            Dismiss
           </Button>
         </Banner>
       )}

@@ -16,6 +16,9 @@ export const OPERATOR_LABELS: Record<ConstraintOperator, string> = {
   lte: 'at most',
 }
 
+// For a key the catalog no longer has, for example a deleted skill, so the lecturer can change it
+export const unknownAttributeLabel = (key: string): string => `Unknown attribute (${key})`
+
 export const operatorsFor = (attribute: AttributeDef | undefined): ConstraintOperator[] =>
   attribute?.type === 'level' || attribute?.type === 'number'
     ? ['eq', 'neq', 'gte', 'lte']
@@ -45,7 +48,7 @@ export const formatConstraint = (
 ): string => {
   if (constraint.attributeKey === TEAM_SIZE_KEY) return 'Team size'
   const attribute = attributes.find((a) => a.key === constraint.attributeKey)
-  return `${attribute?.label ?? constraint.attributeKey} ${OPERATOR_LABELS[constraint.operator]} ${attributeValueLabel(attribute, constraint.value)}`
+  return `${attribute?.label ?? unknownAttributeLabel(constraint.attributeKey)} ${OPERATOR_LABELS[constraint.operator]} ${attributeValueLabel(attribute, constraint.value)}`
 }
 
 export const formatConstraintChip = (

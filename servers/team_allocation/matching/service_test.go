@@ -838,6 +838,12 @@ func (suite *MatchingServiceTestSuite) TestDiscardRun() {
 	suite.Require().NoError(err)
 	suite.Equal(matchingDTO.RunDiscarded, status.State)
 	suite.Nil(status.Proposal)
+
+	suite.finishedRun(p, 0, nil)
+	suite.service.runs.runs[p.id].status.State = matchingDTO.RunFailed
+	status, err = suite.service.DiscardRun(p.id)
+	suite.Require().NoError(err)
+	suite.Equal(matchingDTO.RunDiscarded, status.State, "a failed run is dismissed for every editor")
 }
 
 func (suite *MatchingServiceTestSuite) TestStartRunFailsWithoutCore() {

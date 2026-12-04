@@ -184,10 +184,11 @@ describe('constraintsChanged', () => {
 })
 
 describe('matchingSaved', () => {
-  it('invalidates the workspace, the publish preview and the allocations', () => {
+  it('invalidates the workspace, the publish preview, the saved waitlist and the allocations', () => {
     const keys = [
       teamAllocationKeys.matching.workspace(PHASE),
       teamAllocationKeys.matching.publishPreview(PHASE),
+      teamAllocationKeys.matching.waitlist(PHASE),
       teamAllocationKeys.allocations(PHASE),
     ]
     seed(...keys, teamAllocationKeys.participants(PHASE))

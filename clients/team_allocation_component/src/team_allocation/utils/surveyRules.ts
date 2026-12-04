@@ -20,6 +20,27 @@ const asksSkills = (form: SurveyForm): boolean => form.skillsEnabled && form.ski
 export const hasSurveyQuestions = (form: SurveyForm): boolean =>
   formRankCount(form) > 0 || asksSkills(form)
 
+const savedRanking = (response: SurveyResponse | undefined): string[] =>
+  [...(response?.teamPreferences ?? [])]
+    .sort((a, b) => a.preference - b.preference)
+    .map((p) => p.teamID)
+
+// False once the teams or the number of ranked teams changed after the student submitted
+export const savedRankingFits = (
+  form: SurveyForm,
+  response: SurveyResponse | undefined,
+): boolean => {
+  const count = formRankCount(form)
+  if (count === 0) return true
+  const teamIDs = new Set(form.teams.map((t) => t.id))
+  const saved = savedRanking(response)
+  return (
+    saved.length === count &&
+    new Set(saved).size === saved.length &&
+    saved.every((id) => teamIDs.has(id))
+  )
+}
+
 // Starts from the saved ranking when it still fits the teams and the mode. The other teams follow in
 // the given shuffled order, so nobody starts with the same bias.
 export const initialRanking = (
@@ -27,25 +48,19 @@ export const initialRanking = (
   response: SurveyResponse | undefined,
   shuffledTeamIDs: string[],
 ): string[] => {
-  const teamIDs = new Set(form.teams.map((t) => t.id))
-  const saved = [...(response?.teamPreferences ?? [])]
-    .sort((a, b) => a.preference - b.preference)
-    .map((p) => p.teamID)
-  const savedFits =
-    saved.length > 0 &&
-    saved.length === formRankCount(form) &&
-    new Set(saved).size === saved.length &&
-    saved.every((id) => teamIDs.has(id))
-  if (!savedFits) return shuffledTeamIDs
+  if (formRankCount(form) === 0 || !savedRankingFits(form, response)) return shuffledTeamIDs
+  const saved = savedRanking(response)
   return [...saved, ...shuffledTeamIDs.filter((id) => !saved.includes(id))]
 }
 
+// The random starting order is no answer: the student must have moved a team, or kept a saved ranking
 export const isSurveyComplete = (
   form: SurveyForm,
   ranking: string[],
   ratings: SkillRatings,
+  rankingChosen: boolean,
 ): boolean =>
-  ranking.length >= formRankCount(form) &&
+  (formRankCount(form) === 0 || (rankingChosen && ranking.length >= formRankCount(form))) &&
   (!asksSkills(form) || form.skills.every((skill) => ratings[skill.id] !== undefined))
 
 // Only the ranked part of the order and only the skills the form asks for, as the service rejects more
@@ -70,5 +85,7 @@ export const hasSubmittedSurvey = (
   response: SurveyResponse | undefined,
 ): boolean =>
   hasSurveyQuestions(form) &&
-  (formRankCount(form) === 0 || (response?.teamPreferences?.length ?? 0) > 0) &&
-  (!asksSkills(form) || (response?.skillResponses?.length ?? 0) > 0)
+  response !== undefined &&
+  savedRankingFits(form, response) &&
+  (!asksSkills(form) ||
+    form.skills.every((skill) => response.skillResponses.some((r) => r.skillID === skill.id)))

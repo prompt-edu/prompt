@@ -39,7 +39,9 @@ export const PublishDialog = () => {
   const { workspace, model } = useMatchingData()
   const { phaseId, config } = useMatchingSettings()
   const set = useMatchingUiStore((s) => s.set)
-  const preview = usePublishPreview(phaseId, true)
+  // Publishing sends the saved state, so unsaved edits are saved first and only then previewed
+  const unsaved = workspace.unsavedChanges > 0
+  const preview = usePublishPreview(phaseId, !unsaved)
   const save = useSaveMatching(phaseId)
   const publish = usePublishMatching(phaseId)
   const closeWaitlist = useCloseWaitlist(phaseId)
@@ -48,24 +50,19 @@ export const PublishDialog = () => {
   const [confirmClose, setConfirmClose] = useState(false)
   const close = () => set({ dialog: null })
   const data = preview.data
-  const unsaved = workspace.unsavedChanges > 0 || (data?.unsavedChanges ?? 0) > 0
-  const busy = save.isPending || publish.isPending
 
-  const run = async () => {
-    try {
-      if (unsaved) await save.mutateAsync(undefined)
-      const result = await publish.mutateAsync(sendMail)
-      toast({
-        title: 'Published',
-        description: `${result.mailed} emails sent${
-          result.mailFailures ? `, ${result.mailFailures} failed` : ''
-        }. ${result.passed} students passed this phase.`,
-      })
-      close()
-    } catch {
-      // the mutations already show the error
-    }
-  }
+  const run = () =>
+    publish.mutate(sendMail, {
+      onSuccess: (result) => {
+        toast({
+          title: 'Published',
+          description: `${result.mailed} emails sent${
+            result.mailFailures ? `, ${result.mailFailures} failed` : ''
+          }. ${result.passed} students passed this phase.`,
+        })
+        close()
+      },
+    })
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
@@ -81,7 +78,14 @@ export const PublishDialog = () => {
           </DialogDescription>
         </DialogHeader>
 
-        {preview.isPending ? (
+        {unsaved ? (
+          <Alert>
+            <AlertDescription>
+              {workspace.unsavedChanges} changes are not saved yet. Students get the saved state, so
+              save the changes first to see what publishing does.
+            </AlertDescription>
+          </Alert>
+        ) : preview.isPending ? (
           <Loader2 className='mx-auto size-5 animate-spin' aria-label='Loading the preview' />
         ) : preview.isError || !data ? (
           <p className='text-sm text-red-600'>{apiErrorMessage(preview.error)}</p>
@@ -99,14 +103,6 @@ export const PublishDialog = () => {
                 ['Without team', data.unplaced, 'They get no email.'],
               ]}
             />
-            {unsaved && (
-              <Alert>
-                <AlertDescription>
-                  {workspace.unsavedChanges || data.unsavedChanges} changes are not saved yet. Save
-                  and publish stores them first.
-                </AlertDescription>
-              </Alert>
-            )}
             {data.removedButPassed.length > 0 && (
               <Alert variant='destructive'>
                 <AlertDescription>
@@ -151,9 +147,15 @@ export const PublishDialog = () => {
             <Button variant='outline' onClick={close}>
               Cancel
             </Button>
-            <Button disabled={busy || !data} onClick={run}>
-              {unsaved ? 'Save and publish' : 'Publish'}
-            </Button>
+            {unsaved ? (
+              <Button disabled={save.isPending} onClick={() => save.mutate(undefined)}>
+                Save changes
+              </Button>
+            ) : (
+              <Button disabled={publish.isPending || !data || preview.isFetching} onClick={run}>
+                Publish
+              </Button>
+            )}
           </div>
         </DialogFooter>
       </DialogContent>

@@ -28,6 +28,7 @@ import {
   OPERATOR_LABELS,
   operatorsFor,
   TEAM_SIZE_KEY,
+  unknownAttributeLabel,
   validateConstraintInput,
 } from '../../../utils/constraintFormat'
 import { levelLabel } from '../../../utils/level'
@@ -65,6 +66,8 @@ export const ConstraintDialog = ({
   const choosable = attributes.filter((a) => a.key !== TEAM_SIZE_KEY)
   const attribute = choosable.find((a) => a.key === input.attributeKey)
   const isTeamSize = input.attributeKey === TEAM_SIZE_KEY
+  // A constraint can outlive its attribute, for example a deleted skill
+  const isUnknown = input.attributeKey !== '' && !isTeamSize && !attribute
   const operators = operatorsFor(attribute)
   const values = attribute?.values.length
     ? attribute.values
@@ -110,6 +113,11 @@ export const ConstraintDialog = ({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={TEAM_SIZE_KEY}>Team size (every member)</SelectItem>
+                {isUnknown && (
+                  <SelectItem value={input.attributeKey}>
+                    {unknownAttributeLabel(input.attributeKey)}
+                  </SelectItem>
+                )}
                 {choosable.map((a) => (
                   <SelectItem key={a.key} value={a.key}>
                     {a.label}

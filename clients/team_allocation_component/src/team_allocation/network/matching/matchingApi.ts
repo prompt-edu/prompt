@@ -60,6 +60,9 @@ export const apiErrorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : 'Something went wrong.'
 }
 
+export const isNotFound = (error: unknown): boolean =>
+  isAxiosError(error) && error.response?.status === 404
+
 export const isConflict = (error: unknown, message: string): boolean =>
   isAxiosError<{ error?: string }>(error) &&
   error.response?.status === 409 &&

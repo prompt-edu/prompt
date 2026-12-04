@@ -9,6 +9,7 @@ import {
   initialRanking,
   isSurveyComplete,
   rankedTeamCount,
+  savedRankingFits,
 } from './surveyRules'
 
 const teams = (...ids: string[]): Team[] =>
@@ -110,14 +111,43 @@ describe('buildSurveyResponse and isSurveyComplete', () => {
   })
 
   it('needs every asked skill rated', () => {
-    expect(isSurveyComplete(form(), ['a', 'b', 'c', 'd'], ratings)).toBe(true)
-    expect(isSurveyComplete(form(), ['a', 'b', 'c', 'd'], {})).toBe(false)
-    expect(isSurveyComplete(form({ skillsEnabled: false }), ['a', 'b', 'c', 'd'], {})).toBe(true)
+    expect(isSurveyComplete(form(), ['a', 'b', 'c', 'd'], ratings, true)).toBe(true)
+    expect(isSurveyComplete(form(), ['a', 'b', 'c', 'd'], {}, true)).toBe(false)
+    expect(isSurveyComplete(form({ skillsEnabled: false }), ['a', 'b', 'c', 'd'], {}, true)).toBe(
+      true,
+    )
+  })
+
+  it('does not take the untouched random order as a ranking', () => {
+    const ranking = ['a', 'b', 'c', 'd']
+    expect(isSurveyComplete(form(), ranking, ratings, false)).toBe(false)
+    expect(isSurveyComplete(form({ preferenceMode: 'top_k' }), ranking, ratings, false)).toBe(false)
+    expect(isSurveyComplete(form({ preferenceMode: 'none' }), [], ratings, false)).toBe(true)
+  })
+})
+
+describe('savedRankingFits', () => {
+  const ranked = (...ids: string[]) => ({
+    teamPreferences: ids.map((teamID, i) => ({ teamID, preference: i + 1 })),
+    skillResponses: [],
+  })
+
+  it('fails once k or the teams changed after submitting', () => {
+    const topTwo = form({ preferenceMode: 'top_k', topK: 2 })
+    expect(savedRankingFits(topTwo, ranked('a', 'b'))).toBe(true)
+    expect(savedRankingFits(form({ preferenceMode: 'top_k', topK: 3 }), ranked('a', 'b'))).toBe(
+      false,
+    )
+    expect(
+      savedRankingFits(form({ teams: teams('a', 'c', 'd') }), ranked('a', 'b', 'c', 'd')),
+    ).toBe(false)
+    expect(savedRankingFits(topTwo, undefined)).toBe(false)
+    expect(savedRankingFits(form({ preferenceMode: 'none' }), undefined)).toBe(true)
   })
 })
 
 describe('hasSubmittedSurvey', () => {
-  const prefs = [{ teamID: 'a', preference: 1 }]
+  const prefs = ['a', 'b', 'c', 'd'].map((teamID, i) => ({ teamID, preference: i + 1 }))
   const skills = [{ skillID: 'swift', skillLevel: SkillLevel.OK }]
 
   it('needs the parts the form asks for', () => {
@@ -138,5 +168,25 @@ describe('hasSubmittedSurvey', () => {
       }),
     ).toBe(true)
     expect(hasSubmittedSurvey(form(), undefined)).toBe(false)
+  })
+
+  it('is false when the saved ranking no longer fits or a new skill was added', () => {
+    expect(
+      hasSubmittedSurvey(form({ preferenceMode: 'top_k', topK: 2 }), {
+        teamPreferences: prefs,
+        skillResponses: skills,
+      }),
+    ).toBe(false)
+    expect(
+      hasSubmittedSurvey(
+        form({
+          skills: [
+            { id: 'swift', name: 'Swift' },
+            { id: 'go', name: 'Go' },
+          ],
+        }),
+        { teamPreferences: prefs, skillResponses: skills },
+      ),
+    ).toBe(false)
   })
 })

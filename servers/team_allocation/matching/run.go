@@ -175,7 +175,7 @@ func (s *MatchingService) stale(ctx context.Context, coursePhaseID uuid.UUID, ru
 	return workspace.ConstraintsChangedAt != run.constraintsChangedAt
 }
 
-// DiscardRun cancels a running run or drops a finished proposal.
+// DiscardRun cancels a running run, or drops a finished proposal or a failed run for every editor.
 func (s *MatchingService) DiscardRun(coursePhaseID uuid.UUID) (matchingDTO.RunStatus, error) {
 	s.runs.mu.Lock()
 	run := s.runs.runs[coursePhaseID]
@@ -187,7 +187,7 @@ func (s *MatchingService) DiscardRun(coursePhaseID uuid.UUID) (matchingDTO.RunSt
 	case matchingDTO.RunRunning:
 		run.status.State = matchingDTO.RunCancelled
 		run.cancel()
-	case matchingDTO.RunDone:
+	case matchingDTO.RunDone, matchingDTO.RunFailed:
 		run.status.State = matchingDTO.RunDiscarded
 		run.status.Proposal = nil
 	}

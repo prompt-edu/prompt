@@ -121,7 +121,6 @@ export const ConstraintSummaryDialog = () => {
     () => precheck(workspace, model.board, model.teams, attributes),
     [workspace, model, attributes],
   )
-  const blocking = check.issues.some((i) => i.blocking)
   const running = workspace.run?.state === 'running'
   const q = query.trim().toLowerCase()
   const rows = workspace.constraints.filter(
@@ -339,7 +338,7 @@ export const ConstraintSummaryDialog = () => {
           <Button variant='outline' onClick={() => set({ dialog: null })}>
             Close
           </Button>
-          <Button disabled={blocking || running || startRun.isPending} onClick={distribute}>
+          <Button disabled={running || startRun.isPending} onClick={distribute}>
             {running ? 'A run is in progress' : 'Distribute Teams'}
           </Button>
         </div>

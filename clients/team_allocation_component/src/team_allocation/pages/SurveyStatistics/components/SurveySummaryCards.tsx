@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle, Progress } from '@tumaet/prompt-ui-components'
 import { Star, TrendingDown, Users } from 'lucide-react'
 import type { SurveyStatistics, TeamPopularityStats } from '../../../interfaces/surveyStatistics'
+import { byFirstChoices, firstChoiceCount } from '../utils/popularity'
 
 interface SurveySummaryCardsProps {
   statistics: SurveyStatistics
@@ -9,11 +10,8 @@ interface SurveySummaryCardsProps {
   showPopularity: boolean
 }
 
-const getFirstChoiceCount = (team: TeamPopularityStats): number =>
-  team.preferenceCounts.find((pc) => pc.rank === 1)?.count ?? 0
-
 const formatTeamSummary = (team: TeamPopularityStats): string => {
-  const firstChoices = getFirstChoiceCount(team)
+  const firstChoices = firstChoiceCount(team)
   const avgRank = team.avgPreference !== null ? team.avgPreference.toFixed(1) : '-'
   return `${firstChoices} first ${firstChoices === 1 ? 'choice' : 'choices'} · avg. rank ${avgRank}`
 }
@@ -31,9 +29,7 @@ export const SurveySummaryCards = ({
       ? Math.min(100, Math.round((respondentCount / participantCount) * 100))
       : null
 
-  const ratedTeams = teamStats
-    .filter((team) => team.avgPreference !== null)
-    .sort((a, b) => (a.avgPreference ?? 0) - (b.avgPreference ?? 0))
+  const ratedTeams = respondentCount > 0 ? byFirstChoices(teamStats) : []
   const mostPopular = ratedTeams[0]
   const leastPopular = ratedTeams.length > 1 ? ratedTeams[ratedTeams.length - 1] : undefined
 
@@ -69,7 +65,9 @@ export const SurveySummaryCards = ({
         <>
           <Card>
             <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <CardTitle className='text-sm font-medium'>Most Popular Team</CardTitle>
+              <CardTitle className='text-sm font-medium'>
+                Most Popular Team (by first choices)
+              </CardTitle>
               <Star className='h-4 w-4 text-muted-foreground' />
             </CardHeader>
             <CardContent>
@@ -82,7 +80,9 @@ export const SurveySummaryCards = ({
 
           <Card>
             <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <CardTitle className='text-sm font-medium'>Least Popular Team</CardTitle>
+              <CardTitle className='text-sm font-medium'>
+                Least Popular Team (by first choices)
+              </CardTitle>
               <TrendingDown className='h-4 w-4 text-muted-foreground' />
             </CardHeader>
             <CardContent>

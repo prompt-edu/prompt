@@ -4,7 +4,9 @@ import {
   EmailTemplateEditor,
 } from '@tumaet/prompt-ui-components'
 import { Mail } from 'lucide-react'
+import { useState } from 'react'
 import type { MailTemplate, MatchingConfigInput } from '../../../interfaces/matching'
+import { createMailContentMapper } from '../../../utils/mailContent'
 import { type ConfigChange, SetupSection } from './SetupLayout'
 
 const MATCHING_PLACEHOLDERS = [
@@ -40,10 +42,16 @@ export const MailTemplatesSection = ({ config, onChange }: MailTemplatesSectionP
   ]
   const placeholderNames = [...availablePlaceholders, ...placeholders].map((p) => p.placeholder)
 
+  // Mounted again on revert, so the mappers always start from the saved templates
+  const [contentMappers] = useState(() => ({
+    publishMail: createMailContentMapper(config.publishMail.content),
+    changeMail: createMailContentMapper(config.changeMail.content),
+  }))
+
   // The editor reports changes as input events named after the field
   const handleChange = (key: MailKey) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const field: keyof MailTemplate = e.target.name === `${key}.subject` ? 'subject' : 'content'
-    const { value } = e.target
+    const value = field === 'content' ? contentMappers[key](e.target.value) : e.target.value
     onChange((current) => ({ [key]: { ...current[key], [field]: value } }))
   }
 

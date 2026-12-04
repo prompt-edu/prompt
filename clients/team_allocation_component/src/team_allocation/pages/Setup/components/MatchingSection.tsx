@@ -14,7 +14,7 @@ import type {
   MatchingConfigInput,
   SeatPriority,
 } from '../../../interfaces/matching'
-import { TEAM_SIZE_KEY } from '../../../utils/constraintFormat'
+import { TEAM_SIZE_KEY, unknownAttributeLabel } from '../../../utils/constraintFormat'
 import { type ConfigChange, SettingRow, SetupSection } from './SetupLayout'
 
 const LEVEL_SOURCES: { value: LevelSource; label: string }[] = [
@@ -169,25 +169,37 @@ export const MatchingSection = ({ config, onChange, attributes }: MatchingSectio
         description='Two attributes in the second line of every student card on the matching page.'
       >
         <div className='flex flex-wrap gap-2'>
-          {[0, 1].map((index) => (
-            <Select
-              key={index}
-              value={config.cardAttributes[index] ?? NO_ATTRIBUTE}
-              onValueChange={(key) => setCardAttribute(index, key)}
-            >
-              <SelectTrigger id={`card-attribute-${index}`} className='w-48'>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_ATTRIBUTE}>Nothing</SelectItem>
-                {cardOptions.map((attribute) => (
-                  <SelectItem key={attribute.key} value={attribute.key}>
-                    {attribute.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ))}
+          {[0, 1].map((index) => {
+            const value = config.cardAttributes[index] ?? NO_ATTRIBUTE
+            const isUnknown =
+              value !== NO_ATTRIBUTE && !cardOptions.some((attribute) => attribute.key === value)
+            return (
+              <Select
+                key={index}
+                value={value}
+                onValueChange={(key) => setCardAttribute(index, key)}
+              >
+                <SelectTrigger
+                  id={`card-attribute-${index}`}
+                  aria-label={index === 0 ? 'First card attribute' : 'Second card attribute'}
+                  className='w-48'
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_ATTRIBUTE}>Nothing</SelectItem>
+                  {isUnknown && (
+                    <SelectItem value={value}>{unknownAttributeLabel(value)}</SelectItem>
+                  )}
+                  {cardOptions.map((attribute) => (
+                    <SelectItem key={attribute.key} value={attribute.key}>
+                      {attribute.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          })}
         </div>
       </SettingRow>
 

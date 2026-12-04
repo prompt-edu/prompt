@@ -48,7 +48,9 @@ export const TeamRanking = ({
             <CardDescription>
               {ranksEveryTeam
                 ? 'Rank the teams by your preference (1st is most preferred). Drag and drop to reorder.'
-                : `Drag your ${rankedCount} favorite teams to the top, the 1st is most preferred. Only these ${rankedCount} count.`}
+                : `Drag your ${rankedCount} favorite teams to the top, the 1st is most preferred. Only these ${rankedCount} count.`}{' '}
+              With the keyboard, focus a team, press space, move it with the arrow keys and press
+              space again.
             </CardDescription>
           </div>
         </div>

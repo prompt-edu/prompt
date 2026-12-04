@@ -894,9 +894,9 @@
                         }
                     },
                     "409": {
-                        "description": "unsaved changes",
+                        "description": "code unsaved_changes",
                         "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
+                            "$ref": "#/definitions/matching.conflictResponse"
                         }
                     },
                     "502": {
@@ -1143,9 +1143,9 @@
                         }
                     },
                     "409": {
-                        "description": "stale, or the run has no proposal",
+                        "description": "code stale, or the run has no proposal",
                         "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
+                            "$ref": "#/definitions/matching.conflictResponse"
                         }
                     }
                 }
@@ -2626,6 +2626,17 @@
                 "SkillLevelVeryGood"
             ]
         },
+        "matching.conflictResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
         "matchingDTO.Actor": {
             "type": "object",
             "properties": {
@@ -2656,6 +2667,9 @@
         },
         "matchingDTO.ApplyRunRequest": {
             "type": "object",
+            "required": [
+                "runId"
+            ],
             "properties": {
                 "force": {
                     "type": "boolean"

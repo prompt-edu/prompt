@@ -62,7 +62,7 @@ type RunStatus struct {
 }
 
 type ApplyRunRequest struct {
-	RunID uuid.UUID `json:"runId"`
+	RunID uuid.UUID `json:"runId" binding:"required"`
 	Force bool      `json:"force"`
 }
 

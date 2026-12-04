@@ -210,11 +210,13 @@ export const boundsLabel = (rule: Pick<Rule, 'min' | 'max'>): string => {
   return 'no bounds'
 }
 
+/** "1/2" for a missing minimum, "4/max 3" for an exceeded maximum. */
+export const countLabel = (result: RuleResult): string =>
+  `${result.count}/${result.state === 'open' ? result.rule.min : `max ${result.rule.max}`}`
+
 /** "Female 1/2" for a missing minimum, "MacBook 4/max 3" for an exceeded maximum. */
 export const openChipLabel = (result: RuleResult, attributes: AttributeIndex): string =>
-  `${ruleShortLabel(result.rule, attributes)} ${result.count}/${
-    result.state === 'open' ? result.rule.min : `max ${result.rule.max}`
-  }`
+  `${ruleShortLabel(result.rule, attributes)} ${countLabel(result)}`
 
 /** Status text of a rule from the view of one member, for the card popover. */
 export const memberRuleStatus = (

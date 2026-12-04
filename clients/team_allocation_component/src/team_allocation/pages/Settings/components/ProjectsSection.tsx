@@ -22,22 +22,23 @@ import {
 } from '@tumaet/prompt-ui-components'
 import { Pencil, Plus, Users2, X } from 'lucide-react'
 import { useState } from 'react'
+import { ConstraintDialog } from '../../../components/ConstraintDialog'
 import type { AttributeDef, Constraint, ConstraintInput } from '../../../interfaces/matching'
 import type { TeamWithSize } from '../../../interfaces/team'
 import { teamAllocationCache, teamAllocationKeys } from '../../../network/cache'
 import { createTeams } from '../../../network/mutations/createTeams'
+import { deleteConstraint } from '../../../network/mutations/deleteConstraint'
 import { deleteTeam } from '../../../network/mutations/deleteTeam'
-import { deleteConstraint, saveConstraint } from '../../../network/mutations/saveConstraint'
+import { saveConstraint } from '../../../network/mutations/saveConstraint'
 import { updateTeam } from '../../../network/mutations/updateTeam'
 import { getAllTeams } from '../../../network/queries/getAllTeams'
 import { getConstraints } from '../../../network/queries/getConstraints'
 import { getMatchingWorkspace } from '../../../network/queries/getMatchingWorkspace'
 import { formatConstraintChip, formatTeamSize } from '../../../utils/constraintFormat'
 import { serverErrorMessage } from '../../../utils/serverError'
-import { ConstraintDialog } from './ConstraintDialog'
 import { CsvImportDialog } from './CsvImportDialog'
 import { DeleteDialog } from './DeleteDialog'
-import { SetupSection } from './SetupLayout'
+import { SettingsSection } from './SettingsLayout'
 import { TeamDialog, type TeamFormValues } from './TeamDialog'
 import { TutorImportDialog } from './TutorImportDialog'
 
@@ -179,7 +180,7 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
   )
 
   return (
-    <SetupSection
+    <SettingsSection
       icon={<Users2 className='h-5 w-5 text-primary' />}
       title='Projects'
       description='The teams students are matched to. A size set here is a hard bound. Project constraints say what a team needs, apply in every matching run and can only be changed here.'
@@ -338,6 +339,6 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </SetupSection>
+    </SettingsSection>
   )
 }

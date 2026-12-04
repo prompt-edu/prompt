@@ -1,12 +1,12 @@
-import { test, expect } from '../../src/fixtures/auth'
-import { TeamAllocationPage } from '../../src/pages/TeamAllocationPage'
-import { TeamMatchingPage } from '../../src/pages/TeamMatchingPage'
 import {
   FULL_COURSE_STUDENT,
   FULL_COURSE_STUDENT2,
   SEEDED_COURSES,
   TEAM_ALLOCATION_JOURNEY_PHASE_ID,
 } from '../../src/data/constants'
+import { expect, test } from '../../src/fixtures/auth'
+import { TeamAllocationPage } from '../../src/pages/TeamAllocationPage'
+import { TeamMatchingPage } from '../../src/pages/TeamMatchingPage'
 import {
   asLecturer,
   createConstraint,
@@ -16,7 +16,7 @@ import {
   mailRecipients,
   resetMatching,
   resetPassStatuses,
-  Team,
+  type Team,
   updateMatchingConfig,
 } from './helpers'
 
@@ -119,9 +119,9 @@ test.describe('team allocation: matching journey', () => {
       await matching.openConstraintSummary()
       const summary = matching.constraintSummary()
       const teamSize = summary.getByRole('row').filter({ hasText: 'Team size' })
-      await expect(teamSize.getByLabel(/^met, \d+ now$/)).toHaveCount(2)
+      await expect(teamSize).toContainText('Met in 2 of 2 projects')
       const gender = summary.getByRole('row').filter({ hasText: 'Gender' })
-      await expect(gender.getByLabel('met, 1 now')).toBeVisible()
+      await expect(gender).toContainText('Met in 1 of 1 project')
       await summary.getByRole('button', { name: 'Close' }).first().click()
       await expect(summary).toBeHidden()
     })

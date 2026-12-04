@@ -15,6 +15,7 @@ import (
 	"github.com/prompt-edu/prompt-sdk/tutorscope"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 	log "github.com/sirupsen/logrus"
 )
@@ -32,10 +33,12 @@ var (
 )
 
 // matchingHooks is what teams need from the matching: a team change makes proposals stale and
-// editors refetch, and the CSV import checks constraint keys like the constraint routes do.
+// editors refetch, the CSV import checks constraint keys like the constraint routes do, and
+// students see a team only once it is published.
 type matchingHooks interface {
 	TeamsChanged(ctx context.Context, coursePhaseID uuid.UUID, affectsMatching bool) error
 	AttributeKeyValidator(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) func(string) error
+	IsPublished(ctx context.Context, coursePhaseID uuid.UUID) (bool, error)
 }
 
 type TeamsService struct {
@@ -78,16 +81,6 @@ func (s *TeamsService) GetAllTeams(ctx context.Context, coursePhaseID uuid.UUID,
 	return dtos, nil
 }
 
-// IsPublished reports whether the phase's team allocation was published, which is when students
-// may see their team.
-func (s *TeamsService) IsPublished(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
-	workspace, err := s.queries.GetMatchingWorkspace(ctx, coursePhaseID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	return workspace.Published, err
-}
-
 func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID, teamID uuid.UUID) (teamDTO.Team, error) {
 	dbTeam, err := s.queries.GetTeamByCoursePhaseAndTeamID(ctx, db.GetTeamByCoursePhaseAndTeamIDParams{
 		ID:            teamID,
@@ -108,13 +101,6 @@ func validateTeamSize(minSize, maxSize *int) error {
 	return nil
 }
 
-func int4(value *int) pgtype.Int4 {
-	if value == nil {
-		return pgtype.Int4{}
-	}
-	return pgtype.Int4{Int32: int32(*value), Valid: true}
-}
-
 func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, coursePhaseID uuid.UUID, minSize, maxSize *int) error {
 	if err := validateTeamSize(minSize, maxSize); err != nil {
 		return err
@@ -131,8 +117,8 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 			ID:            uuid.New(),
 			Name:          teamName,
 			CoursePhaseID: coursePhaseID,
-			MinSize:       int4(minSize),
-			MaxSize:       int4(maxSize),
+			MinSize:       matching.Int4(minSize),
+			MaxSize:       matching.Int4(maxSize),
 		})
 		if err != nil {
 			log.Error("error creating the teams ", err)
@@ -164,14 +150,14 @@ func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uui
 		ID:            teamID,
 		CoursePhaseID: coursePhaseID,
 		Name:          newTeamName,
-		MinSize:       int4(minSize),
-		MaxSize:       int4(maxSize),
+		MinSize:       matching.Int4(minSize),
+		MaxSize:       matching.Int4(maxSize),
 	})
 	if err != nil {
 		log.Error("could not update the team: ", err)
 		return errors.New("could not update the team")
 	}
-	sizesChanged := previous.MinSize != int4(minSize) || previous.MaxSize != int4(maxSize)
+	sizesChanged := previous.MinSize != matching.Int4(minSize) || previous.MaxSize != matching.Int4(maxSize)
 	return s.matching.TeamsChanged(ctx, coursePhaseID, sizesChanged)
 }
 

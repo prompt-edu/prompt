@@ -233,7 +233,6 @@ func TestAuditMiddlewareCoversMatchingRoutes(t *testing.T) {
 		matchingRouteCase("constraint creation", http.MethodPost, "/matching/constraints", "Created a matching constraint"),
 		matchingRouteCase("constraint update", http.MethodPut, "/matching/constraints/:constraintID", "Updated a matching constraint"),
 		matchingRouteCase("constraint deletion", http.MethodDelete, "/matching/constraints/:constraintID", "Deleted a matching constraint"),
-		matchingRouteCase("draft change", http.MethodPost, "/matching/ops", "Changed the matching draft"),
 		matchingRouteCase("run start", http.MethodPost, "/matching/run", "Started a matching run"),
 		matchingRouteCase("run discard", http.MethodDelete, "/matching/run", "Discarded the matching run"),
 		matchingRouteCase("proposal apply", http.MethodPost, "/matching/run/apply", "Applied the matching proposal"),
@@ -314,6 +313,19 @@ func TestAuditMiddlewareIgnoresReads(t *testing.T) {
 
 	resp := httptest.NewRecorder()
 	router.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, auditCoursePhaseRoute+"/team", nil))
+	require.Equal(t, http.StatusUnauthorized, resp.Code)
+
+	time.Sleep(300 * time.Millisecond)
+	require.Empty(t, sink.snapshot())
+}
+
+// Draft changes come with every drag, so the log keeps only save and publish
+func TestAuditMiddlewareSkipsDraftChanges(t *testing.T) {
+	sink := &recordingSink{}
+	router, _, _ := newServiceRouter(t, sink)
+
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, auditCoursePhaseRoute+"/matching/ops", bytes.NewBufferString(`{"ops":[]}`)))
 	require.Equal(t, http.StatusUnauthorized, resp.Code)
 
 	time.Sleep(300 * time.Millisecond)

@@ -2,13 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Input,
-  Separator,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -116,27 +110,22 @@ export const EntitySettings = <T extends Entity>({
   }
 
   return (
-    <Card className='w-full shadow-xs'>
-      <CardHeader className='pb-3'>
-        <div className='flex items-center justify-between'>
-          <div>
-            <CardTitle className='text-2xl font-bold flex items-center gap-2'>
-              {icon}
-              {title} Settings
-            </CardTitle>
-            <CardDescription className='mt-1.5'>{description}</CardDescription>
-          </div>
-          <Badge variant='outline' className='ml-2'>
-            {items.length} {items.length === 1 ? title.toLowerCase() : `${title.toLowerCase()}s`}
-          </Badge>
+    <div className='space-y-4 rounded-md border p-4'>
+      <div className='flex items-start justify-between gap-2'>
+        <div>
+          <h3 className='font-medium flex items-center gap-2'>
+            {icon}
+            {title}s
+          </h3>
+          <p className='text-sm text-muted-foreground mt-0.5'>{description}</p>
         </div>
-      </CardHeader>
-
-      <Separator />
-
-      <CardContent className='pt-6'>
+        <Badge variant='outline'>
+          {items.length} {items.length === 1 ? title.toLowerCase() : `${title.toLowerCase()}s`}
+        </Badge>
+      </div>
+      <div>
         {/* Add new entity */}
-        <div className='mb-6'>
+        <div className='mb-4'>
           <form
             className='flex items-center gap-2'
             onSubmit={(e) => {
@@ -179,18 +168,18 @@ export const EntitySettings = <T extends Entity>({
 
         {/* List of entities */}
         {sortedItems.length === 0 ? (
-          <div className='text-center py-8 text-muted-foreground'>
+          <div className='text-center py-4 text-muted-foreground'>
             {emptyIcon}
             <p>{emptyMessage}</p>
             <p className='text-sm mt-1'>{emptySubtext}</p>
           </div>
         ) : (
-          <div className='space-y-4'>
+          <div className='grid gap-2 sm:grid-cols-2'>
             {sortedItems.map((item) => (
               <div
                 key={item.id}
                 className={`
-                  flex items-center justify-between p-3 rounded-md border
+                  flex items-center justify-between px-3 py-1.5 rounded-md border
                   ${editingItem?.id === item.id ? 'bg-muted/50 border-primary/20' : 'bg-card hover:bg-accent/5'}
                   transition-colors duration-200
                 `}
@@ -278,7 +267,7 @@ export const EntitySettings = <T extends Entity>({
             {deleteError}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }

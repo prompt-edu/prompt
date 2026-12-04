@@ -24,15 +24,3 @@ export const saveConstraint = async (
     throw err
   }
 }
-
-export const deleteConstraint = async (
-  coursePhaseID: string,
-  constraintID: string,
-): Promise<void> => {
-  try {
-    await teamAllocationAxiosInstance.delete(`${constraintsURL(coursePhaseID)}/${constraintID}`)
-  } catch (err) {
-    console.error(err)
-    throw err
-  }
-}

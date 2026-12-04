@@ -16,7 +16,7 @@ export type ConfigChange = (
     | ((current: MatchingConfigInput) => Partial<MatchingConfigInput>),
 ) => void
 
-interface SetupSectionProps {
+interface SettingsSectionProps {
   icon: ReactNode
   title: string
   description: string
@@ -24,7 +24,13 @@ interface SetupSectionProps {
   children: ReactNode
 }
 
-export const SetupSection = ({ icon, title, description, action, children }: SetupSectionProps) => (
+export const SettingsSection = ({
+  icon,
+  title,
+  description,
+  action,
+  children,
+}: SettingsSectionProps) => (
   <Card className='w-full'>
     <CardHeader>
       <div className='flex flex-wrap items-start justify-between gap-2'>

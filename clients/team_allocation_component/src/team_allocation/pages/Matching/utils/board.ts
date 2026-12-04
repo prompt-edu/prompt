@@ -35,6 +35,21 @@ export const byName = (a: MatchingStudent, b: MatchingStudent): number =>
 export const studentName = (student: Pick<MatchingStudent, 'firstName' | 'lastName'>): string =>
   `${student.firstName} ${student.lastName}`
 
+export type PoolSort = 'name' | 'level' | 'survey'
+
+/** Reorders a list that is already in name order; the sort is stable, so ties stay by name. */
+export const sortViews = <T extends { student: MatchingStudent }>(
+  views: T[],
+  sort: PoolSort,
+): T[] => {
+  if (sort === 'level') return [...views].sort((a, b) => b.student.level - a.student.level)
+  if (sort === 'survey') {
+    const answered = (v: T) => (v.student.preferences.length ? 1 : 0)
+    return [...views].sort((a, b) => answered(a) - answered(b))
+  }
+  return views
+}
+
 /** Who or what last put the student where they are, or null when the row was never changed. */
 export const placementOrigin = (placement: Placement | undefined): string | null => {
   if (!placement) return null

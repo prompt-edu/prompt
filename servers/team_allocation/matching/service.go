@@ -87,6 +87,13 @@ func (s *MatchingService) inTx(ctx context.Context, coursePhaseID uuid.UUID, fn 
 	return nil
 }
 
+// IsPublished reports whether the phase's team allocation was published, which is when students
+// may see their team.
+func (s *MatchingService) IsPublished(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
+	workspace, err := s.getWorkspaceRow(ctx, coursePhaseID)
+	return workspace.Published, err
+}
+
 func (s *MatchingService) getWorkspaceRow(ctx context.Context, coursePhaseID uuid.UUID) (db.MatchingWorkspace, error) {
 	workspace, err := s.queries.GetMatchingWorkspace(ctx, coursePhaseID)
 	if errors.Is(err, pgx.ErrNoRows) {

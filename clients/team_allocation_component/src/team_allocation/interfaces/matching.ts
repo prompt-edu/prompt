@@ -204,3 +204,10 @@ export interface MyPlacement {
   waitlistPosition: number | null // null when hidden by config
   waitlistTotal: number | null
 }
+
+export interface SaveResult {
+  savedVersion: number
+  lastSavedAt: string
+  allocations: number
+  waitlist: number
+}

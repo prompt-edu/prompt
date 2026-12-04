@@ -1,6 +1,6 @@
-import { test, expect } from '../../src/fixtures/auth'
-import { TeamMatchingPage } from '../../src/pages/TeamMatchingPage'
 import { FULL_COURSE_PHASES, SEEDED_COURSES } from '../../src/data/constants'
+import { expect, test } from '../../src/fixtures/auth'
+import { TeamMatchingPage } from '../../src/pages/TeamMatchingPage'
 
 // Module Federation smoke test: the matching board is rendered by the
 // team_allocation_component REMOTE, loaded by the core shell from

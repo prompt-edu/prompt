@@ -15,7 +15,7 @@ import type {
   SeatPriority,
 } from '../../../interfaces/matching'
 import { TEAM_SIZE_KEY, unknownAttributeLabel } from '../../../utils/constraintFormat'
-import { type ConfigChange, SettingRow, SetupSection } from './SetupLayout'
+import { type ConfigChange, SettingRow, SettingsSection } from './SettingsLayout'
 
 const LEVEL_SOURCES: { value: LevelSource; label: string }[] = [
   { value: 'assessment', label: 'Assessment of an earlier phase' },
@@ -50,7 +50,7 @@ export const MatchingSection = ({ config, onChange, attributes }: MatchingSectio
   }
 
   return (
-    <SetupSection
+    <SettingsSection
       icon={<SlidersHorizontal className='h-5 w-5 text-primary' />}
       title='Matching'
       description='How the matching run weighs preferences and constraints, and who gets a seat when there are not enough. Hard constraints and locked students always hold.'
@@ -217,6 +217,6 @@ export const MatchingSection = ({ config, onChange, attributes }: MatchingSectio
           onValueChange={(value) => onChange({ timeLimitSeconds: value ?? Number.NaN })}
         />
       </SettingRow>
-    </SetupSection>
+    </SettingsSection>
   )
 }

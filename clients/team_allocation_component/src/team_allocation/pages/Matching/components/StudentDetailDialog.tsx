@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  Card,
   cn,
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import {
 } from '@tumaet/prompt-ui-components'
 import { ChevronLeft, ChevronRight, Loader2, Lock, X } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
+import { LevelBadge } from '../../../components/LevelBadge'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import { locationOf, placementOrigin, rankOf, studentName, suggestTeams } from '../utils/board'
 import {
@@ -22,9 +24,9 @@ import {
   TEAM_SIZE_KEY,
   valueLabel,
 } from '../utils/constraints'
+import { TONE_CLASS } from '../utils/status'
 import { useMatchingUiStore } from '../zustand/useMatchingUiStore'
 import { ErrorBoundary } from './ErrorBoundary'
-import { LevelBadge } from './LevelBadge'
 import { suggestionDetail } from './MoveDialog'
 
 const StudentNotesAndHistory = lazy(() =>
@@ -33,13 +35,6 @@ const StudentNotesAndHistory = lazy(() =>
 const PhaseStudentDetails = lazy(() =>
   import('core/provide').then((module) => ({ default: module.PhaseStudentDetails })),
 )
-
-const TONE_CLASS = {
-  ok: 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
-  info: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-  soft: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  hard: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
-}
 
 const Caption = ({ children }: { children: ReactNode }) => (
   <h3 className='mt-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground'>
@@ -103,7 +98,6 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
         : 'without team'
 
   const profile: [string, string][] = [
-    ['Email', student.email],
     ['Study program', student.studyProgram ?? '-'],
     ['Degree', student.studyDegree ?? '-'],
     ['Semester', student.semester?.toString() ?? '-'],
@@ -282,7 +276,7 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
 
             {state && (
               <>
-                <Caption>Counts for in {state.team.name}</Caption>
+                <Caption>Constraints of {state.team.name}</Caption>
                 {fit.length ? (
                   <ul className='flex flex-col gap-1'>
                     {fit.map((result) => {
@@ -298,9 +292,7 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
                               {boundsLabel(result.rule)} · {result.rule.hard ? 'hard' : 'soft'}
                             </small>
                           </span>
-                          <Badge className={cn('border-transparent', TONE_CLASS[status.tone])}>
-                            {status.text}
-                          </Badge>
+                          <Badge className={TONE_CLASS[status.tone]}>{status.text}</Badge>
                         </li>
                       )
                     })}
@@ -310,9 +302,11 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
                     Counts for none of the project constraints.
                   </p>
                 )}
-                <p className='text-xs text-muted-foreground'>
-                  "Needed here": the constraint breaks if this student leaves.
-                </p>
+                {fit.length > 0 && (
+                  <p className='text-xs text-muted-foreground'>
+                    "Needed here": the constraint breaks if this student leaves.
+                  </p>
+                )}
               </>
             )}
 
@@ -390,7 +384,7 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
           </aside>
 
           <main className='flex flex-col gap-3.5 p-4 min-[900px]:overflow-auto'>
-            <section className='flex flex-col gap-2.5 rounded-lg border bg-card p-3.5'>
+            <Card className='flex flex-col gap-2.5 p-3'>
               <h3 className='text-sm font-semibold'>Profile</h3>
               <p className='-mt-1.5 text-xs text-muted-foreground'>
                 Core profile and the attributes this phase matches on
@@ -403,9 +397,10 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
                   </div>
                 ))}
               </dl>
-            </section>
-            <div className='grid items-start gap-3.5 min-[900px]:grid-cols-2'>
-              <section aria-label='Earlier phases' className='flex min-w-0 flex-col gap-3.5'>
+            </Card>
+            {/* A column whose core part renders nothing hides, and auto-fit hands its width to the other */}
+            <div className='grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start gap-3.5'>
+              <section aria-label='Earlier phases' className='min-w-0 empty:hidden'>
                 <FromCore key={id}>
                   <PhaseStudentDetails
                     courseId={courseId}
@@ -415,9 +410,15 @@ export const StudentDetailDialog = ({ studentId }: { studentId: string }) => {
                   />
                 </FromCore>
               </section>
-              <section aria-label='Notes and history' className='flex min-w-0 flex-col gap-3.5'>
+              <section
+                aria-label='Notes and history'
+                className='flex min-w-0 flex-col gap-3.5 empty:hidden'
+              >
                 <FromCore key={id}>
-                  <StudentNotesAndHistory studentId={student.studentId} />
+                  <StudentNotesAndHistory
+                    studentId={student.studentId}
+                    currentCourseId={courseId}
+                  />
                 </FromCore>
               </section>
             </div>

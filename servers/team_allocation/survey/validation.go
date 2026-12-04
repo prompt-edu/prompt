@@ -6,13 +6,9 @@ import (
 
 	"github.com/google/uuid"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/survey/surveyDTO"
 	log "github.com/sirupsen/logrus"
-)
-
-const (
-	preferenceModeNone = "none"
-	preferenceModeTopK = "top_k"
 )
 
 // ValidateStudentResponse validates the survey submission from a student against what the phase's
@@ -77,9 +73,9 @@ func validateSkillResponses(skillsEnabled bool, skills []db.Skill, responses []s
 func validateTeamPreferences(config db.MatchingConfig, teams []db.Team, preferences []surveyDTO.StudentTeamPreferenceResponse) error {
 	required := len(teams)
 	switch config.PreferenceMode {
-	case preferenceModeNone:
+	case matching.PreferenceNone:
 		required = 0
-	case preferenceModeTopK:
+	case matching.PreferenceTopK:
 		required = min(int(config.TopK), len(teams))
 	}
 	if len(preferences) != required {

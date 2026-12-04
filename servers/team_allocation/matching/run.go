@@ -527,7 +527,7 @@ func diagnosisFromEngine(diagnosis engine.Diagnosis) matchingDTO.Diagnosis {
 	return matchingDTO.Diagnosis{Feasible: diagnosis.Feasible, Issues: issues}
 }
 
-var operatorText = map[string]string{"eq": "is", "neq": "is not", "gte": "at least", "lte": "at most"}
+var operatorText = map[engine.Operator]string{engine.OpEq: "is", engine.OpNeq: "is not", engine.OpGte: "at least", engine.OpLte: "at most"}
 
 // ruleLabel names a constraint the way the client does, like "Swift at least Good", and falls back to
 // the raw key and value for an attribute the catalog does not know.
@@ -544,5 +544,5 @@ func ruleLabel(attributes []matchingDTO.AttributeDef, key, operator, value strin
 			}
 		}
 	}
-	return fmt.Sprintf("%s %s %s", attribute, operatorText[operator], valueLabel)
+	return fmt.Sprintf("%s %s %s", attribute, operatorText[engine.Operator(operator)], valueLabel)
 }

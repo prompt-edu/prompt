@@ -187,16 +187,6 @@ type Team struct {
 	MaxSize       pgtype.Int4      `json:"max_size"`
 }
 
-type TeaseDraftPhase struct {
-	CoursePhaseID uuid.UUID `json:"course_phase_id"`
-}
-
-type TeaseDraftRow struct {
-	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
-	CourseParticipationID uuid.UUID `json:"course_participation_id"`
-	TeamID                uuid.UUID `json:"team_id"`
-}
-
 type TeaseWorkspace struct {
 	CoursePhaseID    uuid.UUID          `json:"course_phase_id"`
 	Constraints      []byte             `json:"constraints"`

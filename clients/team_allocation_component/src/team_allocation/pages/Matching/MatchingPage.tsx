@@ -159,7 +159,7 @@ const MatchingWorkspace = ({
 }
 
 /** Live, shared team matching: drag students into projects, run the solver, save and publish. */
-const MatchingPage = () => {
+export const MatchingPage = () => {
   const { phaseId = '', courseId = '' } = useParams<{ phaseId: string; courseId: string }>()
   const workspaceQuery = useMatchingWorkspace(phaseId)
   const streamStatus = useMatchingEvents(phaseId)
@@ -182,5 +182,3 @@ const MatchingPage = () => {
     <QueryGate queries={[workspaceQuery]}>{null}</QueryGate>
   )
 }
-
-export default MatchingPage

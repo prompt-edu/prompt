@@ -33,7 +33,8 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *MatchingService, auth
 	router.DELETE("/constraints/:constraintID", audit.Describe("Deleted a matching constraint"), lecturer, service.deleteConstraint)
 
 	router.GET("/workspace", lecturer, service.getWorkspace)
-	router.POST("/ops", audit.Describe("Changed the matching draft"), lecturer, service.applyOps)
+	// Every drag sends ops, so they are not audited one by one. Save and publish are.
+	router.POST("/ops", audit.Skip(), lecturer, service.applyOps)
 	router.GET("/events", lecturer, service.streamEvents)
 
 	router.POST("/run", audit.Describe("Started a matching run"), lecturer, service.startRun)
@@ -55,7 +56,8 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *MatchingService, auth
 func IsStudentOnly(c *gin.Context) bool {
 	user, ok := keycloakTokenVerifier.GetTokenUser(c)
 	if !ok {
-		return false
+		// Without a known caller, show only what students may see
+		return true
 	}
 	return !user.Roles[promptSDK.PromptAdmin] && !user.IsLecturer && !user.IsEditor
 }
@@ -66,25 +68,31 @@ func writeError(c *gin.Context, err error) {
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 	case errors.Is(err, ErrNotFound):
 		sdkUtils.HandleError(c, http.StatusNotFound, err)
-	case errors.Is(err, ErrStale), errors.Is(err, ErrUnsavedChanges):
-		// The client tells these apart by the exact error text.
-		c.JSON(http.StatusConflict, sdkUtils.ErrorResponse{Error: errorText(err)})
+	case errors.Is(err, ErrStale):
+		c.JSON(http.StatusConflict, conflictResponse{Error: "The proposal is outdated.", Code: conflictStale})
+	case errors.Is(err, ErrUnsavedChanges):
+		c.JSON(http.StatusConflict, conflictResponse{Error: "Save the draft before publishing.", Code: conflictUnsavedChanges})
 	case errors.Is(err, ErrRunActive), errors.Is(err, ErrRunNotDone):
 		sdkUtils.HandleError(c, http.StatusConflict, err)
 	case errors.Is(err, ErrCore):
+		// The details name internal URLs and core's answer, so they stay in the log
 		log.WithError(err).Error("matching: core request failed")
-		sdkUtils.HandleError(c, http.StatusBadGateway, err)
+		c.JSON(http.StatusBadGateway, sdkUtils.ErrorResponse{Error: "PROMPT core did not answer as expected. Please try again."})
 	default:
 		log.WithError(err).Error("matching request failed")
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 	}
 }
 
-func errorText(err error) string {
-	if errors.Is(err, ErrStale) {
-		return ErrStale.Error()
-	}
-	return ErrUnsavedChanges.Error()
+// Conflicts the client handles carry a code, so it does not depend on the message text.
+const (
+	conflictStale          = "stale"
+	conflictUnsavedChanges = "unsaved_changes"
+)
+
+type conflictResponse struct {
+	Error string `json:"error"`
+	Code  string `json:"code"`
 }
 
 func phaseID(c *gin.Context) (uuid.UUID, bool) {
@@ -516,7 +524,7 @@ func (s *MatchingService) discardRun(c *gin.Context) {
 // @Success 200 {object} matchingDTO.ApplyResult
 // @Failure 400 {object} sdkUtils.ErrorResponse
 // @Failure 404 {object} sdkUtils.ErrorResponse
-// @Failure 409 {object} sdkUtils.ErrorResponse "stale, or the run has no proposal"
+// @Failure 409 {object} conflictResponse "code stale, or the run has no proposal"
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/matching/run/apply [post]
 func (s *MatchingService) applyRun(c *gin.Context) {
@@ -593,7 +601,7 @@ func (s *MatchingService) publishPreview(c *gin.Context) {
 // @Param request body matchingDTO.PublishRequest true "Publish options"
 // @Success 200 {object} matchingDTO.PublishResult
 // @Failure 400 {object} sdkUtils.ErrorResponse
-// @Failure 409 {object} sdkUtils.ErrorResponse "unsaved changes"
+// @Failure 409 {object} conflictResponse "code unsaved_changes"
 // @Failure 502 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/matching/publish [post]

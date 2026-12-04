@@ -1,6 +1,3 @@
-//
-// SkillSettings component uses the generic EntitySettings for skills
-
 import { useQueryClient } from '@tanstack/react-query'
 import { Star } from 'lucide-react'
 import { useParams } from 'react-router-dom'
@@ -16,7 +13,6 @@ interface SkillSettingsProps {
 }
 
 export const SkillSettings = ({ skills }: SkillSettingsProps) => {
-  // Use the same phaseId context if needed (or adjust as appropriate)
   const phaseId = useParams<{ phaseId: string }>().phaseId ?? ''
   const queryClient = useQueryClient()
 
@@ -28,11 +24,11 @@ export const SkillSettings = ({ skills }: SkillSettingsProps) => {
       deleteFn={(id) => deleteSkill(phaseId, id)}
       onChanged={() => teamAllocationCache.skillsChanged(queryClient, phaseId)}
       title='Skill'
-      description='Manage your skills and their names'
-      icon={<Star className='h-5 w-5' />}
-      emptyIcon={<Star className='h-12 w-12 mx-auto mb-3 opacity-20' />}
-      emptyMessage='No skills created yet'
-      emptySubtext='Add your first skill using the form above'
+      description='Students rate themselves from very bad to very good in each skill. Constraints can ask for a skill level.'
+      icon={<Star className='h-4 w-4 text-primary' />}
+      emptyIcon={<Star className='h-8 w-8 mx-auto mb-2 opacity-20' />}
+      emptyMessage='No skills yet'
+      emptySubtext='Add the first skill above.'
     />
   )
 }

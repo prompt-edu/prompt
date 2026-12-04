@@ -3,7 +3,7 @@ import { isKnownLevel, levelLabel } from './level'
 
 describe('levelLabel', () => {
   it('names the five levels from very bad to very good', () => {
-    expect([1, 2, 3, 4, 5].map(levelLabel)).toEqual(['Very Bad', 'Bad', 'Ok', 'Good', 'Very Good'])
+    expect([1, 2, 3, 4, 5].map(levelLabel)).toEqual(['Very bad', 'Bad', 'OK', 'Good', 'Very good'])
   })
 
   it('calls anything else unknown', () => {

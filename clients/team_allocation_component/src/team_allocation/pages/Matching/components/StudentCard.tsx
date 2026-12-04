@@ -11,12 +11,13 @@ import {
 } from '@tumaet/prompt-ui-components'
 import { Ban, Hand, Lock, MoreHorizontal } from 'lucide-react'
 import { type KeyboardEvent, memo } from 'react'
+import { LevelBadge } from '../../../components/LevelBadge'
 import type { CardView } from '../hooks/useBoardModel'
 import { useMatchingSettings } from '../MatchingContext'
 import { rankOf, studentName } from '../utils/board'
 import { studentMatches, valueLabel } from '../utils/constraints'
 import { useMatchingUiStore } from '../zustand/useMatchingUiStore'
-import { GenderMark, LevelBadge } from './LevelBadge'
+import { GenderMark } from './GenderMark'
 
 export const CARD_POPOVER_ID = 'matching-card-popover'
 const HOVER_DELAY_MS = 300
@@ -182,7 +183,8 @@ export const StudentCard = memo(function StudentCardView({
           }
           onBlur={hidePopover}
           className={cn(
-            'cursor-grab rounded-md border border-transparent bg-background hover:border-border focus-visible:outline-2 focus-visible:outline-blue-500',
+            // border-border matches bg-muted in dark mode, so the hover edge mixes from the text color
+            'cursor-grab rounded-md border border-transparent bg-background hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-blue-500',
             compact ? 'flex items-center gap-1.5 px-2 py-1' : 'flex flex-col gap-1.5 px-2 py-2',
             highlighted && 'ring-2 ring-blue-500',
             snapshot.isDragging && 'shadow-lg',
@@ -241,11 +243,15 @@ export const StudentCard = memo(function StudentCardView({
               {config.surveyEnabled && (
                 <div
                   className='flex items-center gap-1 overflow-hidden rounded-full bg-muted p-0.5'
-                  title='Preference rank of this project, then the top choices'
+                  title={
+                    teamId ? 'Preference rank of this project, then the top choices' : 'Top choices'
+                  }
                 >
-                  <span className='grid size-5 shrink-0 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground'>
-                    {rank ?? '-'}
-                  </span>
+                  {teamId && (
+                    <span className='grid size-5 shrink-0 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground'>
+                      {rank ?? '-'}
+                    </span>
+                  )}
                   {topChoices.length ? (
                     topChoices.map((choice) => (
                       <span

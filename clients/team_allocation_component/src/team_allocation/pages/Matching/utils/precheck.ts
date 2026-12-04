@@ -51,7 +51,7 @@ export const precheck = (
             tone: 'info',
           }
         : {
-            message: `${plural(missing, 'seat')} missing and the waitlist is off, so at least ${plural(missing, 'student')} would stay without team. Raise the team sizes or allow a waitlist in Setup.`,
+            message: `${plural(missing, 'seat')} missing and the waitlist is off, so at least ${plural(missing, 'student')} would stay without team. Raise the team sizes or allow a waitlist in Settings.`,
             tone: 'warning',
           },
     )

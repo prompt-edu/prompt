@@ -11,8 +11,10 @@ import {
 import { AlertCircle, ClipboardList } from 'lucide-react'
 import { NumberInput } from '../../../components/NumberInput'
 import type { MatchingConfigInput, PreferenceMode } from '../../../interfaces/matching'
+import type { Skill } from '../../../interfaces/skill'
 import type { SurveyTimeframe } from '../../../interfaces/timeframe'
-import { type ConfigChange, SettingRow, SetupSection } from './SetupLayout'
+import { type ConfigChange, SettingRow, SettingsSection } from './SettingsLayout'
+import { SkillSettings } from './SkillSettings'
 import { SurveyLinkCard } from './SurveyLinkCard'
 import { SurveyTimeframeSettings } from './SurveyTimeframeSettings'
 
@@ -27,18 +29,25 @@ interface SurveySectionProps {
   onChange: ConfigChange
   timeframe: SurveyTimeframe
   teamCount: number
+  skills: Skill[]
 }
 
-export const SurveySection = ({ config, onChange, timeframe, teamCount }: SurveySectionProps) => (
-  <SetupSection
+export const SurveySection = ({
+  config,
+  onChange,
+  timeframe,
+  teamCount,
+  skills,
+}: SurveySectionProps) => (
+  <SettingsSection
     icon={<ClipboardList className='h-5 w-5 text-primary' />}
-    title='Survey'
-    description='Optional. Without a survey, students see no form in this phase and the matching only uses data from earlier phases.'
+    title='Survey and Skills'
+    description='Before the matching, students can rank the teams and rate their skills. The survey is optional: without it, students see no form in this phase and the matching only uses data from earlier phases.'
   >
     <SettingRow
       id='survey-enabled'
       label='Ask students'
-      description='Students rank teams and rate their skills before the matching.'
+      description='Turns the survey on. Team rankings and skills exist only in the survey.'
     >
       <Switch
         id='survey-enabled'
@@ -90,7 +99,7 @@ export const SurveySection = ({ config, onChange, timeframe, teamCount }: Survey
         <SettingRow
           id='skills-enabled'
           label='Skill self-assessment'
-          description='Students rate themselves in the skills you set up below.'
+          description='Students rate themselves in the skills below.'
         >
           <Switch
             id='skills-enabled'
@@ -98,6 +107,8 @@ export const SurveySection = ({ config, onChange, timeframe, teamCount }: Survey
             onCheckedChange={(skillsEnabled) => onChange({ skillsEnabled })}
           />
         </SettingRow>
+
+        {config.skillsEnabled && <SkillSettings skills={skills} />}
 
         {config.preferenceMode === 'none' && !config.skillsEnabled && (
           <Alert>
@@ -113,5 +124,5 @@ export const SurveySection = ({ config, onChange, timeframe, teamCount }: Survey
         <SurveyLinkCard />
       </>
     )}
-  </SetupSection>
+  </SettingsSection>
 )

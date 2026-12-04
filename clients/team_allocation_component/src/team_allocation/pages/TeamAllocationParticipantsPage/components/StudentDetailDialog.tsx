@@ -67,7 +67,7 @@ export function StudentDetailDialog({
             <div className='flex items-center gap-2'>
               <Gauge className='h-5 w-5 text-primary' />
               <h3 className='text-lg font-medium'>Level</h3>
-              <LevelBadge level={student.level} />
+              <LevelBadge level={student.level} showUnknown />
             </div>
           )}
 
@@ -83,7 +83,7 @@ export function StudentDetailDialog({
                     <Card key={skill.key}>
                       <CardContent className='p-3 flex items-center justify-between gap-2'>
                         <span className='font-medium'>{skill.label}</span>
-                        <LevelBadge level={skill.level} />
+                        <LevelBadge level={skill.level} showUnknown />
                       </CardContent>
                     </Card>
                   ))}

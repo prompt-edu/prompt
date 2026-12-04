@@ -3,6 +3,7 @@ import {
   buildBoard,
   evaluateBoard,
   placementOrigin,
+  sortViews,
   suggestTeams,
   summarize,
   waitlistInsertPosition,
@@ -70,6 +71,28 @@ describe('suggestTeams', () => {
     expect(
       suggestTeams(a, teams, board, attributeIndex([]), 'team t').map((s) => s.team.id),
     ).toEqual(['t2', 't3'])
+  })
+})
+
+describe('sortViews', () => {
+  const views = [
+    student('a', {}, { level: 0, preferences: prefs('t1') }),
+    student('b', {}, { level: 2 }),
+    student('c', {}, { level: 5, preferences: prefs('t2') }),
+    student('d', {}, { level: 2, preferences: prefs('t1') }),
+  ].map((s) => ({ student: s }))
+  const ids = (list: typeof views) => list.map((v) => v.student.courseParticipationId)
+
+  it('keeps the name order', () => {
+    expect(sortViews(views, 'name')).toBe(views)
+  })
+
+  it('puts the highest level first and unknown levels last, ties by name', () => {
+    expect(ids(sortViews(views, 'level'))).toEqual(['c', 'b', 'd', 'a'])
+  })
+
+  it('puts students without a survey answer first', () => {
+    expect(ids(sortViews(views, 'survey'))).toEqual(['b', 'a', 'c', 'd'])
   })
 })
 

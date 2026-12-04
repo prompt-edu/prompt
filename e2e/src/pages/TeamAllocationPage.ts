@@ -1,8 +1,8 @@
-import { Page, Locator, expect } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 // /management/course/:courseId/:phaseId - the Team Allocation remote (Module
 // Federation) rendered inside the core shell. Students land on the survey and
-// their placement; staff get Setup, Participants and the matching board (see
+// their placement; staff get Participants, Settings and the matching board (see
 // TeamMatchingPage).
 export class TeamAllocationPage {
   constructor(private readonly page: Page) {}
@@ -73,11 +73,11 @@ export class TeamAllocationPage {
     await expect(this.page.getByText(`Position ${position} of ${total}.`)).toBeVisible()
   }
 
-  // Setup page
+  // Settings page
 
-  async expectSetupLoaded() {
+  async expectSettingsLoaded() {
     await expect(
-      this.page.getByRole('heading', { level: 1, name: 'Setup', exact: true }),
+      this.page.getByRole('heading', { level: 1, name: 'Settings', exact: true }),
     ).toBeVisible({ timeout: 15_000 })
     await expect(this.page.getByRole('switch', { name: 'Allow a waitlist' })).toBeVisible({
       timeout: 15_000,
@@ -99,9 +99,11 @@ export class TeamAllocationPage {
     await this.page.getByRole('option', { name: option, exact: true }).click()
   }
 
-  async saveSetup() {
-    await this.page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(this.page.getByRole('button', { name: 'Save changes' })).toBeHidden({
+  // The settings save on their own a moment after each change
+  async expectSaved() {
+    await expect(
+      this.page.getByRole('status').filter({ hasText: 'All changes saved' }),
+    ).toBeVisible({
       timeout: 15_000,
     })
   }
@@ -131,7 +133,7 @@ export class TeamAllocationPage {
     await dialog.getByRole('combobox', { name: 'Value' }).click()
     await this.page.getByRole('option', { name: value, exact: true }).click()
     await dialog.getByLabel('At least').fill(String(min))
-    await expect(dialog.getByRole('switch', { name: 'Hard' })).toHaveAttribute(
+    await expect(dialog.getByRole('radio', { name: 'Hard' })).toHaveAttribute(
       'aria-checked',
       'true',
     )

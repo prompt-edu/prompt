@@ -23,7 +23,6 @@ import {
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { apiErrorMessage } from '../../../network/matching/matchingApi'
 import {
   useCloseWaitlist,
   usePublishMatching,
@@ -31,6 +30,7 @@ import {
   useSaveMatching,
 } from '../../../network/matching/useMatching'
 import { plural } from '../../../utils/plural'
+import { serverErrorMessage } from '../../../utils/serverError'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import { nothingToPublish } from '../utils/status'
 import { useMatchingUiStore } from '../zustand/useMatchingUiStore'
@@ -94,7 +94,7 @@ export const PublishDialog = () => {
         ) : preview.isPending ? (
           <Loader2 className='mx-auto size-5 animate-spin' aria-label='Loading the preview' />
         ) : preview.isError || !data ? (
-          <p className='text-sm text-red-600'>{apiErrorMessage(preview.error)}</p>
+          <p className='text-sm text-red-600'>{serverErrorMessage(preview.error)}</p>
         ) : (
           <>
             <Figures
@@ -136,7 +136,7 @@ export const PublishDialog = () => {
             Send emails
             <small className='block text-xs font-normal text-muted-foreground'>
               {data && !unsaved ? `${plural(data.mails, 'email')} to send. ` : ''}Templates are
-              edited in Setup.
+              edited in Settings.
             </small>
           </Label>
           <Switch id='publish-send-mail' checked={sendMail} onCheckedChange={setSendMail} />

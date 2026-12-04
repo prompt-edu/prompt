@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   attributeIndex,
   boundsLabel,
+  countLabel,
   evaluateTeam,
   isNeededHere,
   memberRuleStatus,
@@ -139,5 +140,10 @@ describe('labels', () => {
     expect(boundsLabel({ min: 2, max: 4 })).toBe('2-4')
     expect(boundsLabel({ min: 2, max: null })).toBe('min 2')
     expect(boundsLabel({ min: null, max: 1 })).toBe('max 1')
+  })
+
+  it('counts against the bound that is missed', () => {
+    expect(countLabel({ rule: rule({ min: 2 }), count: 1, state: 'open' })).toBe('1/2')
+    expect(countLabel({ rule: rule({ max: 3 }), count: 4, state: 'violated' })).toBe('4/max 3')
   })
 })

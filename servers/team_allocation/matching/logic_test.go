@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
@@ -46,6 +47,11 @@ func TestValidateConfig(t *testing.T) {
 			assert.ErrorIs(t, validateConfig(input), ErrInvalidInput)
 		})
 	}
+}
+
+func TestApplyRunRequestNeedsARunID(t *testing.T) {
+	assert.Error(t, binding.Validator.ValidateStruct(matchingDTO.ApplyRunRequest{Force: true}))
+	assert.NoError(t, binding.Validator.ValidateStruct(matchingDTO.ApplyRunRequest{RunID: uuid.New()}))
 }
 
 func TestValidateConstraintInput(t *testing.T) {

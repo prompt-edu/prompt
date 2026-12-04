@@ -31,9 +31,9 @@ CREATE TABLE matching_config (
     level_source           TEXT    NOT NULL DEFAULT 'assessment' CHECK (level_source IN ('assessment', 'application', 'none')),
     card_attributes        TEXT[]  NOT NULL DEFAULT ARRAY['studyProgram', 'semester'],
     time_limit_seconds     INT     NOT NULL DEFAULT 20 CHECK (time_limit_seconds BETWEEN 1 AND 300),
-    publish_mail_subject   TEXT    NOT NULL DEFAULT 'Your team in {{phaseName}}',
+    publish_mail_subject   TEXT    NOT NULL DEFAULT 'Your team in {{coursePhaseName}}',
     publish_mail_content   TEXT    NOT NULL DEFAULT '<p>Hi {{firstName}},</p><p>{{placement}}</p><p>{{coursePhaseLink}}</p>',
-    change_mail_subject    TEXT    NOT NULL DEFAULT 'Your team in {{phaseName}} changed',
+    change_mail_subject    TEXT    NOT NULL DEFAULT 'Your team in {{coursePhaseName}} changed',
     change_mail_content    TEXT    NOT NULL DEFAULT '<p>Hi {{firstName}},</p><p>{{placement}}</p><p>{{coursePhaseLink}}</p>',
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -216,5 +216,8 @@ WHERE d.course_phase_id = tw.course_phase_id
   AND jsonb_typeof(lock.value) = 'array'
   AND lower(lock.value ->> 0) = d.course_participation_id::text
   AND lower(lock.value ->> 1) = d.team_id::text;
+
+-- ON COMMIT DROP would remove them too, but sqlc reads this file and would keep them as models
+DROP TABLE tease_draft_row, tease_draft_phase;
 
 COMMIT;

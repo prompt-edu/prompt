@@ -1,4 +1,5 @@
 import { Laptop, Star } from 'lucide-react'
+import type { ElementType } from 'react'
 import type { LevelSource, MatchingStudent } from '../interfaces/matching'
 
 export interface StudentCheck {
@@ -7,7 +8,7 @@ export interface StudentCheck {
   missingMessage: string
   problemDescription: string
   details: string
-  icon: React.ReactNode
+  icon: ElementType
 }
 
 const LEVEL_DETAILS: Record<Exclude<LevelSource, 'none'>, string> = {
@@ -24,7 +25,7 @@ export const getChecks = (levelSource: LevelSource): StudentCheck[] => [
     missingMessage: 'devices information',
     problemDescription: 'All students are missing information on which devices they have.',
     details: 'Ask about available devices. Export from the phase where collected.',
-    icon: <Laptop className='h-4 w-4' />,
+    icon: Laptop,
   },
   ...(levelSource === 'none'
     ? []
@@ -35,7 +36,7 @@ export const getChecks = (levelSource: LevelSource): StudentCheck[] => [
           missingMessage: 'a level',
           problemDescription: 'All students are missing a level.',
           details: LEVEL_DETAILS[levelSource],
-          icon: <Star className='h-4 w-4' />,
+          icon: Star,
         },
       ]),
 ]

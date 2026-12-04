@@ -169,7 +169,7 @@ func (suite *TeamServiceTestSuite) TestImportTeamsUpdatesExistingTeamsAndReplace
 	apollo := suite.teamsByName(coursePhaseID)["Apollo"]
 	_, err := suite.queries.CreateMatchingConstraint(suite.suiteCtx, db.CreateMatchingConstraintParams{
 		ID: uuid.New(), CoursePhaseID: coursePhaseID, TeamIds: []uuid.UUID{apollo.ID}, AttributeKey: "device",
-		Operator: "eq", AttributeValue: "MacBook", MinCount: int4(new(1)), Hard: true, Weight: 10, Origin: "matching", Active: true,
+		Operator: "eq", AttributeValue: "MacBook", MinCount: matching.Int4(new(1)), Hard: true, Weight: 10, Origin: "matching", Active: true,
 	})
 	suite.Require().NoError(err)
 

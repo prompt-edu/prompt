@@ -363,7 +363,7 @@ func (s *MatchingService) sendPublishMails(ctx context.Context, authHeader strin
 	keys := make([]string, 0)
 	for _, mail := range mails {
 		placeholders := mailPlaceholders(mail.place, teams, config.ShowWaitlistPosition, waitlistTotal)
-		placeholders["phaseName"] = phaseName
+		placeholders["coursePhaseName"] = phaseName
 		key := mail.template + "|" + placeholders["teamName"] + "|" + placeholders["placement"]
 		if groups[key] == nil {
 			groups[key] = &group{template: mail.template, placeholders: placeholders}

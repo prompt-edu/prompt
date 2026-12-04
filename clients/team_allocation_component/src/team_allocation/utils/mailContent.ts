@@ -1,6 +1,6 @@
 // The mail editor sets the saved HTML when it loads and reports it back rewritten (for example with
 // class="text-node"). That first report stands for the saved template, so whenever the editor reports
-// it again, the saved HTML is kept and the setup does not count it as a change.
+// it again, the saved HTML is kept and the settings do not count it as a change.
 export const createMailContentMapper = (saved: string) => {
   let loaded: string | undefined
   return (value: string): string => {

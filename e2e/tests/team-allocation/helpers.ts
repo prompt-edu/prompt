@@ -1,7 +1,7 @@
-import { APIRequestContext, APIResponse } from '@playwright/test'
-import { apiContextFor } from '../../src/fixtures/api'
-import { BASE_URL, TEAM_ALLOCATION_API } from '../../src/env'
+import type { APIRequestContext, APIResponse } from '@playwright/test'
 import { getMailpitMessages } from '../../src/data/mailpit'
+import { BASE_URL, TEAM_ALLOCATION_API } from '../../src/env'
+import { apiContextFor } from '../../src/fixtures/api'
 
 export interface Team {
   id: string
@@ -166,7 +166,11 @@ export async function getMatchingConfig(
   phaseId: string,
 ): Promise<MatchingConfigInput> {
   const res = await ok(await api.get(phaseUrl(phaseId, 'matching/config')), 'GET config')
-  const { lotSeed: _lotSeed, updatedAt: _updatedAt, ...input } = (await res.json()) as MatchingConfig
+  const {
+    lotSeed: _lotSeed,
+    updatedAt: _updatedAt,
+    ...input
+  } = (await res.json()) as MatchingConfig
   return input
 }
 

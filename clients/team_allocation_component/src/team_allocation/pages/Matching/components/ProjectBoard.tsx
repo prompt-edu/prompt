@@ -189,7 +189,7 @@ export const ProjectBoard = () => {
       <div className='py-6 text-center text-sm text-muted-foreground'>
         {workspace.teams.length
           ? 'No project matches the current filter.'
-          : 'There are no projects yet. Add them in Setup.'}
+          : 'There are no projects yet. Add them in Settings.'}
       </div>
     )
   }

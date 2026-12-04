@@ -1,10 +1,10 @@
-import { authFile, expect, test } from '../../src/fixtures/auth'
-import { TeamMatchingPage } from '../../src/pages/TeamMatchingPage'
 import {
   FULL_COURSE_STUDENT,
   SEEDED_COURSES,
   TEAM_ALLOCATION_PHASES,
 } from '../../src/data/constants'
+import { authFile, expect, test } from '../../src/fixtures/auth'
+import { TeamMatchingPage } from '../../src/pages/TeamMatchingPage'
 import { asLecturer, createTeam, resetMatching } from './helpers'
 
 const PHASE_ID = TEAM_ALLOCATION_PHASES.live

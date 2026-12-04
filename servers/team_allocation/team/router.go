@@ -118,7 +118,7 @@ func (s *TeamsService) getTeamByID(c *gin.Context) {
 	}
 
 	if matching.IsStudentOnly(c) {
-		published, err := s.IsPublished(c, coursePhaseID)
+		published, err := s.matching.IsPublished(c, coursePhaseID)
 		if err != nil {
 			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return

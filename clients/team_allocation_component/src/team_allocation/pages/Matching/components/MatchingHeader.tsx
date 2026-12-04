@@ -1,4 +1,5 @@
 import {
+  Alert,
   Badge,
   Button,
   Checkbox,
@@ -10,6 +11,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@tumaet/prompt-ui-components'
+import { AlertTriangle, Info } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Actor } from '../../../interfaces/matching'
 import {
@@ -19,15 +21,8 @@ import {
 } from '../../../network/matching/useMatching'
 import { plural } from '../../../utils/plural'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
-import { canPublish, constraintsChangedSinceRun, workspaceState } from '../utils/status'
+import { canPublish, constraintsChangedSinceRun, TONE_CLASS, workspaceState } from '../utils/status'
 import { type Density, useMatchingUiStore } from '../zustand/useMatchingUiStore'
-
-const TONE_CLASS = {
-  info: 'border-transparent bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-  neutral: '',
-  warning: 'border-transparent bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  ok: 'border-transparent bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
-}
 
 const MAX_AVATARS = 5
 
@@ -67,17 +62,16 @@ const Banner = ({
   tone?: 'info' | 'warning'
   children: ReactNode
 }) => (
-  <div
+  <Alert
     role='status'
     className={cn(
-      'flex flex-wrap items-center gap-2.5 rounded-lg px-3 py-2 text-[13px]',
-      tone === 'info'
-        ? 'bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200'
-        : 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
+      'flex flex-wrap items-center gap-2.5 py-2 [&>svg]:static [&>svg~*]:pl-0',
+      tone === 'warning' && 'border-amber-300 text-amber-800 dark:text-amber-200',
     )}
   >
+    {tone === 'info' ? <Info className='size-4' /> : <AlertTriangle className='size-4' />}
     {children}
-  </div>
+  </Alert>
 )
 
 /** Title, state, presence and the main actions, then the banners and the board tools. */
@@ -102,7 +96,7 @@ export const MatchingHeader = ({ streamStatus }: { streamStatus: StreamStatus })
   return (
     <>
       <div className='flex flex-wrap items-center gap-2'>
-        <h1 className='text-2xl font-bold tracking-tight'>Team Matching</h1>
+        <h1 className='text-4xl font-bold'>Team Matching</h1>
         <Badge variant='outline' className={TONE_CLASS[state.tone]} title={state.title}>
           {state.label}
         </Badge>
@@ -218,7 +212,8 @@ export const MatchingHeader = ({ streamStatus }: { streamStatus: StreamStatus })
       {!runActive && constraintsChangedSinceRun(workspace) && (
         <Banner>
           <span>
-            Constraints or setup changed since the last run. Distribute teams again to apply them.
+            Constraints or settings changed since the last run. Distribute teams again to apply
+            them.
           </span>
           <Button size='sm' variant='outline' onClick={openDistribute}>
             Distribute Teams

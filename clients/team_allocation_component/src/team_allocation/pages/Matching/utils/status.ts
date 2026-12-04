@@ -1,6 +1,18 @@
 import type { Workspace } from '../../../interfaces/matching'
 import { plural } from '../../../utils/plural'
 
+const AMBER = 'border-transparent bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+
+// Badge colors of the matching pages. Soft and hard are the states of a constraint.
+export const TONE_CLASS = {
+  ok: 'border-transparent bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
+  info: 'border-transparent bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+  neutral: '',
+  warning: AMBER,
+  soft: AMBER,
+  hard: 'border-transparent bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
+}
+
 export interface StateBadge {
   label: string
   tone: 'info' | 'neutral' | 'warning' | 'ok'
@@ -46,7 +58,7 @@ export const workspaceState = (
   return { label: 'Published', tone: 'ok', title: 'Students see their team.' }
 }
 
-/** Constraints or setup changed after the last run started. */
+/** Constraints or settings changed after the last run started. */
 export const constraintsChangedSinceRun = (
   workspace: Pick<Workspace, 'constraintsChangedAt' | 'lastRunAt'>,
 ): boolean =>

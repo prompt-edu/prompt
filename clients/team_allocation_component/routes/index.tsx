@@ -1,12 +1,12 @@
 import { type ExtendedRouteObject, LECTURER_ROLES, Role } from '@tumaet/prompt-shared-state'
 import { Navigate, useParams } from 'react-router-dom'
-import MatchingPage from '../src/team_allocation/pages/Matching/MatchingPage'
-import { SetupPage } from '../src/team_allocation/pages/Setup/SetupPage'
+import { MatchingPage } from '../src/team_allocation/pages/Matching/MatchingPage'
+import { SettingsPage } from '../src/team_allocation/pages/Settings/SettingsPage'
+import { StatisticsPage } from '../src/team_allocation/pages/Statistics/StatisticsPage'
 import { StudentSurveyPage } from '../src/team_allocation/pages/StudentSurvey/StudentSurveyPage'
-import { SurveyStatisticsPage } from '../src/team_allocation/pages/SurveyStatistics/SurveyStatisticsPage'
 import { TeamAllocationParticipantsPage } from '../src/team_allocation/pages/TeamAllocationParticipantsPage/TeamAllocationParticipantsPage'
 
-// Settings became Setup and Allocations became Matching, so old links keep working
+// Allocations became Matching, so old links keep working
 const RedirectTo = ({ page }: { page: string }) => {
   const { courseId, phaseId } = useParams<{ courseId: string; phaseId: string }>()
   return <Navigate to={`/management/course/${courseId}/${phaseId}/${page}`} replace />
@@ -19,18 +19,13 @@ const routes: ExtendedRouteObject[] = [
     requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER, Role.COURSE_STUDENT],
   },
   {
+    path: '/participants',
+    element: <TeamAllocationParticipantsPage />,
+    requiredPermissions: LECTURER_ROLES,
+  },
+  {
     path: '/matching',
     element: <MatchingPage />,
-    requiredPermissions: LECTURER_ROLES,
-  },
-  {
-    path: '/setup',
-    element: <SetupPage />,
-    requiredPermissions: LECTURER_ROLES,
-  },
-  {
-    path: '/settings',
-    element: <RedirectTo page='setup' />,
     requiredPermissions: LECTURER_ROLES,
   },
   {
@@ -39,13 +34,13 @@ const routes: ExtendedRouteObject[] = [
     requiredPermissions: LECTURER_ROLES,
   },
   {
-    path: '/participants',
-    element: <TeamAllocationParticipantsPage />,
+    path: '/statistics',
+    element: <StatisticsPage />,
     requiredPermissions: LECTURER_ROLES,
   },
   {
-    path: '/statistics',
-    element: <SurveyStatisticsPage />,
+    path: '/settings',
+    element: <SettingsPage />,
     requiredPermissions: LECTURER_ROLES,
   },
 ]

@@ -900,9 +900,9 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "unsaved changes",
+                        "description": "code unsaved_changes",
                         "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
+                            "$ref": "#/definitions/matching.conflictResponse"
                         }
                     },
                     "502": {
@@ -1149,9 +1149,9 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "stale, or the run has no proposal",
+                        "description": "code stale, or the run has no proposal",
                         "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
+                            "$ref": "#/definitions/matching.conflictResponse"
                         }
                     }
                 }
@@ -2632,6 +2632,17 @@ const docTemplate = `{
                 "SkillLevelVeryGood"
             ]
         },
+        "matching.conflictResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
         "matchingDTO.Actor": {
             "type": "object",
             "properties": {
@@ -2662,6 +2673,9 @@ const docTemplate = `{
         },
         "matchingDTO.ApplyRunRequest": {
             "type": "object",
+            "required": [
+                "runId"
+            ],
             "properties": {
                 "force": {
                     "type": "boolean"

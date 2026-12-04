@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching/engine"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 )
 
@@ -121,12 +122,12 @@ func ValidateConstraintInput(input matchingDTO.ConstraintInput, phaseTeams map[u
 	if err := checkKey(input.AttributeKey); err != nil {
 		return input, err
 	}
-	switch input.Operator {
-	case "eq", "neq":
+	switch engine.Operator(input.Operator) {
+	case engine.OpEq, engine.OpNeq:
 		if input.AttributeKey != keyTeamSize && input.Value == "" {
 			return input, invalid("value is required")
 		}
-	case "gte", "lte":
+	case engine.OpGte, engine.OpLte:
 		if _, err := strconv.ParseFloat(input.Value, 64); err != nil && input.AttributeKey != keyTeamSize {
 			return input, invalid("value must be a number for %s", input.Operator)
 		}

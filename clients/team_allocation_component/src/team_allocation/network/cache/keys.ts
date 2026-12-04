@@ -19,6 +19,8 @@ export const teamAllocationKeys = {
     workspace: (phaseId: Id) => ['team_allocation_matching_workspace', phaseId] as const,
     run: (phaseId: Id) => ['team_allocation_matching_run', phaseId] as const,
     publishPreview: (phaseId: Id) => ['team_allocation_matching_publish_preview', phaseId] as const,
+    // Names the ops mutation, so a refetch can wait until no change is in flight
+    ops: (phaseId: Id) => ['team_allocation_matching_ops', phaseId] as const,
     myPlacement: (phaseId: Id) => ['team_allocation_matching_my_placement', phaseId] as const,
     waitlist: (phaseId: Id) => ['team_allocation_matching_waitlist', phaseId] as const,
   },

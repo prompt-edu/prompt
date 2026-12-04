@@ -6,7 +6,7 @@ const inRange = (value: number, min: number, max: number): boolean =>
 const validTopK = (topK: number) => inRange(topK, 1, Number.MAX_SAFE_INTEGER)
 const validWeight = (weight: number) => inRange(weight, 0, 100)
 
-// The fields the setup shows; a hidden one is neither checked nor taken from the form
+// The fields the settings show; a hidden one is neither checked nor taken from the form
 const asksTopK = (config: MatchingConfigInput) =>
   config.surveyEnabled && config.preferenceMode === 'top_k'
 const usesPreferences = (config: MatchingConfigInput) =>

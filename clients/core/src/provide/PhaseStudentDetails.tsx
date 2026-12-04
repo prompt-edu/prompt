@@ -1,6 +1,6 @@
 import { StudentCoursePhaseEnrollment } from '@core/managementConsole/shared/components/StudentDetail/StudentCoursePhaseEnrollment'
 import { useStudentEnrollments } from '@core/network/hooks/useStudentEnrollments'
-import { TooltipProvider } from '@tumaet/prompt-ui-components'
+import { Card, TooltipProvider } from '@tumaet/prompt-ui-components'
 import { Loader2 } from 'lucide-react'
 import { getEarlierPhases } from './phaseStudentDetailsUtils'
 
@@ -24,23 +24,30 @@ export function PhaseStudentDetails({
   const phases = getEarlierPhases(courseEnrollment?.coursePhases ?? [], coursePhaseId)
 
   if (enrollments.isLoading) return <Loader2 className='h-4 w-4 animate-spin' />
-  if (!courseEnrollment) return null
+  if (!courseEnrollment || phases.length === 0) return null
 
   return (
     <TooltipProvider>
-      <div className='w-full'>
-        {phases.map((phase, index) => (
-          <StudentCoursePhaseEnrollment
-            key={phase.coursePhaseId}
-            coursePhaseEnrollment={phase}
-            courseEnrollment={courseEnrollment}
-            studentId={studentId}
-            courseId={courseId}
-            current={false}
-            showLine={index === phases.length - 1}
-          />
-        ))}
-      </div>
+      <Card className='flex flex-col gap-2.5 p-3'>
+        <h3 className='text-sm font-semibold'>Earlier phases</h3>
+        <p className='-mt-1.5 text-xs text-muted-foreground'>
+          What the student did in this course before this phase
+        </p>
+        {/* Every phase brings its own bottom margin, the card padding is enough after the last one */}
+        <div className='-mb-[0.85rem] w-full'>
+          {phases.map((phase, index) => (
+            <StudentCoursePhaseEnrollment
+              key={phase.coursePhaseId}
+              coursePhaseEnrollment={phase}
+              courseEnrollment={courseEnrollment}
+              studentId={studentId}
+              courseId={courseId}
+              current={false}
+              showLine={index === phases.length - 1}
+            />
+          ))}
+        </div>
+      </Card>
     </TooltipProvider>
   )
 }

@@ -10,26 +10,30 @@ PROMPT does the matching itself. You no longer need the external TEASE tool.
 
 The phase has these pages:
 
-- **Setup** - survey, matching rules, projects, and mail templates
-- **Matching** - the live board where you place students
 - **Participants** - the students of the phase and their pass status
-- **Survey Statistics** - answers of the survey (only visible when the survey is on)
+- **Matching** - the live board where you place students
+- **Statistics** - the state of the current matching, plus the survey answers when the survey is on
+- **Settings** - survey and skills, matching rules, projects, and mail settings
 
-> The old **Settings** and **Allocations** pages are replaced by **Setup** and **Matching**. Existing allocations and TEASE drafts are carried over automatically.
+> The old **Allocations** page is replaced by **Matching**. Existing allocations and TEASE drafts are carried over automatically.
 
 ---
 
-## 🛠️ Setup
+## 🛠️ Settings
 
-### Survey
+Every change on this page is saved on its own a moment after you make it. A status at the bottom right says **Saving...**, **All changes saved**, or why a value was not saved (for example a weight above 100). Skills, projects, and the survey timeframe save the same way.
 
-The survey is optional. With the survey off, students see no form and the matching only uses data from earlier phases.
+Missing configuration and missing data from earlier phases (for example students without a level) are listed once, at the top of the page.
+
+### Survey and Skills
+
+The survey is optional. With the survey off, students see no form and the matching only uses data from earlier phases. Team rankings and skills exist only in the survey, so their settings appear only while the survey is on.
 
 | Setting | Meaning |
 | --- | --- |
 | **Ask students** | Turns the survey on or off. The phase needs a survey timeframe only when the survey is on. |
 | **Team ranking** | **None**: students rank nothing. **Top k**: each student ranks exactly _k_ teams (or all teams if there are fewer). **All**: each student ranks every team. |
-| **Skill self-assessment** | Students rate themselves in the skills you define in Setup. With this off, the survey asks for no skills. |
+| **Skill self-assessment** | Students rate themselves in the skills listed right below the switch, where you add, rename, and delete them. With this off, the survey asks for no skills. |
 
 Use a ranking when student wishes should drive the matching (for example 70 students and 10 projects). Switch the survey off when the teams' needs drive it (for example 1000 students and 150 teams).
 
@@ -94,13 +98,13 @@ Borealis,4-5,,1,
 
 Projects are matched by name, ignoring case. An existing project keeps its identity and gets the sizes and the single-project constraints from the CSV.
 
-### Skills and Tutors
+### Tutors
 
-Skills (for the survey) and tutors (staff you assign to teams) are managed in Setup as before. Tutors can be imported from a course or from the course staff.
+Tutors (staff you assign to teams) are managed with the projects. They can be imported from a course or from the course staff.
 
-### Mail Templates
+### Mail Settings
 
-Two templates control the mails sent on publish. Both support the usual placeholders such as `{{firstName}}`, `{{phaseName}}`, and `{{coursePhaseLink}}`, plus:
+Two templates, in the tabs **Publish** and **Change**, control the mails sent on publish. When the course has no reply-to address, the missing-settings box at the top of the page says so, because no mail goes out without it. Set the address in the course settings. Both templates support the usual placeholders such as `{{firstName}}`, `{{coursePhaseName}}`, and `{{coursePhaseLink}}`, plus:
 
 | Placeholder | Value |
 | --- | --- |
@@ -122,23 +126,25 @@ The Matching page is the board where you build the teams.
 - **Columns** are the projects. Each header shows the member count, the size, and a status icon for open constraints.
 - **Density**: **Cards** (one card per student), **Compact** (one line per student, for many teams), and **Table** (one row per project). A search box finds projects or students.
 - **Student cards** show the level badge, two chosen attributes, a lock icon, and the ranked wishes when a survey ran. Hover a card to see which constraints of the project the student counts for.
-- **Detail dialog**: click a student for the profile, earlier phases (assessment, application, notes, history), and the survey answers, next to the decision tools (placement, lock, move with suggestions).
+- **Detail dialog**: click a student for the profile, earlier phases of this course (assessment, application), notes, and the survey answers, next to the decision tools (placement, lock, move with suggestions). The course history appears only when the student took other courses you can see.
 - Drag and drop moves students. A keyboard alternative is available in the dialog.
 
 ### Bottom Panel
 
-- **Students**: the pool of students without a team.
+- **Students**: the pool of students without a team. Search by name and sort by name, level, or missing survey answer. Pool cards follow the **Compact** setting of the board.
 - **Waitlist**: students on the waitlist, in order. Drag to reorder; manually moved positions are marked.
 - **Statistics**: how many students got their first, second, and later choice, and how teams compare.
 
+**Expand** gives the panel more height, **Hide** folds it away.
+
 ### Constraints
 
-**Constraints** opens the summary: a matrix of constraints by project with minimum, maximum, and status. For many projects it shows "met in x of y projects" instead. Each constraint shows its type (**hard** or **soft**) and its **origin**:
+**Constraints** opens the summary: one row per constraint with its count per project, the projects it applies to, its type (**hard**, or **soft** with its weight), and whether the board meets it ("Met in x of y projects", naming the projects that miss it). The team size comes first, then hard and soft constraints. Each constraint shows where it comes from:
 
-- **Project**: set with the project, fixed here.
-- **Matching**: added on this page, which you can edit, switch off, or delete.
+- **From Settings**: the team size and the project constraints, fixed here.
+- **Matching**: added on this page. Switch them off, edit, or delete them in their row.
 
-The builder lets you pick projects, an attribute and value, see how many students match, and set bounds and the hard or soft switch.
+Adding or editing a constraint asks four things: which projects, which students (attribute, operator, value), how many per project (at least, at most), and **hard** (must always hold) or **soft** (met where possible, with a weight). A preview states the rule in one sentence and, on the Matching page, how many students match and in how many projects it is met now.
 
 ### Lock and Exclude
 
@@ -161,6 +167,19 @@ If no solution satisfies all hard rules, PROMPT returns its best attempt and nam
 ### Working Together
 
 Several lecturers can work on the same phase at once. Changes appear for everyone immediately, and the page shows who else is connected. If two people move the same student, the last change wins. After a lost connection the page reloads the current state.
+
+---
+
+## 📊 Statistics
+
+The Statistics page follows the current draft of the Matching page:
+
+- how many students are placed, on the waitlist, or still without a project
+- projects, seats, and free seats
+- how many constraints are met
+- the team composition per project for one attribute (for example gender or level)
+
+With the survey on, the page adds the survey answers below: who answered, how popular each team is, and the skill distribution.
 
 ---
 

@@ -16,10 +16,12 @@ The Team Allocation phase matches students to teams natively. The Go service `se
 | `servers/team_allocation/team/import.go` | CSV import of teams, sizes, and project constraints |
 | `servers/team_allocation/db/migration/0012_native_matching.up.sql` | Schema and TEASE data migration |
 | `servers/core/db/migration/0036_team_allocation_optional_inputs.up.sql` | Optional phase inputs in core |
-| `clients/team_allocation_component/src/team_allocation/pages/` | `Setup`, `Matching`, `TeamAllocationParticipantsPage`, `SurveyStatistics`, `StudentSurvey` |
-| `clients/core/src/provide/PhaseStudentDetails.tsx` | Exposed through `core/provide`, used by the student detail dialog |
+| `clients/team_allocation_component/src/team_allocation/pages/` | `TeamAllocationParticipantsPage`, `Matching`, `Statistics`, `Settings`, `StudentSurvey` |
+| `clients/core/src/provide/PhaseStudentDetails.tsx` | Exposed through `core/provide`, used by the student detail dialog. `StudentNotesAndHistory` takes an optional `currentCourseId` that leaves the current course out of the history and hides the history when nothing else remains |
 
-Routes of the client: `''` (student page), `/matching`, `/setup` (`/settings` redirects), `/participants`, `/statistics` (only with the survey on).
+Routes of the client, in sidebar order: `''` (student page), `/participants`, `/matching` (`/allocations` redirects), `/statistics`, `/settings`.
+
+The Settings page saves the matching config on its own: changes are debounced, checked with `validateMatchingConfig`, and sent one after another by `utils/saveQueue.ts`, so a slow request never overwrites a newer value. The survey timeframe saves the same way. The Statistics page reads the matching workspace, so its numbers are the draft; the survey part only loads with the survey on.
 
 ## Data Model
 
@@ -55,7 +57,7 @@ The solver builds a greedy start, improves it with simulated annealing over move
 
 ## Live Collaboration
 
-`POST /matching/ops` applies a batch of ops (`move`, `waitlist`, `lock`, `exclude`, `reset`) in one transaction and bumps the workspace version once. Students named by an op count as changed by hand from that version (`changed_version`).
+`POST /matching/ops` applies a batch of ops (`move`, `waitlist`, `lock`, `exclude`, `reset`) in one transaction and bumps the workspace version once. Students named by an op count as changed by hand from that version (`changed_version`). The route skips the audit log (`audit.Skip()`), because every drag sends ops; save and publish are audited.
 
 `GET /matching/events` is a Server-Sent Events stream with a heartbeat comment every 20 seconds. The client reads it with `fetch` and the normal `Authorization` header. Events:
 
@@ -76,7 +78,7 @@ The client applies an `ops` event when its version is exactly the local one plus
 
 `POST /matching/run` builds the problem from the draft and starts the solver in the background. There is at most one running run per phase (409 otherwise). The latest run is kept in memory, so a restart only costs one more click.
 
-States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `discarded`. A run is `stale` when teams, constraints, or config changed since it started (compared via `constraints_changed_at`). `POST /matching/run/apply` returns 409 `stale` unless `force` is set. Students whose draft row has `changed_version` above the run's start version keep their place. The rest take the proposal. Applying is one op batch with one new version and a `workspace` event.
+States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `discarded`. A run is `stale` when teams, constraints, or config changed since it started (compared via `constraints_changed_at`). `POST /matching/run/apply` returns 409 with `code: stale` unless `force` is set. Conflicts the client handles carry a `code` (`stale`, `unsaved_changes`) next to the message, so the client never compares message text. A failed core request answers 502 with a generic message; the details stay in the log. Students whose draft row has `changed_version` above the run's start version keep their place. The rest take the proposal. Applying is one op batch with one new version and a `workspace` event.
 
 ## Save and Publish
 

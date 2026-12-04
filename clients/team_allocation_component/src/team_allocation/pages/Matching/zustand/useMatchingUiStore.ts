@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { PoolSort } from '../utils/board'
 import type { Rule } from '../utils/constraints'
 
 export type Density = 'cards' | 'compact' | 'table'
@@ -30,8 +31,11 @@ interface MatchingUiState {
   onlyOpen: boolean
   /** Search of the bottom panel lists. */
   poolSearch: string
+  poolSort: PoolSort
   bottomTab: BottomTab
   bottomOpen: boolean
+  /** Gives the bottom panel more height for working through a large pool. */
+  bottomTall: boolean
   metric: string
   highlight: Highlight | null
   hoverCard: HoverCard | null
@@ -50,8 +54,10 @@ export const useMatchingUiStore = create<MatchingUiState>((set) => ({
   search: '',
   onlyOpen: false,
   poolSearch: '',
+  poolSort: 'name',
   bottomTab: 'students',
   bottomOpen: true,
+  bottomTall: false,
   metric: '',
   highlight: null,
   hoverCard: null,

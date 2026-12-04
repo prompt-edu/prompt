@@ -236,6 +236,11 @@ make test-e2e-down                     # stop the stack and remove volumes
 - Student main pages: Place key actions directly, avoid subpage navigation
 - Lecturer main pages: State purpose, show status summary with progress indicators
 - Recommended subpages: Participants, Student Preview, Mailing (optional), Configuration
+- Sidebar order of a phase's subpages: Participants first, then the phase's own pages, Statistics
+  second to last, Settings last. Keep it in `clients/<phase>_component/sidebar/index.tsx`.
+- The settings page is called Settings (route `/settings`, sidebar label and page header). It lists
+  missing configuration once, at the top (`MissingSettings` or `MissingConfig`), and saves changes
+  on its own where that makes sense (debounced, with a visible saving status).
 
 ## Documentation
 

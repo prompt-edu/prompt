@@ -1,6 +1,5 @@
 import { env, parseURL } from '@tumaet/prompt-shared-state'
 import type { Actor, RunStatus } from '../../interfaces/matching'
-import { matchingPath } from './matchingApi'
 import type { VersionedRows } from './workspaceUpdates'
 
 export interface OpsEvent extends VersionedRows {
@@ -40,7 +39,7 @@ export const parseEventBlock = (block: string): MatchingEvent | null => {
 }
 
 const eventsURL = (phaseId: string): string =>
-  `${parseURL(env.TEAM_ALLOCATION_HOST ?? '').replace(/\/$/, '')}${matchingPath(phaseId)}/events`
+  `${parseURL(env.TEAM_ALLOCATION_HOST ?? '').replace(/\/$/, '')}/team-allocation/api/course_phase/${phaseId}/matching/events`
 
 /**
  * Reads the matching event stream until it ends, fails, goes silent or `signal` aborts. Reads the

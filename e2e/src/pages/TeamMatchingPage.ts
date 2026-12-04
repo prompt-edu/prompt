@@ -1,4 +1,4 @@
-import { Page, Locator, expect } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 // /management/course/:courseId/:phaseId/matching - the Team Allocation matching
 // board: one column per project, the pool and the waitlist in the bottom panel,
@@ -30,7 +30,7 @@ export class TeamMatchingPage {
 
   async showTab(tab: 'Students' | 'Waitlist') {
     await this.bottomPanel()
-      .getByRole('button', { name: new RegExp(`^${tab}`) })
+      .getByRole('tab', { name: new RegExp(`^${tab}`) })
       .click()
   }
 

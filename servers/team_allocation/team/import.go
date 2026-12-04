@@ -13,6 +13,7 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching/engine"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 )
@@ -22,10 +23,10 @@ const importedConstraintWeight = 10
 
 var importOperators = []struct {
 	symbol   string
-	operator string
+	operator engine.Operator
 }{
 	// Two-character operators first, so "!=" is not read as "!" followed by "=".
-	{"!=", "neq"}, {">=", "gte"}, {"<=", "lte"}, {"=", "eq"},
+	{"!=", engine.OpNeq}, {">=", engine.OpGte}, {"<=", engine.OpLte}, {"=", engine.OpEq},
 }
 
 type importColumn struct {
@@ -155,7 +156,7 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 func (s *TeamsService) writeImportRow(ctx context.Context, qtx *db.Queries, coursePhaseID, teamID uuid.UUID, row importRow, teamsByName map[string]db.Team) error {
 	if _, ok := teamsByName[strings.ToLower(row.name)]; ok {
 		if err := qtx.UpdateTeam(ctx, db.UpdateTeamParams{
-			ID: teamID, CoursePhaseID: coursePhaseID, Name: row.name, MinSize: int4(row.minSize), MaxSize: int4(row.maxSize),
+			ID: teamID, CoursePhaseID: coursePhaseID, Name: row.name, MinSize: matching.Int4(row.minSize), MaxSize: matching.Int4(row.maxSize),
 		}); err != nil {
 			return fmt.Errorf("could not update team %q: %w", row.name, err)
 		}
@@ -165,7 +166,7 @@ func (s *TeamsService) writeImportRow(ctx context.Context, qtx *db.Queries, cour
 			return fmt.Errorf("could not replace the constraints of team %q: %w", row.name, err)
 		}
 	} else if err := qtx.CreateTeam(ctx, db.CreateTeamParams{
-		ID: teamID, Name: row.name, CoursePhaseID: coursePhaseID, MinSize: int4(row.minSize), MaxSize: int4(row.maxSize),
+		ID: teamID, Name: row.name, CoursePhaseID: coursePhaseID, MinSize: matching.Int4(row.minSize), MaxSize: matching.Int4(row.maxSize),
 	}); err != nil {
 		return fmt.Errorf("could not create team %q: %w", row.name, err)
 	}
@@ -260,13 +261,13 @@ func parseImportColumn(header string) (importColumn, error) {
 		for _, op := range importOperators {
 			if strings.HasPrefix(header[i:], op.symbol) {
 				column.key = strings.TrimSpace(header[:i])
-				column.operator = op.operator
+				column.operator = string(op.operator)
 				column.value = strings.TrimSpace(header[i+len(op.symbol):])
 				return column, validateColumnKey(column)
 			}
 		}
 	}
-	column.key, column.operator = header, "eq"
+	column.key, column.operator = header, string(engine.OpEq)
 	return column, validateColumnKey(column)
 }
 

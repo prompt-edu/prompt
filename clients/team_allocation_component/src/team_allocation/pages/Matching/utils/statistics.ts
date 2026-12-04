@@ -1,7 +1,7 @@
 import type { MatchingStudent, MatchingTeam, Workspace } from '../../../interfaces/matching'
+import { levelLabel } from '../../../utils/level'
 import { rankOf } from './board'
 
-export const LEVEL_LABELS = ['Very bad', 'Bad', 'Ok', 'Good', 'Very good']
 // Tailwind 500 shades of the getLevelConfig colors, for chart fills
 export const LEVEL_FILLS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6']
 const UNKNOWN_FILL = '#a1a1aa'
@@ -40,7 +40,7 @@ const levelMetric: Metric = {
   key: 'level',
   label: 'Level',
   segments: [
-    ...LEVEL_LABELS.map((label, i) => ({ label, color: LEVEL_FILLS[i] })).reverse(),
+    ...LEVEL_FILLS.map((color, i) => ({ label: levelLabel(i + 1), color })).reverse(),
     { label: 'Unknown', color: UNKNOWN_FILL },
   ],
   segmentOf: (student) => (student.level >= 1 && student.level <= 5 ? 5 - student.level : 5),

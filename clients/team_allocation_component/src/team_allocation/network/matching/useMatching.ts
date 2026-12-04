@@ -2,10 +2,20 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tansta
 import { useToast } from '@tumaet/prompt-ui-components'
 import { useEffect, useState } from 'react'
 import type { ConstraintInput, Op, Workspace } from '../../interfaces/matching'
+import { isNotFound, serverErrorMessage } from '../../utils/serverError'
 import { teamAllocationCache } from '../cache/events'
 import { teamAllocationKeys } from '../cache/keys'
-import { deleteConstraint, saveConstraint } from '../mutations/saveConstraint'
-import { apiErrorMessage, isNotFound, matchingApi } from './matchingApi'
+import { applyMatchingRun } from '../mutations/applyMatchingRun'
+import { closeWaitlist } from '../mutations/closeWaitlist'
+import { deleteConstraint } from '../mutations/deleteConstraint'
+import { discardMatchingRun } from '../mutations/discardMatchingRun'
+import { postMatchingOps } from '../mutations/postMatchingOps'
+import { publishMatching } from '../mutations/publishMatching'
+import { saveConstraint } from '../mutations/saveConstraint'
+import { saveMatching } from '../mutations/saveMatching'
+import { startMatchingRun } from '../mutations/startMatchingRun'
+import { getMatchingWorkspace } from '../queries/getMatchingWorkspace'
+import { getPublishPreview } from '../queries/getPublishPreview'
 import { type MatchingEvent, streamMatchingEvents } from './matchingEvents'
 import {
   applyOptimisticOps,
@@ -18,12 +28,6 @@ import {
   withStartedRun,
 } from './workspaceUpdates'
 
-export const matchingKeys = {
-  workspace: teamAllocationKeys.matching.workspace,
-  publishPreview: teamAllocationKeys.matching.publishPreview,
-  ops: (phaseId: string) => ['team_allocation_matching_ops', phaseId] as const,
-}
-
 type CacheEvent = (queryClient: QueryClient, phaseId: string) => void
 
 export type StreamStatus = 'connecting' | 'live' | 'offline'
@@ -31,19 +35,21 @@ export type StreamStatus = 'connecting' | 'live' | 'offline'
 const RECONNECT_DELAY_MS = 2000
 
 const refreshWorkspace = (queryClient: QueryClient, phaseId: string) =>
-  queryClient.invalidateQueries({ queryKey: matchingKeys.workspace(phaseId) })
+  queryClient.invalidateQueries({ queryKey: teamAllocationKeys.matching.workspace(phaseId) })
 
 const refreshWorkspaceAndPreview: CacheEvent = (queryClient, phaseId) => {
   refreshWorkspace(queryClient, phaseId)
-  queryClient.invalidateQueries({ queryKey: matchingKeys.publishPreview(phaseId) })
+  queryClient.invalidateQueries({ queryKey: teamAllocationKeys.matching.publishPreview(phaseId) })
 }
 
 const applyRows = (queryClient: QueryClient, phaseId: string, rows: VersionedRows) => {
-  const current = queryClient.getQueryData<Workspace>(matchingKeys.workspace(phaseId))
+  const current = queryClient.getQueryData<Workspace>(
+    teamAllocationKeys.matching.workspace(phaseId),
+  )
   if (!current) return
   const outcome = applyVersionedRows(current, rows)
   if (outcome.kind === 'applied') {
-    queryClient.setQueryData(matchingKeys.workspace(phaseId), outcome.workspace)
+    queryClient.setQueryData(teamAllocationKeys.matching.workspace(phaseId), outcome.workspace)
   } else if (outcome.kind === 'gap') {
     refreshWorkspace(queryClient, phaseId)
   }
@@ -54,14 +60,15 @@ const updateWorkspace = (
   phaseId: string,
   update: (workspace: Workspace) => Workspace,
 ) =>
-  queryClient.setQueryData<Workspace>(matchingKeys.workspace(phaseId), (workspace) =>
-    workspace ? update(workspace) : workspace,
+  queryClient.setQueryData<Workspace>(
+    teamAllocationKeys.matching.workspace(phaseId),
+    (workspace) => (workspace ? update(workspace) : workspace),
   )
 
 export const useMatchingWorkspace = (phaseId: string) =>
   useQuery({
-    queryKey: matchingKeys.workspace(phaseId),
-    queryFn: () => matchingApi.getWorkspace(phaseId),
+    queryKey: teamAllocationKeys.matching.workspace(phaseId),
+    queryFn: () => getMatchingWorkspace(phaseId),
     enabled: phaseId !== '',
     // The event stream keeps it current
     refetchOnWindowFocus: false,
@@ -75,7 +82,7 @@ export const useMatchingEvents = (phaseId: string): StreamStatus => {
   useEffect(() => {
     if (!phaseId) return
     const controller = new AbortController()
-    const key = matchingKeys.workspace(phaseId)
+    const key = teamAllocationKeys.matching.workspace(phaseId)
     let connects = 0
     // Events can arrive before the first load, and that load may already be older than them
     let early: EarlyEvents | null = queryClient.getQueryData(key) ? null : NO_EARLY_EVENTS
@@ -169,10 +176,10 @@ export const useMatchingOps = (phaseId: string) => {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   return useMutation({
-    mutationKey: matchingKeys.ops(phaseId),
-    mutationFn: (ops: Op[]) => matchingApi.postOps(phaseId, ops),
+    mutationKey: teamAllocationKeys.matching.ops(phaseId),
+    mutationFn: (ops: Op[]) => postMatchingOps(phaseId, ops),
     onMutate: async (ops) => {
-      const key = matchingKeys.workspace(phaseId)
+      const key = teamAllocationKeys.matching.workspace(phaseId)
       // A refetch landing now would drop the optimistic rows, so cancel it and fetch again after
       const refetch = queryClient.isFetching({ queryKey: key }) > 0
       await queryClient.cancelQueries({ queryKey: key })
@@ -186,7 +193,7 @@ export const useMatchingOps = (phaseId: string) => {
     onError: (error) => {
       toast({
         title: 'Change not saved',
-        description: apiErrorMessage(error),
+        description: serverErrorMessage(error),
         variant: 'destructive',
       })
       refreshWorkspace(queryClient, phaseId)
@@ -207,7 +214,11 @@ const useWorkspaceMutation = <TInput, TResult>(
     mutationFn,
     onSuccess: () => changed(queryClient, phaseId),
     onError: (error) =>
-      toast({ title: failureTitle, description: apiErrorMessage(error), variant: 'destructive' }),
+      toast({
+        title: failureTitle,
+        description: serverErrorMessage(error),
+        variant: 'destructive',
+      }),
   })
 }
 
@@ -215,12 +226,12 @@ export const useStartRun = (phaseId: string) => {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   return useMutation({
-    mutationFn: () => matchingApi.startRun(phaseId),
+    mutationFn: () => startMatchingRun(phaseId),
     onSuccess: (run) => updateWorkspace(queryClient, phaseId, (ws) => withStartedRun(ws, run)),
     onError: (error) => {
       toast({
         title: 'Could not start',
-        description: apiErrorMessage(error),
+        description: serverErrorMessage(error),
         variant: 'destructive',
       })
       refreshWorkspace(queryClient, phaseId)
@@ -233,33 +244,33 @@ export const useApplyRun = (phaseId: string) => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ runId, force }: { runId: string; force: boolean }) =>
-      matchingApi.applyRun(phaseId, runId, force),
+      applyMatchingRun(phaseId, runId, force),
     onSuccess: () => refreshWorkspace(queryClient, phaseId),
   })
 }
 
 export const useDiscardRun = (phaseId: string) =>
-  useWorkspaceMutation(phaseId, () => matchingApi.discardRun(phaseId), 'Could not discard')
+  useWorkspaceMutation(phaseId, () => discardMatchingRun(phaseId), 'Could not discard')
 
 export const useSaveMatching = (phaseId: string) =>
   useWorkspaceMutation(
     phaseId,
-    () => matchingApi.save(phaseId),
+    () => saveMatching(phaseId),
     'Could not save',
     teamAllocationCache.matchingSaved,
   )
 
 export const usePublishPreview = (phaseId: string, enabled: boolean) =>
   useQuery({
-    queryKey: matchingKeys.publishPreview(phaseId),
-    queryFn: () => matchingApi.getPublishPreview(phaseId),
+    queryKey: teamAllocationKeys.matching.publishPreview(phaseId),
+    queryFn: () => getPublishPreview(phaseId),
     enabled: enabled && phaseId !== '',
   })
 
 export const usePublishMatching = (phaseId: string) =>
   useWorkspaceMutation(
     phaseId,
-    (sendMail: boolean) => matchingApi.publish(phaseId, sendMail),
+    (sendMail: boolean) => publishMatching(phaseId, sendMail),
     'Could not publish',
     teamAllocationCache.matchingPublished,
   )
@@ -267,7 +278,7 @@ export const usePublishMatching = (phaseId: string) =>
 export const useCloseWaitlist = (phaseId: string) =>
   useWorkspaceMutation(
     phaseId,
-    () => matchingApi.closeWaitlist(phaseId),
+    () => closeWaitlist(phaseId),
     'Could not close',
     (queryClient, id) => {
       refreshWorkspaceAndPreview(queryClient, id)
@@ -286,7 +297,7 @@ export const useSaveConstraint = (phaseId: string) => {
       if (!isNotFound(error)) {
         toast({
           title: 'Constraint not saved',
-          description: apiErrorMessage(error),
+          description: serverErrorMessage(error),
           variant: 'destructive',
         })
         return

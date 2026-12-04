@@ -18,9 +18,9 @@ import {
 } from '@tumaet/prompt-ui-components'
 import { type ReactNode, useMemo, useState } from 'react'
 import type { ApplyResult, RunStatus } from '../../../interfaces/matching'
-import { apiErrorMessage, isConflict } from '../../../network/matching/matchingApi'
 import { useApplyRun, useDiscardRun, useStartRun } from '../../../network/matching/useMatching'
 import { plural } from '../../../utils/plural'
+import { isConflict, serverErrorMessage } from '../../../utils/serverError'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import { placementOrigin, studentName } from '../utils/board'
 import { compareProposal, RANK_BUCKETS } from '../utils/proposal'
@@ -65,7 +65,7 @@ export const DistributeDialog = () => {
         onError: (error) =>
           isConflict(error, 'stale')
             ? setConfirmStale(true)
-            : setApplyError(apiErrorMessage(error)),
+            : setApplyError(serverErrorMessage(error)),
       },
     )
   }
@@ -146,7 +146,7 @@ export const DistributeDialog = () => {
     body = confirmStale ? (
       <Alert variant='destructive'>
         <AlertDescription>
-          Constraints, setup or projects changed while the run was going. The proposal does not
+          Constraints, settings or projects changed while the run was going. The proposal does not
           reflect them. Apply it anyway?
         </AlertDescription>
       </Alert>
@@ -155,7 +155,7 @@ export const DistributeDialog = () => {
         {run.stale && (
           <Alert>
             <AlertDescription>
-              Constraints or setup changed since this run started. The proposal is outdated.
+              Constraints or settings changed since this run started. The proposal is outdated.
             </AlertDescription>
           </Alert>
         )}

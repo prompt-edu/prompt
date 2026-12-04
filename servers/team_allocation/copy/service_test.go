@@ -42,8 +42,9 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	}
 	constraint([]uuid.UUID{apollo}, "device", "project")
 	constraint([]uuid.UUID{}, "gender", "project")
-	constraint([]uuid.UUID{hermes}, skillKey, "project")
-	constraint([]uuid.UUID{hermes}, "nationality", "matching")
+	constraint([]uuid.UUID{}, skillKey, "project")
+	constraint([]uuid.UUID{hermes}, "level", "project")
+	constraint([]uuid.UUID{}, "nationality", "matching")
 
 	require.NoError(t, NewCopyService(*queries, testDB.Conn).CopyPhase(ctx, source, target))
 
@@ -60,15 +61,7 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 
 	teams, err := queries.GetTeamsByCoursePhase(ctx, target)
 	require.NoError(t, err)
-	require.Len(t, teams, 2)
-	byName := map[string]db.Team{}
-	for _, team := range teams {
-		byName[team.Name] = team
-	}
-	assert.NotEqual(t, apollo, byName["Apollo"].ID)
-	assert.EqualValues(t, 2, byName["Apollo"].MinSize.Int32)
-	assert.EqualValues(t, 4, byName["Apollo"].MaxSize.Int32)
-	assert.False(t, byName["Hermes"].MinSize.Valid)
+	assert.Empty(t, teams, "teams change with every course, so they stay behind")
 
 	copied, err := queries.ListMatchingConstraints(ctx, target)
 	require.NoError(t, err)
@@ -77,6 +70,6 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 		assert.Equal(t, "project", c.Origin)
 		byKey[c.AttributeKey] = c.TeamIds
 	}
-	assert.Equal(t, map[string][]uuid.UUID{"device": {byName["Apollo"].ID}, "gender": {}, copiedSkillKey: {byName["Hermes"].ID}}, byKey,
-		"project constraints point at the copied teams, the one added while matching stays behind")
+	assert.Equal(t, map[string][]uuid.UUID{"gender": {}, copiedSkillKey: {}}, byKey,
+		"only rules for every project come along, not those of single teams or those added while matching")
 }

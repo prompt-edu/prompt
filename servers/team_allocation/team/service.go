@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -95,7 +96,9 @@ func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID,
 
 func validateTeamSize(minSize, maxSize *int) error {
 	if (minSize != nil && *minSize < 0) || (maxSize != nil && *maxSize < 1) ||
-		(minSize != nil && maxSize != nil && *minSize > *maxSize) {
+		(minSize != nil && maxSize != nil && *minSize > *maxSize) ||
+		// The sizes are stored as INT
+		(minSize != nil && *minSize > math.MaxInt32) || (maxSize != nil && *maxSize > math.MaxInt32) {
 		return ErrInvalidTeamSize
 	}
 	return nil

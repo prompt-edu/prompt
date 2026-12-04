@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -139,6 +140,10 @@ func ValidateConstraintInput(input matchingDTO.ConstraintInput, phaseTeams map[u
 	}
 	if (input.Min != nil && *input.Min < 0) || (input.Max != nil && *input.Max < 0) {
 		return input, invalid("min and max must not be negative")
+	}
+	// The counts are stored as INT
+	if (input.Min != nil && *input.Min > math.MaxInt32) || (input.Max != nil && *input.Max > math.MaxInt32) {
+		return input, invalid("min and max are too large")
 	}
 	if input.Min != nil && input.Max != nil && *input.Min > *input.Max {
 		return input, invalid("min must not be larger than max")

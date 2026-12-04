@@ -3,6 +3,7 @@ package teams
 import (
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/google/uuid"
@@ -200,6 +201,7 @@ func (suite *TeamServiceTestSuite) TestTeamSizesAreValidated() {
 	apollo := suite.teamsByName(coursePhaseID)["Apollo"]
 	suite.Equal(5, *apollo.MaxSize)
 	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, new(0)), ErrInvalidTeamSize)
+	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, new(math.MaxInt32+1)), ErrInvalidTeamSize)
 	suite.Require().NoError(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, nil))
 	suite.Nil(suite.teamsByName(coursePhaseID)["Apollo"].MaxSize, "PUT replaces the sizes")
 }

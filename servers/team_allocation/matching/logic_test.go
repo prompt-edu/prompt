@@ -2,6 +2,7 @@ package matching
 
 import (
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/gin-gonic/gin/binding"
@@ -83,6 +84,7 @@ func TestValidateConstraintInput(t *testing.T) {
 		"no bounds":            func(c *matchingDTO.ConstraintInput) { c.Min, c.Max = nil, nil },
 		"negative bound":       func(c *matchingDTO.ConstraintInput) { c.Min = new(-1) },
 		"min above max":        func(c *matchingDTO.ConstraintInput) { c.Min, c.Max = new(3), new(2) },
+		"bound above int32":    func(c *matchingDTO.ConstraintInput) { c.Max = new(math.MaxInt32 + 1) },
 		"weight zero":          func(c *matchingDTO.ConstraintInput) { c.Weight = 0 },
 		"weight above hundred": func(c *matchingDTO.ConstraintInput) { c.Weight = 101 },
 		"team of another phase": func(c *matchingDTO.ConstraintInput) {

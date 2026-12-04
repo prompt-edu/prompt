@@ -4,7 +4,7 @@ sidebar_position: 11
 
 # Team Matching
 
-The Team Allocation phase matches students to teams natively. The Go service `servers/team_allocation` owns the data, the solver, the live collaboration, and the publish flow. The client `clients/team_allocation_component` provides the pages. The external TEASE tool is gone. For the lecturer view see the [user guide](../user/team_allocation.md).
+The Team Allocation phase matches students to teams natively. The Go service `servers/team_allocation` owns the data, the solver, the live collaboration, and the publish flow. The client `clients/team_allocation_component` provides the pages. The external TEASE tool is gone. For the lecturer view see the [user guide](/user/team_allocation).
 
 ## Code Layout
 

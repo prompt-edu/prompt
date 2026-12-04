@@ -25,3 +25,8 @@ declare module '*_component/provide' {
 
   export const StudentDetail: React.ComponentType<any>
 }
+
+// Remote code that core type-checks imports core's own components, so it sees the real exports
+declare module 'core/provide' {
+  export * from '@core/provide'
+}

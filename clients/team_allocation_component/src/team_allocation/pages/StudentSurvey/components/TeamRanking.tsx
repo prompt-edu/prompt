@@ -13,11 +13,21 @@ import { ClipboardList, GripVertical } from 'lucide-react'
 interface TeamRankingProps {
   teamRanking: string[]
   teams: Team[]
+  // Only the first teams of the order count, the rest are not ranked
+  rankedCount: number
   setTeamRanking: (teamRanking: string[]) => void
   disabled: boolean
 }
 
-export const TeamRanking = ({ teamRanking, teams, setTeamRanking, disabled }: TeamRankingProps) => {
+export const TeamRanking = ({
+  teamRanking,
+  teams,
+  rankedCount,
+  setTeamRanking,
+  disabled,
+}: TeamRankingProps) => {
+  const ranksEveryTeam = rankedCount >= teams.length
+
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return
     const newOrder = Array.from(teamRanking)
@@ -36,7 +46,9 @@ export const TeamRanking = ({ teamRanking, teams, setTeamRanking, disabled }: Te
               Team Preferences
             </CardTitle>
             <CardDescription>
-              Rank the teams by your preference (1st is most preferred). Drag and drop to reorder.
+              {ranksEveryTeam
+                ? 'Rank the teams by your preference (1st is most preferred). Drag and drop to reorder.'
+                : `Drag your ${rankedCount} favorite teams to the top, the 1st is most preferred. Only these ${rankedCount} count.`}
             </CardDescription>
           </div>
         </div>
@@ -58,14 +70,14 @@ export const TeamRanking = ({ teamRanking, teams, setTeamRanking, disabled }: Te
                           {...prov.dragHandleProps}
                           className={`flex items-center justify-between p-3 border rounded-lg bg-card transition-colors ${
                             snapshot.isDragging ? 'bg-accent/10' : 'hover:bg-accent/5'
-                          }`}
+                          } ${index >= rankedCount ? 'text-muted-foreground border-dashed' : ''}`}
                         >
                           <div className='flex items-center gap-3'>
                             <Badge
                               variant='outline'
                               className='w-8 h-8 rounded-full flex items-center justify-center p-0'
                             >
-                              {index + 1}
+                              {index < rankedCount ? index + 1 : '-'}
                             </Badge>
                             <span className='font-medium ml-2'>{team.name}</span>
                           </div>

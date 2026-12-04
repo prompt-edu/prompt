@@ -16,9 +16,11 @@ import {
 import dayjs from 'dayjs'
 import { BarChart3, Clock, Star } from 'lucide-react'
 import { useParams } from 'react-router-dom'
+import type { MatchingConfig } from '../../interfaces/matching'
 import type { SurveyStatistics } from '../../interfaces/surveyStatistics'
 import type { SurveyTimeframe } from '../../interfaces/timeframe'
 import { teamAllocationKeys } from '../../network/cache'
+import { getMatchingConfig } from '../../network/queries/getMatchingConfig'
 import { getSurveyStatistics } from '../../network/queries/getSurveyStatistics'
 import { getSurveyTimeframe } from '../../network/queries/getSurveyTimeframe'
 import { SkillDistributionChart } from './components/SkillDistributionChart'
@@ -46,7 +48,7 @@ export const SurveyStatisticsPage = () => {
     isError,
   } = useQuery<SurveyStatistics>({
     queryKey: teamAllocationKeys.survey.statistics(phaseId),
-    queryFn: () => getSurveyStatistics(phaseId!),
+    queryFn: () => getSurveyStatistics(phaseId ?? ''),
     enabled: !!phaseId,
   })
 
@@ -54,11 +56,18 @@ export const SurveyStatisticsPage = () => {
 
   const { data: timeframe } = useQuery<SurveyTimeframe>({
     queryKey: teamAllocationKeys.survey.timeframe(phaseId),
-    queryFn: () => getSurveyTimeframe(phaseId!),
+    queryFn: () => getSurveyTimeframe(phaseId ?? ''),
     enabled: !!phaseId,
   })
 
-  if (isError) {
+  const configQuery = useQuery<MatchingConfig>({
+    queryKey: teamAllocationKeys.matching.config(phaseId),
+    queryFn: () => getMatchingConfig(phaseId ?? ''),
+    enabled: !!phaseId,
+  })
+  const config = configQuery.data
+
+  if (isError || configQuery.isError) {
     return <ErrorPage />
   }
 
@@ -67,13 +76,24 @@ export const SurveyStatisticsPage = () => {
 
   const hasTeamData = (statistics?.teamPopularityStatistics ?? []).length > 0
   const hasSkillData = (statistics?.skillDistributionStatistics ?? []).length > 0
+  const ranksTeams = config?.preferenceMode !== 'none'
+  const teamCount = statistics?.teamPopularityStatistics.length ?? 0
+  const maxRank = config?.preferenceMode === 'top_k' ? Math.min(config.topK, teamCount) : teamCount
 
   return (
     <div className='flex flex-col gap-6'>
       <ManagementPageHeader>Survey Statistics</ManagementPageHeader>
 
-      {isPending ? (
+      {isPending || !config ? (
         <StatisticsSkeleton />
+      ) : !config.surveyEnabled ? (
+        <Alert>
+          <BarChart3 className='h-4 w-4' />
+          <AlertTitle>The survey is turned off</AlertTitle>
+          <AlertDescription>
+            Turn the survey on in the setup to collect team preferences and skills.
+          </AlertDescription>
+        </Alert>
       ) : (
         <>
           {surveyStillOpen && (
@@ -82,7 +102,7 @@ export const SurveyStatisticsPage = () => {
               <AlertTitle>Survey still open</AlertTitle>
               <AlertDescription>
                 Students can respond until{' '}
-                {dayjs(timeframe.surveyDeadline).format('MMM D, YYYY [at] h:mm A')} — these results
+                {dayjs(timeframe.surveyDeadline).format('MMM D, YYYY [at] h:mm A')}. These results
                 are live and will change as more responses come in.
               </AlertDescription>
             </Alert>
@@ -91,50 +111,58 @@ export const SurveyStatisticsPage = () => {
           <SurveySummaryCards
             statistics={statistics}
             participantCount={participations?.participations?.length}
+            showPopularity={ranksTeams}
           />
 
-          <Card>
-            <CardHeader>
-              <CardTitle className='flex items-center gap-2'>
-                <Star className='h-5 w-5' />
-                Team Popularity
-              </CardTitle>
-              <CardDescription>
-                Number of students who ranked each team as one of their top choices — taller bars
-                mean higher demand. Hover or tap a bar for the full rank breakdown.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {hasTeamData ? (
-                <TeamPopularityChart data={statistics.teamPopularityStatistics} />
-              ) : (
-                <div className='h-[300px] flex items-center justify-center text-muted-foreground'>
-                  No team preference data available yet.
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {ranksTeams && (
+            <Card>
+              <CardHeader>
+                <CardTitle className='flex items-center gap-2'>
+                  <Star className='h-5 w-5' />
+                  Team Popularity
+                </CardTitle>
+                <CardDescription>
+                  Number of students who ranked each team as one of their top choices. Taller bars
+                  mean higher demand. Hover or tap a bar for the full rank breakdown.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {hasTeamData ? (
+                  <TeamPopularityChart
+                    data={statistics.teamPopularityStatistics}
+                    maxRank={maxRank}
+                  />
+                ) : (
+                  <div className='h-[300px] flex items-center justify-center text-muted-foreground'>
+                    No team preference data available yet.
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
-          <Card>
-            <CardHeader>
-              <CardTitle className='flex items-center gap-2'>
-                <BarChart3 className='h-5 w-5' />
-                Skill Distribution
-              </CardTitle>
-              <CardDescription>
-                Self-reported proficiency levels across all survey respondents per skill
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {hasSkillData ? (
-                <SkillDistributionChart data={statistics.skillDistributionStatistics} />
-              ) : (
-                <div className='h-[300px] flex items-center justify-center text-muted-foreground'>
-                  No skill data available yet.
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {config.skillsEnabled && (
+            <Card>
+              <CardHeader>
+                <CardTitle className='flex items-center gap-2'>
+                  <BarChart3 className='h-5 w-5' />
+                  Skill Distribution
+                </CardTitle>
+                <CardDescription>
+                  Self-reported proficiency levels across all survey respondents per skill
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {hasSkillData ? (
+                  <SkillDistributionChart data={statistics.skillDistributionStatistics} />
+                ) : (
+                  <div className='h-[300px] flex items-center justify-center text-muted-foreground'>
+                    No skill data available yet.
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </div>

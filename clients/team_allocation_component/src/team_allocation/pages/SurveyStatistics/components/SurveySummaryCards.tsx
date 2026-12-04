@@ -5,6 +5,8 @@ import type { SurveyStatistics, TeamPopularityStats } from '../../../interfaces/
 interface SurveySummaryCardsProps {
   statistics: SurveyStatistics
   participantCount: number | undefined
+  // False when students rank no teams
+  showPopularity: boolean
 }
 
 const getFirstChoiceCount = (team: TeamPopularityStats): number =>
@@ -12,11 +14,15 @@ const getFirstChoiceCount = (team: TeamPopularityStats): number =>
 
 const formatTeamSummary = (team: TeamPopularityStats): string => {
   const firstChoices = getFirstChoiceCount(team)
-  const avgRank = team.avgPreference !== null ? team.avgPreference.toFixed(1) : '—'
+  const avgRank = team.avgPreference !== null ? team.avgPreference.toFixed(1) : '-'
   return `${firstChoices} first ${firstChoices === 1 ? 'choice' : 'choices'} · avg. rank ${avgRank}`
 }
 
-export const SurveySummaryCards = ({ statistics, participantCount }: SurveySummaryCardsProps) => {
+export const SurveySummaryCards = ({
+  statistics,
+  participantCount,
+  showPopularity,
+}: SurveySummaryCardsProps) => {
   const teamStats = statistics.teamPopularityStatistics
 
   const respondentCount = statistics.respondentCount
@@ -59,31 +65,35 @@ export const SurveySummaryCards = ({ statistics, participantCount }: SurveySumma
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-          <CardTitle className='text-sm font-medium'>Most Popular Team</CardTitle>
-          <Star className='h-4 w-4 text-muted-foreground' />
-        </CardHeader>
-        <CardContent>
-          <div className='text-2xl font-bold truncate'>{mostPopular?.teamName ?? '—'}</div>
-          <p className='text-xs text-muted-foreground mt-1'>
-            {mostPopular ? formatTeamSummary(mostPopular) : 'No responses yet'}
-          </p>
-        </CardContent>
-      </Card>
+      {showPopularity && (
+        <>
+          <Card>
+            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+              <CardTitle className='text-sm font-medium'>Most Popular Team</CardTitle>
+              <Star className='h-4 w-4 text-muted-foreground' />
+            </CardHeader>
+            <CardContent>
+              <div className='text-2xl font-bold truncate'>{mostPopular?.teamName ?? '-'}</div>
+              <p className='text-xs text-muted-foreground mt-1'>
+                {mostPopular ? formatTeamSummary(mostPopular) : 'No responses yet'}
+              </p>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-          <CardTitle className='text-sm font-medium'>Least Popular Team</CardTitle>
-          <TrendingDown className='h-4 w-4 text-muted-foreground' />
-        </CardHeader>
-        <CardContent>
-          <div className='text-2xl font-bold truncate'>{leastPopular?.teamName ?? '—'}</div>
-          <p className='text-xs text-muted-foreground mt-1'>
-            {leastPopular ? formatTeamSummary(leastPopular) : 'No responses yet'}
-          </p>
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+              <CardTitle className='text-sm font-medium'>Least Popular Team</CardTitle>
+              <TrendingDown className='h-4 w-4 text-muted-foreground' />
+            </CardHeader>
+            <CardContent>
+              <div className='text-2xl font-bold truncate'>{leastPopular?.teamName ?? '-'}</div>
+              <p className='text-xs text-muted-foreground mt-1'>
+                {leastPopular ? formatTeamSummary(leastPopular) : 'No responses yet'}
+              </p>
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   )
 }

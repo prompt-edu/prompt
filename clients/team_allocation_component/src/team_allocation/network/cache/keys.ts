@@ -12,11 +12,14 @@ export const teamAllocationKeys = {
     timeframe: (phaseId: Id) => ['team_allocation_survey_timeframe', phaseId] as const,
     statistics: (phaseId: Id) => ['team_allocation_survey_statistics', phaseId] as const,
   },
-  // The TEASE page caches the same teams and skills under its own literals
-  tease: {
-    teams: (phaseId: Id) => ['tease_teams', phaseId] as const,
-    skills: (phaseId: Id) => ['tease_skills', phaseId] as const,
-    students: (phaseId: Id) => ['tease_students', phaseId] as const,
+  matching: {
+    config: (phaseId: Id) => ['team_allocation_matching_config', phaseId] as const,
+    attributes: (phaseId: Id) => ['team_allocation_matching_attributes', phaseId] as const,
+    constraints: (phaseId: Id) => ['team_allocation_matching_constraints', phaseId] as const,
+    workspace: (phaseId: Id) => ['team_allocation_matching_workspace', phaseId] as const,
+    run: (phaseId: Id) => ['team_allocation_matching_run', phaseId] as const,
+    publishPreview: (phaseId: Id) => ['team_allocation_matching_publish_preview', phaseId] as const,
+    myPlacement: (phaseId: Id) => ['team_allocation_matching_my_placement', phaseId] as const,
   },
   tutorImport: {
     // Self Team Allocation reads the same endpoint under the same literal, so the entry is shared

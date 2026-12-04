@@ -1,9 +1,16 @@
 import { type ExtendedRouteObject, LECTURER_ROLES, Role } from '@tumaet/prompt-shared-state'
+import { Navigate, useParams } from 'react-router-dom'
+import MatchingPage from '../src/team_allocation/pages/Matching/MatchingPage'
+import { SetupPage } from '../src/team_allocation/pages/Setup/SetupPage'
 import { StudentSurveyPage } from '../src/team_allocation/pages/StudentSurvey/StudentSurveyPage'
-import { SurveySettingsPage } from '../src/team_allocation/pages/SurveySettings/SurveySettingsPage'
 import { SurveyStatisticsPage } from '../src/team_allocation/pages/SurveyStatistics/SurveyStatisticsPage'
-import { TeamAllocationPage } from '../src/team_allocation/pages/TeamAllocation/TeamAllocationPage'
 import { TeamAllocationParticipantsPage } from '../src/team_allocation/pages/TeamAllocationParticipantsPage/TeamAllocationParticipantsPage'
+
+// Settings became Setup and Allocations became Matching, so old links keep working
+const RedirectTo = ({ page }: { page: string }) => {
+  const { courseId, phaseId } = useParams<{ courseId: string; phaseId: string }>()
+  return <Navigate to={`/management/course/${courseId}/${phaseId}/${page}`} replace />
+}
 
 const routes: ExtendedRouteObject[] = [
   {
@@ -12,13 +19,23 @@ const routes: ExtendedRouteObject[] = [
     requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER, Role.COURSE_STUDENT],
   },
   {
+    path: '/matching',
+    element: <MatchingPage />,
+    requiredPermissions: LECTURER_ROLES,
+  },
+  {
+    path: '/setup',
+    element: <SetupPage />,
+    requiredPermissions: LECTURER_ROLES,
+  },
+  {
     path: '/settings',
-    element: <SurveySettingsPage />,
+    element: <RedirectTo page='setup' />,
     requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/allocations',
-    element: <TeamAllocationPage />,
+    element: <RedirectTo page='matching' />,
     requiredPermissions: LECTURER_ROLES,
   },
   {

@@ -1,7 +1,7 @@
-import type { Team } from '@tumaet/prompt-shared-state'
+import type { TeamWithSize } from '../../interfaces/team'
 import { teamAllocationAxiosInstance } from '../teamAllocationServerConfig'
 
-export const getAllTeams = async (coursePhaseID: string): Promise<Team[]> => {
+export const getAllTeams = async (coursePhaseID: string): Promise<TeamWithSize[]> => {
   try {
     return (
       await teamAllocationAxiosInstance.get(

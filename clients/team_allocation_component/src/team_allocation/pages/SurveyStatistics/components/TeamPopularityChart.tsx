@@ -6,6 +6,8 @@ import { StackedBarChart } from './StackedBarChart'
 
 interface TeamPopularityChartProps {
   data: TeamPopularityStats[]
+  // How many ranks a student gives: k for top-k, the team count when every team is ranked
+  maxRank: number
 }
 
 type ChoiceKey = `choice${number}`
@@ -34,7 +36,7 @@ const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
         <span className='h-2.5 w-2.5 shrink-0' />
         <span className='text-muted-foreground'>Avg. choice rank</span>
         <span className='ml-auto pl-4 font-mono font-medium'>
-          {avgPreference !== null ? avgPreference.toFixed(2) : '—'}
+          {avgPreference !== null ? avgPreference.toFixed(2) : '-'}
         </span>
       </div>
       <div className='flex items-center gap-2 mt-0.5'>
@@ -63,10 +65,9 @@ const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
   )
 }
 
-export const TeamPopularityChart = ({ data }: TeamPopularityChartProps) => {
+export const TeamPopularityChart = ({ data, maxRank }: TeamPopularityChartProps) => {
   const { choiceKeys, seriesColors, chartConfig, chartData } = useMemo(() => {
-    const numTeams = data.length
-    const numTopChoices = Math.min(MAX_TOP_CHOICES, numTeams)
+    const numTopChoices = Math.min(MAX_TOP_CHOICES, maxRank)
     const keys = Array.from({ length: numTopChoices }, (_, i) => `choice${i + 1}` as ChoiceKey)
 
     const colors = Object.fromEntries(keys.map((key, i) => [key, TOP_CHOICE_COLORS[i]])) as Record<
@@ -89,7 +90,7 @@ export const TeamPopularityChart = ({ data }: TeamPopularityChartProps) => {
 
     const rows: ChartRow[] = sorted.map((team) => {
       const countsByRank = new Map((team.preferenceCounts ?? []).map((pc) => [pc.rank, pc.count]))
-      const allCounts: PreferenceCount[] = Array.from({ length: numTeams }, (_, i) => ({
+      const allCounts: PreferenceCount[] = Array.from({ length: maxRank }, (_, i) => ({
         rank: i + 1,
         count: countsByRank.get(i + 1) ?? 0,
       }))
@@ -107,7 +108,7 @@ export const TeamPopularityChart = ({ data }: TeamPopularityChartProps) => {
     })
 
     return { choiceKeys: keys, seriesColors: colors, chartConfig: config, chartData: rows }
-  }, [data])
+  }, [data, maxRank])
 
   return (
     <StackedBarChart

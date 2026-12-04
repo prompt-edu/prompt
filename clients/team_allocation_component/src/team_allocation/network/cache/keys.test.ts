@@ -33,10 +33,32 @@ describe('teamAllocationKeys', () => {
     ])
   })
 
-  it('keeps the TEASE caches apart from the settings caches holding the same data', () => {
-    expect(teamAllocationKeys.tease.teams(PHASE)).toEqual(['tease_teams', PHASE])
-    expect(teamAllocationKeys.tease.skills(PHASE)).toEqual(['tease_skills', PHASE])
-    expect(teamAllocationKeys.tease.students(PHASE)).toEqual(['tease_students', PHASE])
+  it('builds the matching keys', () => {
+    expect(teamAllocationKeys.matching.config(PHASE)).toEqual([
+      'team_allocation_matching_config',
+      PHASE,
+    ])
+    expect(teamAllocationKeys.matching.attributes(PHASE)).toEqual([
+      'team_allocation_matching_attributes',
+      PHASE,
+    ])
+    expect(teamAllocationKeys.matching.constraints(PHASE)).toEqual([
+      'team_allocation_matching_constraints',
+      PHASE,
+    ])
+    expect(teamAllocationKeys.matching.workspace(PHASE)).toEqual([
+      'team_allocation_matching_workspace',
+      PHASE,
+    ])
+    expect(teamAllocationKeys.matching.run(PHASE)).toEqual(['team_allocation_matching_run', PHASE])
+    expect(teamAllocationKeys.matching.publishPreview(PHASE)).toEqual([
+      'team_allocation_matching_publish_preview',
+      PHASE,
+    ])
+    expect(teamAllocationKeys.matching.myPlacement(PHASE)).toEqual([
+      'team_allocation_matching_my_placement',
+      PHASE,
+    ])
   })
 
   it('builds the tutor import keys, including the one shared with Self Team Allocation', () => {

@@ -4,12 +4,18 @@ import dayjs from 'dayjs'
 import { AlertTriangle, CheckCircle, CheckCircle2, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import type { SkillLevel, SkillResponse } from '../../../interfaces/skillResponse'
 import type { SurveyForm } from '../../../interfaces/surveyForm'
 import type { SurveyResponse } from '../../../interfaces/surveyResponse'
-import type { TeamPreference } from '../../../interfaces/teamPreference'
 import { teamAllocationCache } from '../../../network/cache'
 import { postSurveyResponse } from '../../../network/mutations/postSurveyResponse'
+import {
+  buildSurveyResponse,
+  hasSubmittedSurvey,
+  initialRanking,
+  isSurveyComplete,
+  rankedTeamCount,
+  type SkillRatings,
+} from '../../../utils/surveyRules'
 import { SkillRanking } from './SkillRanking'
 import { SurveyStatusBar } from './SurveyStatusBar'
 import { TeamRanking } from './TeamRanking'
@@ -26,51 +32,38 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
 
   // Local state for ranking teams and rating skills
   const [teamRanking, setTeamRanking] = useState<string[]>([])
-  const [skillRatings, setSkillRatings] = useState<Record<string, SkillLevel | undefined>>({})
+  const [skillRatings, setSkillRatings] = useState<SkillRatings>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false)
 
   // Store the original data for comparison
   const [initialTeamRanking, setInitialTeamRanking] = useState<string[]>([])
-  const [initialSkillRatings, setInitialSkillRatings] = useState<
-    Record<string, SkillLevel | undefined>
-  >({})
+  const [initialSkillRatings, setInitialSkillRatings] = useState<SkillRatings>({})
+
+  const rankedCount = rankedTeamCount(
+    surveyForm.preferenceMode,
+    surveyForm.topK,
+    surveyForm.teams.length,
+  )
+  const asksSkills = surveyForm.skillsEnabled && surveyForm.skills.length > 0
 
   // When form and response are loaded, initialize the local state.
   useEffect(() => {
     if (!surveyForm) return
 
-    const currentTeamIDs = new Set(surveyForm.teams.map((t) => t.id))
-
-    let newTeamRanking: string[]
-    if (surveyResponse?.teamPreferences?.length) {
-      const sorted = [...surveyResponse.teamPreferences].sort((a, b) => a.preference - b.preference)
-      const savedTeamIDs = sorted.map((pref) => pref.teamID)
-      const savedMatchCurrent =
-        savedTeamIDs.length === surveyForm.teams.length &&
-        savedTeamIDs.every((id) => currentTeamIDs.has(id))
-
-      if (savedMatchCurrent) {
-        newTeamRanking = savedTeamIDs
-      } else {
-        newTeamRanking = surveyForm.teams.map((team) => team.id).sort(() => Math.random() - 0.5)
-      }
-    } else {
-      // We randomize the order in the beginning to avoid bias
-      newTeamRanking = surveyForm.teams.map((team) => team.id).sort(() => Math.random() - 0.5)
-    }
+    // Teams start in a random order to avoid bias
+    const shuffled = surveyForm.teams.map((team) => team.id).sort(() => Math.random() - 0.5)
+    const newTeamRanking = initialRanking(surveyForm, surveyResponse, shuffled)
     setTeamRanking(newTeamRanking)
     setInitialTeamRanking(newTeamRanking)
 
     const currentSkillIDs = new Set(surveyForm.skills.map((s) => s.id))
-    const newSkillRatings: Record<string, SkillLevel | undefined> = {}
-    if (surveyResponse?.skillResponses?.length) {
-      surveyResponse.skillResponses.forEach((sr) => {
-        if (currentSkillIDs.has(sr.skillID)) {
-          newSkillRatings[sr.skillID] = sr.skillLevel
-        }
-      })
-    }
+    const newSkillRatings: SkillRatings = {}
+    surveyResponse?.skillResponses?.forEach((sr) => {
+      if (currentSkillIDs.has(sr.skillID)) {
+        newSkillRatings[sr.skillID] = sr.skillLevel
+      }
+    })
 
     setSkillRatings(newSkillRatings)
     setInitialSkillRatings(newSkillRatings)
@@ -95,42 +88,18 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-
-    // Create team preferences from the ordering.
-    const teamPreferences: TeamPreference[] = teamRanking.map((teamID, index) => ({
-      teamID,
-      preference: index + 1, // rank 1 for the first item, 2 for second, etc.
-    }))
-
-    // Create skill responses from the ratings (include only the ones that are defined).
-    const skillResponses: SkillResponse[] = Object.entries(skillRatings)
-      .filter(([skillLevel]) => skillLevel !== undefined) // only include selected ratings
-      .map(([skillID, skillLevel]) => ({
-        skillID,
-        skillLevel: skillLevel!, // non-null assertion since we filtered out undefined
-      }))
-
-    const response: SurveyResponse = { teamPreferences, skillResponses }
-    updateSurveyResponseMutation.mutate(response)
+    updateSurveyResponseMutation.mutate(buildSurveyResponse(surveyForm, teamRanking, skillRatings))
   }
 
   // Compute status for the top of the page
   let status: 'Not submitted' | 'Submitted' | 'Modified' = 'Not submitted'
-  if (surveyResponse) {
-    // Check if the local states are the same as the initial ones
-    const sameTeamRanking = JSON.stringify(teamRanking) === JSON.stringify(initialTeamRanking)
+  if (hasSubmittedSurvey(surveyForm, surveyResponse)) {
+    const sameTeamRanking =
+      JSON.stringify(teamRanking.slice(0, rankedCount)) ===
+      JSON.stringify(initialTeamRanking.slice(0, rankedCount))
     const sameSkillRatings = JSON.stringify(skillRatings) === JSON.stringify(initialSkillRatings)
-    const skillsSubmitted = Object.values(initialSkillRatings).some(
-      (rating) => rating !== undefined,
-    )
-    status = skillsSubmitted
-      ? sameTeamRanking && sameSkillRatings
-        ? 'Submitted'
-        : 'Modified'
-      : 'Not submitted'
+    status = sameTeamRanking && sameSkillRatings ? 'Submitted' : 'Modified'
   }
-
-  const allSkillsSelected = surveyForm.skills.every((skill) => skillRatings[skill.id] !== undefined)
 
   const now = dayjs()
   const deadlineTime = dayjs(surveyForm.deadline)
@@ -159,21 +128,24 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
           <SurveyStatusBar deadline={surveyForm.deadline} status={status} />
 
           <form onSubmit={handleSubmit} className='space-y-8'>
-            {/* Teams Ranking Section */}
-            <TeamRanking
-              teamRanking={teamRanking}
-              teams={surveyForm.teams}
-              setTeamRanking={setTeamRanking}
-              disabled={!isStudent || updateSurveyResponseMutation.isPending || hasDeadlinePassed}
-            />
+            {rankedCount > 0 && (
+              <TeamRanking
+                teamRanking={teamRanking}
+                teams={surveyForm.teams}
+                rankedCount={rankedCount}
+                setTeamRanking={setTeamRanking}
+                disabled={!isStudent || updateSurveyResponseMutation.isPending || hasDeadlinePassed}
+              />
+            )}
 
-            {/* Skills Rating Section */}
-            <SkillRanking
-              skills={surveyForm.skills}
-              skillRatings={skillRatings}
-              setSkillRatings={setSkillRatings}
-              disabled={!isStudent || updateSurveyResponseMutation.isPending || hasDeadlinePassed}
-            />
+            {asksSkills && (
+              <SkillRanking
+                skills={surveyForm.skills}
+                skillRatings={skillRatings}
+                setSkillRatings={setSkillRatings}
+                disabled={!isStudent || updateSurveyResponseMutation.isPending || hasDeadlinePassed}
+              />
+            )}
 
             {submitError && (
               <Alert variant='destructive' className='mb-4 w-full'>
@@ -196,7 +168,7 @@ export const SurveyFormComponent = ({ surveyForm, surveyResponse, isStudent }: S
               disabled={
                 !isStudent ||
                 updateSurveyResponseMutation.isPending ||
-                !allSkillsSelected ||
+                !isSurveyComplete(surveyForm, teamRanking, skillRatings) ||
                 hasDeadlinePassed
               }
               className='w-full sm:w-auto'

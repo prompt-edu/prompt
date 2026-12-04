@@ -33,7 +33,7 @@ The survey is optional. With the survey off, students see no form and the matchi
 | --- | --- |
 | **Ask students** | Turns the survey on or off. The phase needs a survey timeframe only when the survey is on. |
 | **Team ranking** | **None**: students rank nothing. **Top k**: each student ranks exactly _k_ teams (or all teams if there are fewer). **All**: each student ranks every team. |
-| **Skill self-assessment** | Students rate themselves in the skills listed right below the switch, where you add, rename, and delete them. With this off, the survey asks for no skills. |
+| **Skill self-assessment** | Students rate themselves in the skills listed right below the switch, where you add, rename, and delete them. With this off, the survey asks for no skills, and a warning lists the constraints that need a skill level, because no run can meet them. |
 
 Use a ranking when student wishes should drive the matching (for example 70 students and 10 projects). Switch the survey off when the teams' needs drive it (for example 1000 students and 150 teams).
 
@@ -46,7 +46,7 @@ Use a ranking when student wishes should drive the matching (for example 70 stud
 | **Allow a waitlist** | Off: every student must get a team and the run reports missing seats. On: students without a seat go to an ordered waitlist. |
 | **Who gets a seat first** | Only with a waitlist. **By level**: a higher level gets a seat first, ties are drawn by lot. **By lot**: everyone is equal, the run picks by wishes and needs, and the waitlist order is drawn. The lot uses a fixed seed per phase, so a new run does not reshuffle the order. |
 | **Show waitlist position** | Students see their position ("3 of 12") after you publish. Off: they only see that they are on the waitlist. |
-| **Level source** | Where a student's level (1 to 5, very bad to very good) comes from: the **assessment** of an earlier phase, the **application** score, or **none**. |
+| **Level source** | Where a student's level (1 to 5, very bad to very good) comes from: the **assessment** of an earlier phase, the **application** score, or **none**. With **none**, a warning lists the constraints that need a level. |
 | **Card attributes** | Up to two attributes shown on each student card (for example study program and semester). |
 | **Time limit** | How long a matching run may search, in seconds. |
 

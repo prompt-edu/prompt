@@ -1,4 +1,6 @@
 import {
+  Alert,
+  AlertDescription,
   Card,
   CardContent,
   CardDescription,
@@ -6,6 +8,7 @@ import {
   CardTitle,
   Label,
 } from '@tumaet/prompt-ui-components'
+import { AlertTriangle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { MatchingConfigInput } from '../../../interfaces/matching'
 
@@ -67,3 +70,22 @@ export const SettingRow = ({ id, label, description, children }: SettingRowProps
     <div className='shrink-0'>{children}</div>
   </div>
 )
+
+interface UnusableConstraintsProps {
+  count: number
+  need: string
+  fix: string
+}
+
+// Shown where a setting stops collecting data that active constraints ask for
+export const UnusableConstraints = ({ count, need, fix }: UnusableConstraintsProps) =>
+  count > 0 ? (
+    <Alert className='border-amber-300 text-amber-800 dark:text-amber-200'>
+      <AlertTriangle className='h-4 w-4' />
+      <AlertDescription>
+        {count === 1 ? '1 constraint needs' : `${count} constraints need`} students with {need}, but
+        this phase has none. No matching run can meet {count === 1 ? 'it' : 'them'}: {fix}, or
+        remove {count === 1 ? 'it' : 'them'} under Projects or on the Matching page.
+      </AlertDescription>
+    </Alert>
+  ) : null

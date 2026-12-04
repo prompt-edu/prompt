@@ -11,7 +11,12 @@ import { CalendarClock, MailWarningIcon, Star, Users } from 'lucide-react'
 import { type ElementType, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useDebouncedCallback } from 'use-debounce'
-import type { AttributeDef, MatchingConfig, MatchingConfigInput } from '../../interfaces/matching'
+import type {
+  AttributeDef,
+  Constraint,
+  MatchingConfig,
+  MatchingConfigInput,
+} from '../../interfaces/matching'
 import type { Skill } from '../../interfaces/skill'
 import type { TeamWithSize } from '../../interfaces/team'
 import type { SurveyTimeframe } from '../../interfaces/timeframe'
@@ -20,6 +25,7 @@ import { updateMatchingConfig } from '../../network/mutations/updateMatchingConf
 import { getAllSkills } from '../../network/queries/getAllSkills'
 import { getAllTeams } from '../../network/queries/getAllTeams'
 import { getConfig } from '../../network/queries/getConfig'
+import { getConstraints } from '../../network/queries/getConstraints'
 import { getMatchingAttributes } from '../../network/queries/getMatchingAttributes'
 import { getMatchingConfig } from '../../network/queries/getMatchingConfig'
 import { getMatchingWorkspace } from '../../network/queries/getMatchingWorkspace'
@@ -28,6 +34,7 @@ import { validateMatchingConfig, withValidHiddenFields } from '../../utils/confi
 import { createSaveQueue } from '../../utils/saveQueue'
 import { serverErrorMessage } from '../../utils/serverError'
 import { runStudentDataChecks } from '../../utils/studentDataChecks'
+import { unusableConstraintCounts } from '../../utils/unusableConstraints'
 import { MailSettingsSection } from './components/MailSettingsSection'
 import { MatchingSection } from './components/MatchingSection'
 import { ProjectsSection } from './components/ProjectsSection'
@@ -84,6 +91,10 @@ export const SettingsPage = () => {
   const completenessQuery = useQuery<Record<string, boolean>>({
     queryKey: teamAllocationKeys.config(phaseId),
     queryFn: () => getConfig(phaseId),
+  })
+  const constraintsQuery = useQuery<Constraint[]>({
+    queryKey: teamAllocationKeys.matching.constraints(phaseId),
+    queryFn: () => getConstraints(phaseId),
   })
   const workspaceQuery = useQuery({
     queryKey: teamAllocationKeys.matching.workspace(phaseId),
@@ -184,9 +195,10 @@ export const SettingsPage = () => {
           <ErrorPage onRetry={refetch} description='Could not fetch the settings' />
         )}
       >
-        {() =>
-          current &&
-          timeframeQuery.data && (
+        {() => {
+          if (!current || !timeframeQuery.data) return null
+          const unusable = unusableConstraintCounts(constraintsQuery.data ?? [], current)
+          return (
             <>
               <SurveySection
                 config={current}
@@ -194,17 +206,19 @@ export const SettingsPage = () => {
                 timeframe={timeframeQuery.data}
                 teamCount={teamsQuery.data?.length ?? 0}
                 skills={skillsQuery.data ?? []}
+                unusableSkillConstraints={unusable.skills}
               />
               <MatchingSection
                 config={current}
                 onChange={updateConfig}
                 attributes={attributesQuery.data ?? []}
+                unusableLevelConstraints={unusable.level}
               />
               <ProjectsSection phaseId={phaseId} attributes={attributesQuery.data ?? []} />
               <MailSettingsSection config={current} onChange={updateConfig} />
             </>
           )
-        }
+        }}
       </QueryGate>
       <SaveStatus
         state={saveState}

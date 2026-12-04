@@ -15,7 +15,12 @@ import type {
   SeatPriority,
 } from '../../../interfaces/matching'
 import { TEAM_SIZE_KEY, unknownAttributeLabel } from '../../../utils/constraintFormat'
-import { type ConfigChange, SettingRow, SettingsSection } from './SettingsLayout'
+import {
+  type ConfigChange,
+  SettingRow,
+  SettingsSection,
+  UnusableConstraints,
+} from './SettingsLayout'
 
 const LEVEL_SOURCES: { value: LevelSource; label: string }[] = [
   { value: 'assessment', label: 'Assessment of an earlier phase' },
@@ -34,9 +39,15 @@ interface MatchingSectionProps {
   config: MatchingConfigInput
   onChange: ConfigChange
   attributes: AttributeDef[]
+  unusableLevelConstraints: number
 }
 
-export const MatchingSection = ({ config, onChange, attributes }: MatchingSectionProps) => {
+export const MatchingSection = ({
+  config,
+  onChange,
+  attributes,
+  unusableLevelConstraints,
+}: MatchingSectionProps) => {
   const usesPreferences = config.surveyEnabled && config.preferenceMode !== 'none'
   const cardOptions = attributes.filter((attribute) => attribute.key !== TEAM_SIZE_KEY)
 
@@ -162,6 +173,11 @@ export const MatchingSection = ({ config, onChange, attributes }: MatchingSectio
           </SelectContent>
         </Select>
       </SettingRow>
+      <UnusableConstraints
+        count={unusableLevelConstraints}
+        need='a level'
+        fix='choose a level source'
+      />
 
       <SettingRow
         id='card-attribute-0'

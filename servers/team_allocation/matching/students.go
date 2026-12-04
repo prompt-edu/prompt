@@ -25,7 +25,7 @@ const (
 	keyDevice       = "device"
 	keyLevel        = "level"
 	keyTeamSize     = "teamSize"
-	skillKeyPrefix  = "skill:"
+	SkillKeyPrefix  = "skill:"
 	answerKeyPrefix = "answer:"
 )
 
@@ -136,7 +136,7 @@ func attributeOrder(def matchingDTO.AttributeDef) string {
 	if r, ok := rank[def.Key]; ok {
 		return r
 	}
-	if strings.HasPrefix(def.Key, skillKeyPrefix) {
+	if strings.HasPrefix(def.Key, SkillKeyPrefix) {
 		return "7" + def.Label
 	}
 	return "8" + def.Label
@@ -166,7 +166,7 @@ func buildStudents(
 	skillsActive := config.SurveyEnabled && config.SkillsEnabled
 	if skillsActive {
 		for _, skill := range skills {
-			collector.define(skillKeyPrefix+skill.ID.String(), skill.Name, "level", "survey")
+			collector.define(SkillKeyPrefix+skill.ID.String(), skill.Name, "level", "survey")
 		}
 	}
 
@@ -231,7 +231,7 @@ func buildStudents(
 		if skillsActive {
 			for _, response := range skillsByStudent[student.CourseParticipationID] {
 				if level := skillLevels[response.SkillLevel]; level > 0 {
-					collector.add(&student, skillKeyPrefix+response.SkillID.String(), strconv.Itoa(level), levelLabels[level-1])
+					collector.add(&student, SkillKeyPrefix+response.SkillID.String(), strconv.Itoa(level), levelLabels[level-1])
 				}
 			}
 		}

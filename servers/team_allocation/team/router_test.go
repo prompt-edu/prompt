@@ -222,15 +222,28 @@ func (suite *TeamRouterTestSuite) TestUpdateTeamNameInvalidID() {
 }
 
 func (suite *TeamRouterTestSuite) TestDeleteTeam() {
-	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02"
-	teamID := "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+	coursePhaseID := uuid.New()
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Team Omega"}, coursePhaseID, nil, nil))
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, coursePhaseID, false)
+	suite.Require().NoError(err)
 
-	req, _ := http.NewRequest("DELETE", "/api/course_phase/"+coursePhaseID+"/team/"+teamID, nil)
+	req, _ := http.NewRequest("DELETE", "/api/course_phase/"+coursePhaseID.String()+"/team/"+teams[0].ID.String(), nil)
 	resp := httptest.NewRecorder()
 
 	suite.router.ServeHTTP(resp, req)
 
 	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+}
+
+func (suite *TeamRouterTestSuite) TestDeleteTeamWithSavedMembersConflicts() {
+	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02"
+	req, _ := http.NewRequest("DELETE", "/api/course_phase/"+coursePhaseID+"/team/"+teamBetaID, nil)
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+
+	assert.Equal(suite.T(), http.StatusConflict, resp.Code)
+	assert.JSONEq(suite.T(), `{"error":"team has saved or published members"}`, resp.Body.String())
 }
 
 func (suite *TeamRouterTestSuite) TestDeleteTeamInvalidID() {

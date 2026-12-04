@@ -40,6 +40,8 @@ type importRow struct {
 	minSize     *int
 	maxSize     *int
 	constraints []matchingDTO.ConstraintInput
+	// headers names the CSV column of each constraint, for error messages.
+	headers []string
 }
 
 // ImportTeams creates or updates teams from a CSV with the header name,minSize,maxSize followed by
@@ -93,7 +95,7 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 		if isBlank(record) {
 			continue
 		}
-		row, err := parseImportRow(record, columns)
+		row, err := parseImportRow(record, records[0], columns)
 		if err != nil {
 			addError(line, "%v", err)
 			continue
@@ -115,7 +117,7 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 			input.TeamIDs = []uuid.UUID{teamID}
 			validated, err := matching.ValidateConstraintInput(input, phaseTeams, noKeyCheck)
 			if err != nil {
-				addError(line, "column %s: %s", records[0][3+i], strings.TrimPrefix(err.Error(), matching.ErrInvalidInput.Error()+": "))
+				addError(line, "column %s: %s", row.headers[i], strings.TrimPrefix(err.Error(), matching.ErrInvalidInput.Error()+": "))
 				continue
 			}
 			row.constraints[i] = validated
@@ -275,7 +277,7 @@ func validateColumnKey(column importColumn) error {
 	return nil
 }
 
-func parseImportRow(record []string, columns []importColumn) (importRow, error) {
+func parseImportRow(record []string, header []string, columns []importColumn) (importRow, error) {
 	cell := func(i int) string {
 		if i < len(record) {
 			return strings.TrimSpace(record[i])
@@ -306,8 +308,9 @@ func parseImportRow(record []string, columns []importColumn) (importRow, error) 
 		}
 		minCount, maxCount, err := parseRange(value)
 		if err != nil {
-			return importRow{}, fmt.Errorf("column %d: %w", 4+i, err)
+			return importRow{}, fmt.Errorf("column %s: %w", header[3+i], err)
 		}
+		row.headers = append(row.headers, header[3+i])
 		row.constraints = append(row.constraints, matchingDTO.ConstraintInput{
 			AttributeKey: column.key,
 			Operator:     column.operator,

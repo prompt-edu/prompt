@@ -119,11 +119,14 @@ CREATE TABLE published_placement (
     PRIMARY KEY (course_phase_id, course_participation_id)
 );
 
--- Claims against sending the same publish mail twice.
+-- Claims against sending the same publish mail twice. placement is what the mail told the student:
+-- a team id, 'waitlist' or 'none'. A publish mails everyone whose placement differs from their last
+-- claim, so releasing the claim of a failed mail makes the next publish send it again.
 CREATE TABLE publish_mail (
     course_phase_id         uuid NOT NULL,
     course_participation_id uuid NOT NULL,
     publish_id              uuid NOT NULL,
+    placement               TEXT NOT NULL,
     claimed_at              TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (course_phase_id, course_participation_id, publish_id)
 );
@@ -137,6 +140,12 @@ INSERT INTO published_placement (course_phase_id, course_participation_id, team_
 SELECT a.course_phase_id, a.course_participation_id, a.team_id, a.student_first_name, a.student_last_name, a.updated_at::timestamptz
 FROM allocations a;
 
+-- Students saw these allocations before, so they count as told and only a change mails them.
+INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id, placement, claimed_at)
+SELECT a.course_phase_id, a.course_participation_id, md5(a.course_phase_id::text || ':migration')::uuid, a.team_id::text,
+       a.updated_at::timestamptz
+FROM allocations a;
+
 INSERT INTO matching_workspace (course_phase_id, version, saved_version, last_saved_at, published, last_published_at)
 SELECT a.course_phase_id, 1, 1, MAX(a.updated_at)::timestamptz, TRUE, MAX(a.updated_at)::timestamptz
 FROM allocations a
@@ -147,7 +156,7 @@ GROUP BY a.course_phase_id;
 -- is checked piece by piece and compared as text, so a malformed draft is skipped instead of failing
 -- the migration, and a draft without a single usable entry leaves the draft from the allocations.
 CREATE TEMP TABLE tease_draft_row ON COMMIT DROP AS
-SELECT DISTINCT ON (tw.course_phase_id, student.value #>> '{}')
+SELECT DISTINCT ON (tw.course_phase_id, (student.value #>> '{}')::uuid)
        tw.course_phase_id,
        (student.value #>> '{}')::uuid AS course_participation_id,
        t.id AS team_id
@@ -171,7 +180,7 @@ WHERE (
   )
   AND jsonb_typeof(student.value) = 'string'
   AND (student.value #>> '{}') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-ORDER BY tw.course_phase_id, student.value #>> '{}', t.id;
+ORDER BY tw.course_phase_id, (student.value #>> '{}')::uuid, t.id;
 
 CREATE TEMP TABLE tease_draft_phase ON COMMIT DROP AS
 SELECT DISTINCT course_phase_id FROM tease_draft_row;
@@ -205,7 +214,7 @@ CROSS JOIN LATERAL jsonb_array_elements(
 ) AS lock(value)
 WHERE d.course_phase_id = tw.course_phase_id
   AND jsonb_typeof(lock.value) = 'array'
-  AND lock.value ->> 0 = d.course_participation_id::text
-  AND lock.value ->> 1 = d.team_id::text;
+  AND lower(lock.value ->> 0) = d.course_participation_id::text
+  AND lower(lock.value ->> 1) = d.team_id::text;
 
 COMMIT;

@@ -42,6 +42,10 @@ func (s *MatchingService) Save(ctx context.Context, authHeader string, coursePha
 
 	var result matchingDTO.SaveResult
 	err = s.inTx(ctx, coursePhaseID, func(qtx *db.Queries, _ db.MatchingWorkspace) error {
+		config, err := loadConfig(ctx, qtx, coursePhaseID)
+		if err != nil {
+			return err
+		}
 		rows, err := qtx.GetMatchingDraft(ctx, coursePhaseID)
 		if err != nil {
 			return fmt.Errorf("could not load the draft: %w", err)
@@ -71,6 +75,9 @@ func (s *MatchingService) Save(ctx context.Context, authHeader string, coursePha
 			result.Allocations++
 		}
 		for _, row := range participantWaitlist(rows, isParticipant) {
+			if !config.WaitlistAllowed {
+				break
+			}
 			err := qtx.InsertWaitlistEntry(ctx, db.InsertWaitlistEntryParams{
 				CoursePhaseID:         coursePhaseID,
 				CourseParticipationID: row.CourseParticipationID,
@@ -101,16 +108,21 @@ func (s *MatchingService) Save(ctx context.Context, authHeader string, coursePha
 	return result, nil
 }
 
-// placementKind is what a student sees of their placement. A new waitlist position alone does not
-// change it, so moving up the waitlist sends no mail.
+const (
+	placementWaitlist = "waitlist"
+	placementNone     = "none"
+)
+
+// placementKind is what a publish mail tells a student: their team id, waitlist or none. A new
+// waitlist position alone does not change it, so moving up the waitlist sends no mail.
 func placementKind(p place) string {
 	switch {
 	case p.inTeam():
-		return "team:" + p.team.String()
+		return p.team.String()
 	case p.waitlisted():
-		return "waitlist"
+		return placementWaitlist
 	}
-	return "none"
+	return placementNone
 }
 
 func (s *MatchingService) PublishPreview(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (matchingDTO.PublishPreview, error) {
@@ -204,16 +216,14 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 		if countChanged(draftPlaces(rows, isParticipant), saved, ids) > 0 {
 			return ErrUnsavedChanges
 		}
-		publishedRows, err := qtx.GetPublishedPlacements(ctx, coursePhaseID)
-		if err != nil {
-			return fmt.Errorf("could not load the published state: %w", err)
-		}
-		previous := publishedPlaces(publishedRows)
-
 		if err := qtx.DeletePublishedPlacementsByPhase(ctx, coursePhaseID); err != nil {
 			return fmt.Errorf("could not clear the published state: %w", err)
 		}
+		// Saved rows of students who left the phase since the save are not published.
 		for _, allocation := range allocations {
+			if !isParticipant[allocation.CourseParticipationID] {
+				continue
+			}
 			placed = append(placed, allocation.CourseParticipationID)
 			err := qtx.InsertPublishedPlacement(ctx, db.InsertPublishedPlacementParams{
 				CoursePhaseID:         coursePhaseID,
@@ -227,7 +237,11 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 			}
 		}
 		for _, entry := range waitlist {
-			participant := participants[entry.CourseParticipationID]
+			participant, ok := participants[entry.CourseParticipationID]
+			if !ok {
+				continue
+			}
+			waitlistTotal++
 			err := qtx.InsertPublishedPlacement(ctx, db.InsertPublishedPlacementParams{
 				CoursePhaseID:         coursePhaseID,
 				CourseParticipationID: entry.CourseParticipationID,
@@ -239,7 +253,6 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 				return fmt.Errorf("could not publish the waitlist entry of %s: %w", entry.CourseParticipationID, err)
 			}
 		}
-		waitlistTotal = len(waitlist)
 		updated, err := qtx.MarkMatchingWorkspacePublished(ctx, coursePhaseID)
 		if err != nil {
 			return fmt.Errorf("could not mark the workspace as published: %w", err)
@@ -249,20 +262,26 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 		if !sendMail {
 			return nil
 		}
-		mailedBefore, err := qtx.GetMailedParticipants(ctx, coursePhaseID)
+		lastMails, err := qtx.GetLastPublishMails(ctx, coursePhaseID)
 		if err != nil {
 			return fmt.Errorf("could not load earlier publish mails: %w", err)
 		}
-		mails = mailRecipients(ids, saved, previous, !workspace.Published, mailedBefore)
+		told := make(map[uuid.UUID]string, len(lastMails))
+		for _, mail := range lastMails {
+			told[mail.CourseParticipationID] = mail.Placement
+		}
+		mails = mailRecipients(ids, saved, told)
 		if len(mails) == 0 {
 			return nil
 		}
 		recipients := make([]uuid.UUID, 0, len(mails))
+		placements := make([]string, 0, len(mails))
 		for _, mail := range mails {
 			recipients = append(recipients, mail.id)
+			placements = append(placements, placementKind(mail.place))
 		}
-		if _, err := qtx.ClaimPublishMail(ctx, db.ClaimPublishMailParams{
-			CoursePhaseID: coursePhaseID, CourseParticipationIds: recipients, PublishID: publishID,
+		if err := qtx.ClaimPublishMail(ctx, db.ClaimPublishMailParams{
+			CoursePhaseID: coursePhaseID, CourseParticipationIds: recipients, PublishID: publishID, Placements: placements,
 		}); err != nil {
 			return fmt.Errorf("could not claim the publish mails: %w", err)
 		}
@@ -283,25 +302,22 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 	return result, nil
 }
 
-// mailRecipients picks who gets a mail: on the first publish everyone placed or waitlisted,
-// afterwards everyone whose placement changed. A student who got a publish mail before gets the
-// change template.
-func mailRecipients(ids []uuid.UUID, saved, previous map[uuid.UUID]place, firstPublish bool, mailedBefore []uuid.UUID) []publishMail {
-	mailed := make(map[uuid.UUID]bool, len(mailedBefore))
-	for _, id := range mailedBefore {
-		mailed[id] = true
-	}
+// mailRecipients picks who gets a mail: everyone whose published placement differs from what their
+// last kept mail told them, where no mail counts as none. A mail that failed released its claim, so
+// it is sent again. A student who was mailed before gets the change template.
+func mailRecipients(ids []uuid.UUID, published map[uuid.UUID]place, told map[uuid.UUID]string) []publishMail {
 	mails := make([]publishMail, 0)
 	for _, id := range ids {
-		next := saved[id]
-		if firstPublish && !next.placed() {
-			continue
+		next := published[id]
+		last, mailedBefore := told[id]
+		if !mailedBefore {
+			last = placementNone
 		}
-		if !firstPublish && placementKind(next) == placementKind(previous[id]) {
+		if placementKind(next) == last {
 			continue
 		}
 		template := "publish"
-		if mailed[id] {
+		if mailedBefore {
 			template = "change"
 		}
 		mails = append(mails, publishMail{id: id, template: template, place: next})

@@ -26,17 +26,22 @@ const (
 // GetConfig returns the phase's matching config. A phase without one gets the default row on first
 // read, so its lot seed stays the same from then on.
 func (s *MatchingService) GetConfig(ctx context.Context, coursePhaseID uuid.UUID) (db.MatchingConfig, error) {
-	config, err := s.queries.GetMatchingConfig(ctx, coursePhaseID)
+	return loadConfig(ctx, &s.queries, coursePhaseID)
+}
+
+// loadConfig is GetConfig on any queries, so writers can read the config under the workspace lock.
+func loadConfig(ctx context.Context, q *db.Queries, coursePhaseID uuid.UUID) (db.MatchingConfig, error) {
+	config, err := q.GetMatchingConfig(ctx, coursePhaseID)
 	if err == nil {
 		return config, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return db.MatchingConfig{}, fmt.Errorf("could not load the matching config: %w", err)
 	}
-	if err := s.queries.InsertDefaultMatchingConfig(ctx, coursePhaseID); err != nil {
+	if err := q.InsertDefaultMatchingConfig(ctx, coursePhaseID); err != nil {
 		return db.MatchingConfig{}, fmt.Errorf("could not create the matching config: %w", err)
 	}
-	config, err = s.queries.GetMatchingConfig(ctx, coursePhaseID)
+	config, err = q.GetMatchingConfig(ctx, coursePhaseID)
 	if err != nil {
 		return db.MatchingConfig{}, fmt.Errorf("could not load the matching config: %w", err)
 	}

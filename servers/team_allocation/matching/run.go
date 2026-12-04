@@ -107,7 +107,8 @@ func (s *MatchingService) solve(ctx context.Context, coursePhaseID uuid.UUID, ru
 	finishedAt := time.Now()
 	run.status.FinishedAt = &finishedAt
 	switch {
-	case errors.Is(err, context.Canceled):
+	// The engine can return a result after a discard, so the state set by DiscardRun wins.
+	case run.status.State == matchingDTO.RunCancelled || errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
 		run.status.State = matchingDTO.RunCancelled
 	case err != nil && !errors.Is(err, context.DeadlineExceeded):
 		message := err.Error()
@@ -212,12 +213,28 @@ func (s *MatchingService) ApplyRun(ctx context.Context, coursePhaseID uuid.UUID,
 	}
 	status := run.status
 	s.runs.mu.Unlock()
-	if !request.Force && s.stale(ctx, coursePhaseID, run) {
-		return matchingDTO.ApplyResult{}, ErrStale
-	}
 
 	result := matchingDTO.ApplyResult{Kept: []uuid.UUID{}}
-	err := s.inTx(ctx, coursePhaseID, func(qtx *db.Queries, _ db.MatchingWorkspace) error {
+	claimed := false
+	err := s.inTx(ctx, coursePhaseID, func(qtx *db.Queries, workspace db.MatchingWorkspace) error {
+		if !request.Force && workspace.ConstraintsChangedAt != run.constraintsChangedAt {
+			return ErrStale
+		}
+		// Claimed under the workspace lock, so a discard or a second apply in the meantime wins or loses
+		// as a whole.
+		s.runs.mu.Lock()
+		if s.runs.runs[coursePhaseID] != run || run.status.State != matchingDTO.RunDone {
+			s.runs.mu.Unlock()
+			return ErrRunNotDone
+		}
+		run.status.State = matchingDTO.RunApplied
+		claimed = true
+		s.runs.mu.Unlock()
+
+		config, err := loadConfig(ctx, qtx, coursePhaseID)
+		if err != nil {
+			return err
+		}
 		rows, err := qtx.GetMatchingDraft(ctx, coursePhaseID)
 		if err != nil {
 			return fmt.Errorf("could not load the draft: %w", err)
@@ -228,6 +245,11 @@ func (s *MatchingService) ApplyRun(ctx context.Context, coursePhaseID uuid.UUID,
 		}
 		state := newDraftState(coursePhaseID, rows)
 		result.Kept = applyProposal(state, status.Proposal, status.StartVersion)
+		if !config.WaitlistAllowed {
+			for _, id := range slices.Clone(state.waitlist) {
+				state.toPool(id)
+			}
+		}
 		if _, err := state.persist(ctx, qtx, version, nil, ""); err != nil {
 			return err
 		}
@@ -250,13 +272,17 @@ func (s *MatchingService) ApplyRun(ctx context.Context, coursePhaseID uuid.UUID,
 		return nil
 	})
 	if err != nil {
+		if claimed {
+			s.runs.mu.Lock()
+			if run.status.State == matchingDTO.RunApplied {
+				run.status.State = matchingDTO.RunDone
+			}
+			s.runs.mu.Unlock()
+		}
 		return matchingDTO.ApplyResult{}, err
 	}
 
 	s.runs.mu.Lock()
-	if run.status.State == matchingDTO.RunDone {
-		run.status.State = matchingDTO.RunApplied
-	}
 	status = run.status
 	s.runs.mu.Unlock()
 
@@ -331,6 +357,12 @@ func inProposal(proposal []matchingDTO.Placement, id uuid.UUID) bool {
 
 // buildProblem collects everything the engine needs from the current draft, config and constraints.
 func (s *MatchingService) buildProblem(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (engine.Problem, db.MatchingWorkspace, error) {
+	// The workspace is read first: a change to the config, constraints or draft while the rest loads
+	// then shows up as stale or as a later version, never as part of the baseline.
+	workspace, err := s.getWorkspaceRow(ctx, coursePhaseID)
+	if err != nil {
+		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the workspace: %w", err)
+	}
 	config, err := s.GetConfig(ctx, coursePhaseID)
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, err
@@ -346,11 +378,6 @@ func (s *MatchingService) buildProblem(ctx context.Context, authHeader string, c
 	constraints, err := s.queries.ListMatchingConstraints(ctx, coursePhaseID)
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the constraints: %w", err)
-	}
-	// The workspace is read before the draft, so a change in between shows up as a later version.
-	workspace, err := s.getWorkspaceRow(ctx, coursePhaseID)
-	if err != nil {
-		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the workspace: %w", err)
 	}
 	draft, err := s.queries.GetMatchingDraft(ctx, coursePhaseID)
 	if err != nil {

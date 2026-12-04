@@ -295,6 +295,18 @@ func (q *Queries) GetTeamsWithPublishedMembers(ctx context.Context, coursePhaseI
 	return items, nil
 }
 
+const teamHasSavedOrPublishedMembers = `-- name: TeamHasSavedOrPublishedMembers :one
+SELECT (EXISTS (SELECT 1 FROM allocations a WHERE a.team_id = $1)
+    OR EXISTS (SELECT 1 FROM published_placement p WHERE p.team_id = $1))::boolean AS has_members
+`
+
+func (q *Queries) TeamHasSavedOrPublishedMembers(ctx context.Context, teamID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, teamHasSavedOrPublishedMembers, teamID)
+	var has_members bool
+	err := row.Scan(&has_members)
+	return has_members, err
+}
+
 const updateTeam = `-- name: UpdateTeam :exec
 UPDATE team
 SET name     = $3,

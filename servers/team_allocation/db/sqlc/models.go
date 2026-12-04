@@ -140,6 +140,7 @@ type PublishMail struct {
 	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
 	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
 	PublishID             uuid.UUID          `json:"publish_id"`
+	Placement             string             `json:"placement"`
 	ClaimedAt             pgtype.Timestamptz `json:"claimed_at"`
 }
 

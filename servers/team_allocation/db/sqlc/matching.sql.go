@@ -26,37 +26,27 @@ func (q *Queries) BumpMatchingWorkspaceVersion(ctx context.Context, coursePhaseI
 	return version, err
 }
 
-const claimPublishMail = `-- name: ClaimPublishMail :many
-INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id)
-SELECT $1::uuid, unnest($2::uuid[]), $3::uuid
+const claimPublishMail = `-- name: ClaimPublishMail :exec
+INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id, placement)
+SELECT $1::uuid, unnest($2::uuid[]), $3::uuid, unnest($4::text[])
 ON CONFLICT DO NOTHING
-RETURNING course_participation_id
 `
 
 type ClaimPublishMailParams struct {
 	CoursePhaseID          uuid.UUID   `json:"course_phase_id"`
 	CourseParticipationIds []uuid.UUID `json:"course_participation_ids"`
 	PublishID              uuid.UUID   `json:"publish_id"`
+	Placements             []string    `json:"placements"`
 }
 
-func (q *Queries) ClaimPublishMail(ctx context.Context, arg ClaimPublishMailParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, claimPublishMail, arg.CoursePhaseID, arg.CourseParticipationIds, arg.PublishID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var course_participation_id uuid.UUID
-		if err := rows.Scan(&course_participation_id); err != nil {
-			return nil, err
-		}
-		items = append(items, course_participation_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) ClaimPublishMail(ctx context.Context, arg ClaimPublishMailParams) error {
+	_, err := q.db.Exec(ctx, claimPublishMail,
+		arg.CoursePhaseID,
+		arg.CourseParticipationIds,
+		arg.PublishID,
+		arg.Placements,
+	)
+	return err
 }
 
 const copyMatchingConfig = `-- name: CopyMatchingConfig :exec
@@ -67,10 +57,10 @@ INSERT INTO matching_config (course_phase_id, survey_enabled, preference_mode, t
                              change_mail_content)
 SELECT $1::uuid, survey_enabled, preference_mode, top_k, skills_enabled,
        preference_weight, constraint_weight, waitlist_allowed, seat_priority, show_waitlist_position,
-       level_source, card_attributes, time_limit_seconds, publish_mail_subject, publish_mail_content,
+       level_source, $2::text[], time_limit_seconds, publish_mail_subject, publish_mail_content,
        change_mail_subject, change_mail_content
 FROM matching_config
-WHERE course_phase_id = $2::uuid
+WHERE course_phase_id = $3::uuid
 ON CONFLICT (course_phase_id) DO UPDATE
     SET survey_enabled         = EXCLUDED.survey_enabled,
         preference_mode        = EXCLUDED.preference_mode,
@@ -93,12 +83,14 @@ ON CONFLICT (course_phase_id) DO UPDATE
 
 type CopyMatchingConfigParams struct {
 	TargetCoursePhaseID uuid.UUID `json:"target_course_phase_id"`
+	CardAttributes      []string  `json:"card_attributes"`
 	SourceCoursePhaseID uuid.UUID `json:"source_course_phase_id"`
 }
 
 // The target keeps (or gets) its own lot seed, so a copied phase does not repeat the source's lot.
+// card_attributes come from the caller, which points skill keys at the copied skills.
 func (q *Queries) CopyMatchingConfig(ctx context.Context, arg CopyMatchingConfigParams) error {
-	_, err := q.db.Exec(ctx, copyMatchingConfig, arg.TargetCoursePhaseID, arg.SourceCoursePhaseID)
+	_, err := q.db.Exec(ctx, copyMatchingConfig, arg.TargetCoursePhaseID, arg.CardAttributes, arg.SourceCoursePhaseID)
 	return err
 }
 
@@ -284,25 +276,32 @@ func (q *Queries) EnsureMatchingWorkspace(ctx context.Context, coursePhaseID uui
 	return err
 }
 
-const getMailedParticipants = `-- name: GetMailedParticipants :many
-SELECT DISTINCT course_participation_id
+const getLastPublishMails = `-- name: GetLastPublishMails :many
+SELECT DISTINCT ON (course_participation_id) course_participation_id, placement
 FROM publish_mail
 WHERE course_phase_id = $1
+ORDER BY course_participation_id, claimed_at DESC
 `
 
-func (q *Queries) GetMailedParticipants(ctx context.Context, coursePhaseID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, getMailedParticipants, coursePhaseID)
+type GetLastPublishMailsRow struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	Placement             string    `json:"placement"`
+}
+
+// The placement each student was last told about by a mail that was not released.
+func (q *Queries) GetLastPublishMails(ctx context.Context, coursePhaseID uuid.UUID) ([]GetLastPublishMailsRow, error) {
+	rows, err := q.db.Query(ctx, getLastPublishMails, coursePhaseID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []GetLastPublishMailsRow
 	for rows.Next() {
-		var course_participation_id uuid.UUID
-		if err := rows.Scan(&course_participation_id); err != nil {
+		var i GetLastPublishMailsRow
+		if err := rows.Scan(&i.CourseParticipationID, &i.Placement); err != nil {
 			return nil, err
 		}
-		items = append(items, course_participation_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

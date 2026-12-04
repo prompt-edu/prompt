@@ -120,20 +120,39 @@ func (suite *TeamServiceTestSuite) TestUpdateTeamNameNonExistent() {
 }
 
 func (suite *TeamServiceTestSuite) TestDeleteTeam() {
-	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
-	teamID := uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+	coursePhaseID := uuid.New()
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Team Omega"}, coursePhaseID, nil, nil))
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, coursePhaseID, false)
+	suite.Require().NoError(err)
+	suite.Require().Len(teams, 1)
+	teamID := teams[0].ID
+	// A placement in the draft alone does not keep the team: the student goes back to the pool.
+	_, err = suite.teamService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO matching_draft (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, coursePhaseID, uuid.New(), teamID)
+	suite.Require().NoError(err)
 
-	// Verify team exists first
-	_, err := suite.teamService.GetTeamByID(suite.suiteCtx, coursePhaseID, teamID)
-	assert.NoError(suite.T(), err, "Team should exist before deletion")
-
-	// Delete the team
 	err = suite.teamService.DeleteTeam(suite.suiteCtx, coursePhaseID, teamID)
 	assert.NoError(suite.T(), err)
 
 	// Verify team is deleted
 	_, err = suite.teamService.GetTeamByID(suite.suiteCtx, coursePhaseID, teamID)
 	assert.Error(suite.T(), err, "Team should not exist after deletion")
+}
+
+func (suite *TeamServiceTestSuite) TestDeleteTeamWithSavedOrPublishedMembersIsRefused() {
+	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
+	// Team Beta has a saved allocation in the seed data.
+	err := suite.teamService.DeleteTeam(suite.suiteCtx, coursePhaseID, uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"))
+	suite.ErrorIs(err, ErrTeamHasMembers)
+
+	otherPhase := uuid.New()
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Team Psi"}, otherPhase, nil, nil))
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, otherPhase, false)
+	suite.Require().NoError(err)
+	_, err = suite.teamService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, otherPhase, uuid.New(), teams[0].ID)
+	suite.Require().NoError(err)
+	suite.ErrorIs(suite.teamService.DeleteTeam(suite.suiteCtx, otherPhase, teams[0].ID), ErrTeamHasMembers)
 }
 
 func (suite *TeamServiceTestSuite) TestDeleteTeamNonExistent() {

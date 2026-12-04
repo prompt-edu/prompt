@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -77,8 +78,10 @@ func TestNativeMatchingMigration(t *testing.T) {
 	}
 	tease(phaseA, `[{"projectId":"`+a2.String()+`","students":["`+s[0].String()+`"]}]`,
 		`[["`+s[0].String()+`","`+a1.String()+`"]]`, "2026-02-01 10:00:00+00")
-	tease(phaseB, `[{"projectId":"`+b1.String()+`","students":["`+s[2].String()+`","`+s[3].String()+`"]},{"projectId":"`+b2.String()+`","students":[]}]`,
-		`[["`+s[3].String()+`","`+b1.String()+`"],["`+s[2].String()+`","`+b2.String()+`"]]`, "2026-03-01 10:00:00+00")
+	upper := func(id uuid.UUID) string { return strings.ToUpper(id.String()) }
+	// TEASE may send ids in upper case: s3 is listed twice and its lock is upper case.
+	tease(phaseB, `[{"projectId":"`+b1.String()+`","students":["`+s[2].String()+`","`+s[3].String()+`","`+upper(s[3])+`"]},{"projectId":"`+b2.String()+`","students":[]}]`,
+		`[["`+upper(s[3])+`","`+upper(b1)+`"],["`+s[2].String()+`","`+b2.String()+`"]]`, "2026-03-01 10:00:00+00")
 	tease(phaseC, `[{"projectId":"`+c1.String()+`","students":["`+s[4].String()+`","not-a-uuid",42]},"garbage",{"projectId":"`+uuid.NewString()+`","students":["`+s[5].String()+`"]}]`,
 		`"no locks"`, "2026-03-01 10:00:00+00")
 	tease(phaseD, `{"broken":true}`, `[["`+s[6].String()+`"]]`, "2026-03-01 10:00:00+00")
@@ -153,6 +156,18 @@ func TestNativeMatchingMigration(t *testing.T) {
 	assert.Equal(t, map[uuid.UUID]migratedPlacement{s[6]: {team: d1}}, draft(phaseD))
 	assert.Equal(t, saved(phaseD), published(phaseD))
 	assert.EqualValues(t, 1, workspace(phaseD).Version)
+
+	// Students saw their allocations before, so they count as told and only a change mails them.
+	claims, err := testDB.Queries.GetLastPublishMails(ctx, phaseB)
+	require.NoError(t, err)
+	told := map[uuid.UUID]string{}
+	for _, claim := range claims {
+		told[claim.CourseParticipationID] = claim.Placement
+	}
+	assert.Equal(t, map[uuid.UUID]string{s[2]: b1.String(), s[3]: b2.String()}, told)
+	claims, err = testDB.Queries.GetLastPublishMails(ctx, phaseC)
+	require.NoError(t, err)
+	assert.Empty(t, claims)
 
 	var waitlisted int
 	require.NoError(t, testDB.Conn.QueryRow(ctx, `SELECT COUNT(*) FROM waitlist`).Scan(&waitlisted))

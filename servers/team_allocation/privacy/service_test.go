@@ -74,7 +74,7 @@ func TestMatchingRowsAreExportedAndDeleted(t *testing.T) {
 		exec(`INSERT INTO matching_exclusion (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
 		exec(`INSERT INTO waitlist (course_phase_id, course_participation_id, position) VALUES ($1, $2, 1)`, phaseID, id)
 		exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, phaseID, id, teamID)
-		exec(`INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id) VALUES ($1, $2, $3)`, phaseID, id, uuid.New())
+		exec(`INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id, placement) VALUES ($1, $2, $3, 'waitlist')`, phaseID, id, uuid.New())
 	}
 	service := NewTeamsPrivacyService(*testDB.Queries, testDB.Conn)
 	subject := sdkAuth.SubjectIdentifiers{CourseParticipationIDs: []uuid.UUID{subjectID}}

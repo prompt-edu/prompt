@@ -169,7 +169,7 @@ func (s *MatchingService) AttributeKeyValidator(ctx context.Context, authHeader 
 		switch {
 		case staticAttributeKeys[key]:
 			return nil
-		case strings.HasPrefix(key, skillKeyPrefix):
+		case strings.HasPrefix(key, SkillKeyPrefix):
 			if skills == nil {
 				rows, err := s.queries.GetSkillsByCoursePhase(ctx, coursePhaseID)
 				if err != nil {
@@ -177,7 +177,7 @@ func (s *MatchingService) AttributeKeyValidator(ctx context.Context, authHeader 
 				}
 				skills = make(map[string]bool, len(rows))
 				for _, skill := range rows {
-					skills[skillKeyPrefix+skill.ID.String()] = true
+					skills[SkillKeyPrefix+skill.ID.String()] = true
 				}
 			}
 			if skills[key] {

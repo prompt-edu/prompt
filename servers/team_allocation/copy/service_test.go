@@ -22,7 +22,11 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 
 	source, target := uuid.New(), uuid.New()
 	apollo, hermes := uuid.New(), uuid.New()
-	_, err = testDB.Conn.Exec(ctx, `INSERT INTO matching_config (course_phase_id, preference_mode, top_k, lot_seed) VALUES ($1, 'top_k', 2, 42)`, source)
+	skillID := uuid.New()
+	require.NoError(t, queries.CreateSkill(ctx, db.CreateSkillParams{ID: skillID, Name: "Swift", CoursePhaseID: source}))
+	skillKey := "skill:" + skillID.String()
+	_, err = testDB.Conn.Exec(ctx, `INSERT INTO matching_config (course_phase_id, preference_mode, top_k, lot_seed, card_attributes)
+		VALUES ($1, 'top_k', 2, 42, ARRAY['gender', $2])`, source, skillKey)
 	require.NoError(t, err)
 	require.NoError(t, queries.CreateTeam(ctx, db.CreateTeamParams{
 		ID: apollo, Name: "Apollo", CoursePhaseID: source,
@@ -38,6 +42,7 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	}
 	constraint([]uuid.UUID{apollo}, "device", "project")
 	constraint([]uuid.UUID{}, "gender", "project")
+	constraint([]uuid.UUID{hermes}, skillKey, "project")
 	constraint([]uuid.UUID{hermes}, "nationality", "matching")
 
 	require.NoError(t, NewCopyService(*queries, testDB.Conn).CopyPhase(ctx, source, target))
@@ -47,6 +52,11 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	assert.Equal(t, "top_k", config.PreferenceMode)
 	assert.EqualValues(t, 2, config.TopK)
 	assert.NotEqual(t, int64(42), config.LotSeed, "the copy draws its own lot")
+	skills, err := queries.GetSkillsByCoursePhase(ctx, target)
+	require.NoError(t, err)
+	require.Len(t, skills, 1)
+	copiedSkillKey := "skill:" + skills[0].ID.String()
+	assert.Equal(t, []string{"gender", copiedSkillKey}, config.CardAttributes, "skill keys point at the copied skill")
 
 	teams, err := queries.GetTeamsByCoursePhase(ctx, target)
 	require.NoError(t, err)
@@ -67,6 +77,6 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 		assert.Equal(t, "project", c.Origin)
 		byKey[c.AttributeKey] = c.TeamIds
 	}
-	assert.Equal(t, map[string][]uuid.UUID{"device": {byName["Apollo"].ID}, "gender": {}}, byKey,
+	assert.Equal(t, map[string][]uuid.UUID{"device": {byName["Apollo"].ID}, "gender": {}, copiedSkillKey: {byName["Hermes"].ID}}, byKey,
 		"project constraints point at the copied teams, the one added while matching stays behind")
 }

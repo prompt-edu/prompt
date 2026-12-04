@@ -2476,7 +2476,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Delete a team by its ID",
+                "description": "Delete a team by its ID. A team with saved or published members cannot be deleted (409).",
                 "produces": [
                     "application/json"
                 ],
@@ -2506,6 +2506,15 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {

@@ -109,3 +109,7 @@ FROM team
 WHERE course_phase_id = $1
 ORDER BY name
 FOR UPDATE;
+
+-- name: TeamHasSavedOrPublishedMembers :one
+SELECT (EXISTS (SELECT 1 FROM allocations a WHERE a.team_id = @team_id)
+    OR EXISTS (SELECT 1 FROM published_placement p WHERE p.team_id = @team_id))::boolean AS has_members;

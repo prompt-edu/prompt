@@ -381,13 +381,15 @@ func (s *MatchingService) streamEvents(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// Subscribed before the version is read, so no event between the two is lost: the client sees
+	// any later change either as an event or in the hello version.
+	connectionID, events, unsubscribe := s.hub.subscribe(coursePhaseID, actor(c))
+	defer unsubscribe()
 	workspace, err := s.getWorkspaceRow(c, coursePhaseID)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	connectionID, events, unsubscribe := s.hub.subscribe(coursePhaseID, actor(c))
-	defer unsubscribe()
 
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")

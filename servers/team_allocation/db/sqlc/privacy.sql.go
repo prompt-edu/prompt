@@ -225,7 +225,7 @@ func (q *Queries) GetMatchingExclusionByCourseParticipationIDs(ctx context.Conte
 }
 
 const getPublishMailByCourseParticipationIDs = `-- name: GetPublishMailByCourseParticipationIDs :many
-SELECT course_phase_id, course_participation_id, publish_id, claimed_at
+SELECT course_phase_id, course_participation_id, publish_id, placement, claimed_at
 FROM publish_mail
 WHERE course_participation_id = ANY ($1::uuid[])
 `
@@ -243,6 +243,7 @@ func (q *Queries) GetPublishMailByCourseParticipationIDs(ctx context.Context, do
 			&i.CoursePhaseID,
 			&i.CourseParticipationID,
 			&i.PublishID,
+			&i.Placement,
 			&i.ClaimedAt,
 		); err != nil {
 			return nil, err

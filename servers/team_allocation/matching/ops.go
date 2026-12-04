@@ -18,10 +18,6 @@ func (s *MatchingService) ApplyOps(ctx context.Context, authHeader string, cours
 	if len(ops) == 0 || len(ops) > maxOpsPerRequest {
 		return matchingDTO.OpsResponse{}, invalid("a request needs between 1 and %d ops", maxOpsPerRequest)
 	}
-	config, err := s.GetConfig(ctx, coursePhaseID)
-	if err != nil {
-		return matchingDTO.OpsResponse{}, err
-	}
 	isParticipant, participantIDs, err := s.participantsForCounts(authHeader, coursePhaseID)
 	if err != nil {
 		return matchingDTO.OpsResponse{}, err
@@ -30,6 +26,11 @@ func (s *MatchingService) ApplyOps(ctx context.Context, authHeader string, cours
 	var response matchingDTO.OpsResponse
 	reset := false
 	err = s.inTx(ctx, coursePhaseID, func(qtx *db.Queries, _ db.MatchingWorkspace) error {
+		// Under the workspace lock, so a config change that pools the waitlist cannot interleave.
+		config, err := loadConfig(ctx, qtx, coursePhaseID)
+		if err != nil {
+			return err
+		}
 		teams, _, err := s.phaseTeams(ctx, qtx, coursePhaseID)
 		if err != nil {
 			return err

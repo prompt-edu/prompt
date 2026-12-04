@@ -86,7 +86,7 @@ func (suite *CoursePhaseDeletionServiceTestSuite) seedMatching(coursePhaseID uui
 		{`INSERT INTO matching_workspace (course_phase_id) VALUES ($1)`, []any{coursePhaseID}},
 		{`INSERT INTO waitlist (course_phase_id, course_participation_id, position) VALUES ($1, $2, 1)`, []any{coursePhaseID, waitlisted}},
 		{`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, []any{coursePhaseID, student, teamID}},
-		{`INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id) VALUES ($1, $2, gen_random_uuid())`, []any{coursePhaseID, student}},
+		{`INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id, placement) VALUES ($1, $2, gen_random_uuid(), 'waitlist')`, []any{coursePhaseID, student}},
 	}
 	for _, statement := range statements {
 		_, err := suite.conn.Exec(suite.suiteCtx, statement.sql, statement.args...)

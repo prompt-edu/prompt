@@ -2,15 +2,18 @@ package copy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	promptTypes "github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -76,18 +79,21 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 	}
 
 	// Copy skills to the new course phase
+	skillKeys := make(map[string]string, len(skills))
 	for _, skill := range skills {
+		id := uuid.New()
 		err := qtx.CreateSkill(ctx, db.CreateSkillParams{
-			ID:            uuid.New(),
+			ID:            id,
 			Name:          skill.Name,
 			CoursePhaseID: targetCoursePhaseID,
 		})
 		if err != nil {
 			return err
 		}
+		skillKeys[matching.SkillKeyPrefix+skill.ID.String()] = matching.SkillKeyPrefix + id.String()
 	}
 
-	if err := copyMatchingSetup(ctx, qtx, sourceCoursePhaseID, targetCoursePhaseID); err != nil {
+	if err := copyMatchingSetup(ctx, qtx, sourceCoursePhaseID, targetCoursePhaseID, skillKeys); err != nil {
 		return err
 	}
 
@@ -101,12 +107,31 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 // copyMatchingSetup copies what a lecturer set up before matching: the matching config (with a new
 // lot seed), the teams with their sizes and the project constraints. Constraints added while
 // matching belong to the old cohort and stay behind, like answers, the draft and the publish state.
-func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID) error {
-	if err := qtx.CopyMatchingConfig(ctx, db.CopyMatchingConfigParams{
-		TargetCoursePhaseID: targetCoursePhaseID,
-		SourceCoursePhaseID: sourceCoursePhaseID,
-	}); err != nil {
-		return fmt.Errorf("could not copy the matching config: %w", err)
+// Skill keys in card attributes and constraints point at the copied skills.
+func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID, skillKeys map[string]string) error {
+	remapKey := func(key string) string {
+		if copied, ok := skillKeys[key]; ok {
+			return copied
+		}
+		return key
+	}
+	config, err := qtx.GetMatchingConfig(ctx, sourceCoursePhaseID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("could not load the matching config: %w", err)
+	default:
+		cardAttributes := make([]string, 0, len(config.CardAttributes))
+		for _, key := range config.CardAttributes {
+			cardAttributes = append(cardAttributes, remapKey(key))
+		}
+		if err := qtx.CopyMatchingConfig(ctx, db.CopyMatchingConfigParams{
+			TargetCoursePhaseID: targetCoursePhaseID,
+			SourceCoursePhaseID: sourceCoursePhaseID,
+			CardAttributes:      cardAttributes,
+		}); err != nil {
+			return fmt.Errorf("could not copy the matching config: %w", err)
+		}
 	}
 
 	teams, err := qtx.GetTeamsByCoursePhase(ctx, sourceCoursePhaseID)
@@ -143,7 +168,7 @@ func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID
 			ID:             uuid.New(),
 			CoursePhaseID:  targetCoursePhaseID,
 			TeamIds:        remapped,
-			AttributeKey:   constraint.AttributeKey,
+			AttributeKey:   remapKey(constraint.AttributeKey),
 			Operator:       constraint.Operator,
 			AttributeValue: constraint.AttributeValue,
 			MinCount:       constraint.MinCount,

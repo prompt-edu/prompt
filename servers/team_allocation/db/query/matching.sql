@@ -32,6 +32,7 @@ RETURNING *;
 
 -- name: CopyMatchingConfig :exec
 -- The target keeps (or gets) its own lot seed, so a copied phase does not repeat the source's lot.
+-- card_attributes come from the caller, which points skill keys at the copied skills.
 INSERT INTO matching_config (course_phase_id, survey_enabled, preference_mode, top_k, skills_enabled,
                              preference_weight, constraint_weight, waitlist_allowed, seat_priority,
                              show_waitlist_position, level_source, card_attributes, time_limit_seconds,
@@ -39,7 +40,7 @@ INSERT INTO matching_config (course_phase_id, survey_enabled, preference_mode, t
                              change_mail_content)
 SELECT @target_course_phase_id::uuid, survey_enabled, preference_mode, top_k, skills_enabled,
        preference_weight, constraint_weight, waitlist_allowed, seat_priority, show_waitlist_position,
-       level_source, card_attributes, time_limit_seconds, publish_mail_subject, publish_mail_content,
+       level_source, @card_attributes::text[], time_limit_seconds, publish_mail_subject, publish_mail_content,
        change_mail_subject, change_mail_content
 FROM matching_config
 WHERE course_phase_id = @source_course_phase_id::uuid
@@ -280,16 +281,17 @@ FROM published_placement
 WHERE course_phase_id = $1
   AND waitlist_position IS NOT NULL;
 
--- name: GetMailedParticipants :many
-SELECT DISTINCT course_participation_id
+-- name: GetLastPublishMails :many
+-- The placement each student was last told about by a mail that was not released.
+SELECT DISTINCT ON (course_participation_id) course_participation_id, placement
 FROM publish_mail
-WHERE course_phase_id = $1;
+WHERE course_phase_id = $1
+ORDER BY course_participation_id, claimed_at DESC;
 
--- name: ClaimPublishMail :many
-INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id)
-SELECT @course_phase_id::uuid, unnest(@course_participation_ids::uuid[]), @publish_id::uuid
-ON CONFLICT DO NOTHING
-RETURNING course_participation_id;
+-- name: ClaimPublishMail :exec
+INSERT INTO publish_mail (course_phase_id, course_participation_id, publish_id, placement)
+SELECT @course_phase_id::uuid, unnest(@course_participation_ids::uuid[]), @publish_id::uuid, unnest(@placements::text[])
+ON CONFLICT DO NOTHING;
 
 -- name: ReleasePublishMailClaims :exec
 DELETE

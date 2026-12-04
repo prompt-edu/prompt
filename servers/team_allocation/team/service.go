@@ -28,6 +28,7 @@ var (
 	ErrInvalidTeamForPhase = errors.New("team does not belong to this course phase")
 	ErrTutorNotFound       = errors.New("tutor not found")
 	ErrInvalidTeamSize     = errors.New("team sizes need 0 <= minSize <= maxSize and maxSize >= 1")
+	ErrTeamHasMembers      = errors.New("team has saved or published members")
 )
 
 // matchingHooks is what teams need from the matching: a team change makes proposals stale and
@@ -176,6 +177,7 @@ func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uui
 
 // DeleteTeam removes a team together with everything in the matching that only made sense with
 // it: locks in the team and constraints that applied to it alone. Multi-team constraints lose it.
+// A team with saved or published members cannot be deleted.
 func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
@@ -184,6 +186,15 @@ func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uui
 	defer promptSDK.DeferDBRollback(tx, ctx)
 	qtx := s.queries.WithTx(tx)
 
+	// Deleting would silently drop saved allocations and change what students see; draft placements
+	// only fall back to the pool.
+	hasMembers, err := qtx.TeamHasSavedOrPublishedMembers(ctx, teamID)
+	if err != nil {
+		return fmt.Errorf("could not check the team's members: %w", err)
+	}
+	if hasMembers {
+		return ErrTeamHasMembers
+	}
 	if err := qtx.UnlockMatchingDraftForTeam(ctx, db.UnlockMatchingDraftForTeamParams{CoursePhaseID: coursePhaseID, TeamID: pgtype.UUID{Bytes: teamID, Valid: true}}); err != nil {
 		return fmt.Errorf("could not unlock the team's students: %w", err)
 	}

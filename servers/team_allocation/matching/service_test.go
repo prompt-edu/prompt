@@ -184,7 +184,7 @@ func (suite *MatchingServiceTestSuite) TestConstraintsRejectTeamsOfOtherPhasesAn
 	suite.Require().NoError(err)
 	suite.Equal([]uuid.UUID{p.teams[0]}, created.TeamIDs)
 
-	input.AttributeKey = skillKeyPrefix + uuid.NewString()
+	input.AttributeKey = SkillKeyPrefix + uuid.NewString()
 	_, err = suite.service.UpdateConstraint(suite.ctx, testAuthHeader, p.id, created.ID, input)
 	suite.ErrorIs(err, ErrInvalidInput)
 
@@ -198,8 +198,8 @@ func (suite *MatchingServiceTestSuite) TestAttributeKeyValidatorKnowsThePhaseSki
 	suite.Require().NoError(suite.queries.CreateSkill(suite.ctx, db.CreateSkillParams{ID: skillID, Name: "Swift", CoursePhaseID: p.id}))
 	check := suite.service.AttributeKeyValidator(suite.ctx, testAuthHeader, p.id)
 	suite.NoError(check("gender"))
-	suite.NoError(check(skillKeyPrefix + skillID.String()))
-	suite.ErrorIs(check(skillKeyPrefix+uuid.NewString()), ErrInvalidInput)
+	suite.NoError(check(SkillKeyPrefix + skillID.String()))
+	suite.ErrorIs(check(SkillKeyPrefix+uuid.NewString()), ErrInvalidInput)
 	suite.ErrorIs(check("shoeSize"), ErrInvalidInput)
 }
 
@@ -459,14 +459,94 @@ func (suite *MatchingServiceTestSuite) TestPublishMailsChangesWithTheRightTempla
 			suite.Equal("Your team in {{phaseName}}", mail.Subject)
 		}
 	}
-	mailed, err := suite.queries.GetMailedParticipants(suite.ctx, p.id)
+	suite.NotContains(suite.toldPlacements(p), s[3], "the failed mail's claim is released")
+
+	suite.core.reset()
+	_, err = suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, true)
 	suite.Require().NoError(err)
-	suite.NotContains(mailed, s[3], "the failed mail's claim is released")
+	suite.Len(suite.core.recordedMails(), 1, "only the failed mail is sent again")
 
 	suite.core.reset()
 	_, err = suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, true)
 	suite.Require().NoError(err)
 	suite.Empty(suite.core.recordedMails(), "publishing the same state again mails nobody")
+}
+
+func (suite *MatchingServiceTestSuite) toldPlacements(p phase) map[uuid.UUID]string {
+	rows, err := suite.queries.GetLastPublishMails(suite.ctx, p.id)
+	suite.Require().NoError(err)
+	told := make(map[uuid.UUID]string, len(rows))
+	for _, row := range rows {
+		told[row.CourseParticipationID] = row.Placement
+	}
+	return told
+}
+
+func (suite *MatchingServiceTestSuite) TestFailedPublishMailsAreSentByTheNextPublish() {
+	p := suite.newPhase(1, 3)
+	s := p.students
+	suite.ops(p, move(&p.teams[0], s...))
+	_, err := suite.service.Save(suite.ctx, testAuthHeader, p.id, testActor)
+	suite.Require().NoError(err)
+
+	suite.core.failingEmails[s[0].String()+"@example.com"] = true
+	suite.core.failingEmails[s[2].String()+"@example.com"] = true
+	result, err := suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, true)
+	suite.Require().NoError(err)
+	suite.Equal(1, result.Mailed)
+	suite.Equal(2, result.MailFailures)
+	suite.Equal(map[uuid.UUID]string{s[1]: p.teams[0].String()}, suite.toldPlacements(p))
+
+	suite.core.reset()
+	result, err = suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, true)
+	suite.Require().NoError(err)
+	suite.Equal(2, result.Mailed)
+	mails := suite.core.recordedMails()
+	suite.Require().Len(mails, 1)
+	suite.ElementsMatch([]uuid.UUID{s[0], s[2]}, mails[0].RecipientCourseParticipationIDs)
+	suite.Equal("Your team in {{phaseName}}", mails[0].Subject, "they never got the first mail")
+	suite.Len(suite.toldPlacements(p), 3)
+}
+
+func (suite *MatchingServiceTestSuite) TestPublishSkipsStudentsWhoLeftThePhase() {
+	p := suite.newPhase(1, 1)
+	ghost := uuid.New()
+	suite.ops(p, move(&p.teams[0], p.students[0]))
+	_, err := suite.service.Save(suite.ctx, testAuthHeader, p.id, testActor)
+	suite.Require().NoError(err)
+	suite.exec(`INSERT INTO allocations (id, course_participation_id, team_id, course_phase_id) VALUES ($1, $2, $3, $4)`,
+		uuid.New(), ghost, p.teams[0], p.id)
+	suite.exec(`INSERT INTO waitlist (course_phase_id, course_participation_id, position) VALUES ($1, $2, 1)`, p.id, uuid.New())
+
+	result, err := suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, false)
+	suite.Require().NoError(err)
+	suite.Equal(1, result.Passed)
+	published, err := suite.queries.GetPublishedPlacements(suite.ctx, p.id)
+	suite.Require().NoError(err)
+	suite.Require().Len(published, 1)
+	suite.Equal(p.students[0], published[0].CourseParticipationID)
+}
+
+func (suite *MatchingServiceTestSuite) TestNoWaitlistIsSavedOrAppliedWhileItIsOff() {
+	p := suite.newPhase(1, 2)
+	s := p.students
+	// A draft waitlist left over from before the waitlist was turned off.
+	suite.exec(`INSERT INTO matching_draft (course_phase_id, course_participation_id, waitlist_position) VALUES ($1, $2, 1)`, p.id, s[0])
+	_, err := suite.service.Save(suite.ctx, testAuthHeader, p.id, testActor)
+	suite.Require().NoError(err)
+	saved, err := suite.queries.GetWaitlist(suite.ctx, p.id)
+	suite.Require().NoError(err)
+	suite.Empty(saved)
+
+	runID := suite.finishedRun(p, 0, []matchingDTO.Placement{
+		{CourseParticipationID: s[0], TeamID: &p.teams[0]},
+		{CourseParticipationID: s[1], WaitlistPosition: new(1)},
+	})
+	_, err = suite.service.ApplyRun(suite.ctx, p.id, testActor, matchingDTO.ApplyRunRequest{RunID: runID})
+	suite.Require().NoError(err)
+	draft := suite.draft(p)
+	suite.Equal(p.teams[0], teamOf(draft[s[0]]))
+	suite.False(draft[s[1]].WaitlistPosition.Valid, "the proposal's waitlist goes to the pool")
 }
 
 func (suite *MatchingServiceTestSuite) TestPublishPreviewFlagsRemovedStudentsWhoPassed() {
@@ -645,6 +725,42 @@ func (suite *MatchingServiceTestSuite) TestRunSolvesTheDraftInTheBackground() {
 	draft := suite.draft(p)
 	suite.Len(draft, 4)
 	suite.True(draft[p.students[0]].Locked)
+}
+
+func (suite *MatchingServiceTestSuite) TestADiscardedRunStaysCancelledWhenTheEngineFinishes() {
+	p := suite.newPhase(1, 2)
+	suite.finishedRun(p, 0, nil)
+	run := suite.service.runs.runs[p.id]
+	run.status.State = matchingDTO.RunCancelled
+	ctx, cancel := context.WithCancel(suite.ctx)
+	run.cancel = cancel
+
+	// The engine is fast enough here to return a full result: the discard still wins.
+	suite.service.solve(ctx, p.id, run)
+	status, err := suite.service.GetRun(suite.ctx, p.id)
+	suite.Require().NoError(err)
+	suite.Equal(matchingDTO.RunCancelled, status.State)
+	suite.Nil(status.Proposal)
+	suite.Nil(status.Stats)
+}
+
+func (suite *MatchingServiceTestSuite) TestAProposalIsAppliedOnlyOnce() {
+	p := suite.newPhase(1, 1)
+	runID := suite.finishedRun(p, 0, []matchingDTO.Placement{{CourseParticipationID: p.students[0], TeamID: &p.teams[0]}})
+
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := suite.service.ApplyRun(suite.ctx, p.id, testActor, matchingDTO.ApplyRunRequest{RunID: runID})
+			errs <- err
+		}()
+	}
+	first, second := <-errs, <-errs
+	suite.ElementsMatch([]bool{true, false}, []bool{first == nil, second == nil}, "one apply wins: %v, %v", first, second)
+	suite.True(errors.Is(first, ErrRunNotDone) || errors.Is(second, ErrRunNotDone))
+	workspace, err := suite.service.getWorkspaceRow(suite.ctx, p.id)
+	suite.Require().NoError(err)
+	suite.EqualValues(1, workspace.Version, "the draft changed once")
 }
 
 func (suite *MatchingServiceTestSuite) TestDiscardRun() {

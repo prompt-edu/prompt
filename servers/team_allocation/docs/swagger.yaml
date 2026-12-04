@@ -2255,7 +2255,8 @@ paths:
       - team
   /course_phase/{coursePhaseID}/team/{teamID}:
     delete:
-      description: Delete a team by its ID
+      description: Delete a team by its ID. A team with saved or published members
+        cannot be deleted (409).
       parameters:
       - description: Course Phase UUID
         in: path
@@ -2274,6 +2275,12 @@ paths:
           description: OK
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
           schema:
             additionalProperties:
               type: string

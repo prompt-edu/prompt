@@ -135,24 +135,25 @@ func TestApplyProposalKeepsLaterChangesAndTheirWaitlistIndex(t *testing.T) {
 
 func TestMailRecipients(t *testing.T) {
 	team, other := uuid.New(), uuid.New()
-	a, b, c, d := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	ids := []uuid.UUID{a, b, c, d}
-	saved := map[uuid.UUID]place{a: {team: team}, b: {waitlist: 2}, c: {team: other}}
+	a, b, c, d, e := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	ids := []uuid.UUID{a, b, c, d, e}
+	published := map[uuid.UUID]place{a: {team: team}, b: {waitlist: 2}, c: {team: other}, e: {team: team}}
 
-	first := mailRecipients(ids, saved, nil, true, nil)
-	assert.Len(t, first, 3, "nobody unplaced gets a mail on the first publish")
+	first := mailRecipients(ids, published, nil)
+	assert.Len(t, first, 4, "nobody unplaced gets a mail on the first publish")
 	for _, mail := range first {
 		assert.Equal(t, "publish", mail.template)
 	}
 
-	previous := map[uuid.UUID]place{a: {team: team}, b: {waitlist: 1}, c: {team: team}, d: {team: team}}
-	later := mailRecipients(ids, saved, previous, false, []uuid.UUID{c, d})
+	// e's earlier mail failed and was released, so e has no claim and is mailed again.
+	told := map[uuid.UUID]string{a: team.String(), b: placementWaitlist, c: team.String(), d: team.String()}
+	later := mailRecipients(ids, published, told)
 	got := make(map[uuid.UUID]string, len(later))
 	for _, mail := range later {
 		got[mail.id] = mail.template
 	}
-	assert.Equal(t, map[uuid.UUID]string{c: "change", d: "change"}, got,
-		"a moved waitlist position is no change; a removal is")
+	assert.Equal(t, map[uuid.UUID]string{c: "change", d: "change", e: "publish"}, got,
+		"a moved waitlist position is no change; a removal and a failed mail are")
 }
 
 func TestMailPlaceholders(t *testing.T) {

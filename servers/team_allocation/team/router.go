@@ -229,13 +229,14 @@ func (s *TeamsService) updateTeam(c *gin.Context) {
 
 // deleteTeam godoc
 // @Summary Delete team
-// @Description Delete a team by its ID
+// @Description Delete a team by its ID. A team with saved or published members cannot be deleted (409).
 // @Tags team
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param teamID path string true "Team UUID"
 // @Success 200
 // @Failure 400 {object} map[string]string
+// @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID} [delete]
@@ -255,6 +256,10 @@ func (s *TeamsService) deleteTeam(c *gin.Context) {
 	}
 
 	err = s.DeleteTeam(c, coursePhaseID, teamID)
+	if errors.Is(err, ErrTeamHasMembers) {
+		sdkUtils.HandleError(c, http.StatusConflict, err)
+		return
+	}
 	if err != nil {
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return

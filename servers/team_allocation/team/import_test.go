@@ -153,6 +153,11 @@ func (suite *TeamServiceTestSuite) TestImportTeamsWritesNothingWhenARowIsWrong()
 	suite.Empty(suite.teamsByName(coursePhaseID))
 	suite.Empty(suite.constraints(coursePhaseID))
 
+	result = suite.importCSV(coursePhaseID, "name,minSize,maxSize,gender=female,device=MacBook\nApollo,,,,x\nHermes,,,,3-1\n", false)
+	suite.Require().Len(result.Errors, 2)
+	suite.Contains(result.Errors[0].Message, "column device=MacBook", "the empty gender cell does not shift the column")
+	suite.Contains(result.Errors[1].Message, "column device=MacBook")
+
 	result = suite.importCSV(coursePhaseID, "name,minSize,maxSize,shoeSize=42\nApollo,,,1\n", false)
 	suite.Require().Len(result.Errors, 1)
 	suite.Equal(1, result.Errors[0].Line)

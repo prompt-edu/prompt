@@ -8,6 +8,7 @@ import {
   NO_EARLY_EVENTS,
   recordEarlyEvent,
   replaceRows,
+  withStartedRun,
 } from './workspaceUpdates'
 
 const placement = (id: string, rest: Partial<Placement> = {}): Placement => ({
@@ -190,5 +191,21 @@ describe('parseEventBlock', () => {
     expect(parseEventBlock(': ping')).toBeNull()
     expect(parseEventBlock('event: other\ndata: {}')).toBeNull()
     expect(parseEventBlock('event: ops\ndata: {nope')).toBeNull()
+  })
+})
+
+describe('withStartedRun', () => {
+  const ws = workspace([], 5)
+  const running = { id: 'r2', state: 'running' } as RunStatus
+
+  it('takes the answer for a new run', () => {
+    expect(
+      withStartedRun({ ...ws, run: { id: 'r1', state: 'done' } as RunStatus }, running).run,
+    ).toBe(running)
+  })
+
+  it('keeps a result the stream sent before the answer', () => {
+    const done = { id: 'r2', state: 'done' } as RunStatus
+    expect(withStartedRun({ ...ws, run: done }, running).run).toBe(done)
   })
 })

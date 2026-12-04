@@ -191,3 +191,10 @@ export const applyOptimisticOps = (workspace: Workspace, ops: Op[]): Workspace =
 
   return { ...workspace, placements: [...placements.values()], exclusions }
 }
+
+/**
+ * Takes the answer of starting a run unless the stream already sent news of that run: a quick run
+ * can finish before the answer arrives, and the answer would then turn it back to running.
+ */
+export const withStartedRun = (workspace: Workspace, run: RunStatus): Workspace =>
+  workspace.run?.id === run.id ? workspace : { ...workspace, run }

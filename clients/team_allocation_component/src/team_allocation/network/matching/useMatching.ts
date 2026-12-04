@@ -15,6 +15,7 @@ import {
   NO_EARLY_EVENTS,
   recordEarlyEvent,
   type VersionedRows,
+  withStartedRun,
 } from './workspaceUpdates'
 
 export const matchingKeys = {
@@ -215,7 +216,7 @@ export const useStartRun = (phaseId: string) => {
   const { toast } = useToast()
   return useMutation({
     mutationFn: () => matchingApi.startRun(phaseId),
-    onSuccess: (run) => updateWorkspace(queryClient, phaseId, (ws) => ({ ...ws, run })),
+    onSuccess: (run) => updateWorkspace(queryClient, phaseId, (ws) => withStartedRun(ws, run)),
     onError: (error) => {
       toast({
         title: 'Could not start',

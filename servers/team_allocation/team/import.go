@@ -331,10 +331,12 @@ func optionalInt(value string) (*int, error) {
 	if value == "" {
 		return nil, nil
 	}
-	number, err := strconv.Atoi(value)
+	// 32 bits, because the number ends up in an INT column
+	parsed, err := strconv.ParseInt(value, 10, 32)
 	if err != nil {
 		return nil, fmt.Errorf("%q is not a whole number", value)
 	}
+	number := int(parsed)
 	return &number, nil
 }
 

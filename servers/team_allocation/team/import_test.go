@@ -48,7 +48,7 @@ func TestParseRange(t *testing.T) {
 		assert.Equal(t, expected[0], minCount, value)
 		assert.Equal(t, expected[1], maxCount, value)
 	}
-	for _, value := range []string{"-", "a", "1-b"} {
+	for _, value := range []string{"-", "a", "1-b", "99999999999"} {
 		_, _, err := parseRange(value)
 		assert.Error(t, err, value)
 	}

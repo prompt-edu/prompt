@@ -104,17 +104,10 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 	return nil
 }
 
-// copyMatchingSetup copies the general settings: the matching config (with a new lot seed) and the
-// rules set up for every project. Teams change with every run of a course, so they stay behind
-// together with their own rules, the rules added while matching, the answers, the draft and the
-// publish state. Skill keys in card attributes and rules point at the copied skills.
+// copyMatchingSetup copies the general settings, which is the matching config with a new lot seed.
+// Teams change with every run of a course, so teams, constraints, answers, the draft and the
+// publish state stay behind. Skill keys in the card attributes point at the copied skills.
 func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID, skillKeys map[string]string) error {
-	remapKey := func(key string) string {
-		if copied, ok := skillKeys[key]; ok {
-			return copied
-		}
-		return key
-	}
 	config, err := qtx.GetMatchingConfig(ctx, sourceCoursePhaseID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -123,7 +116,10 @@ func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID
 	default:
 		cardAttributes := make([]string, 0, len(config.CardAttributes))
 		for _, key := range config.CardAttributes {
-			cardAttributes = append(cardAttributes, remapKey(key))
+			if copied, ok := skillKeys[key]; ok {
+				key = copied
+			}
+			cardAttributes = append(cardAttributes, key)
 		}
 		if err := qtx.CopyMatchingConfig(ctx, db.CopyMatchingConfigParams{
 			TargetCoursePhaseID: targetCoursePhaseID,
@@ -131,33 +127,6 @@ func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID
 			CardAttributes:      cardAttributes,
 		}); err != nil {
 			return fmt.Errorf("could not copy the matching config: %w", err)
-		}
-	}
-
-	constraints, err := qtx.ListMatchingConstraints(ctx, sourceCoursePhaseID)
-	if err != nil {
-		return fmt.Errorf("could not load the constraints: %w", err)
-	}
-	for _, constraint := range constraints {
-		// No team ids means the rule applies to every project
-		if constraint.Origin != "project" || len(constraint.TeamIds) > 0 {
-			continue
-		}
-		if _, err := qtx.CreateMatchingConstraint(ctx, db.CreateMatchingConstraintParams{
-			ID:             uuid.New(),
-			CoursePhaseID:  targetCoursePhaseID,
-			TeamIds:        []uuid.UUID{},
-			AttributeKey:   remapKey(constraint.AttributeKey),
-			Operator:       constraint.Operator,
-			AttributeValue: constraint.AttributeValue,
-			MinCount:       constraint.MinCount,
-			MaxCount:       constraint.MaxCount,
-			Hard:           constraint.Hard,
-			Weight:         constraint.Weight,
-			Origin:         constraint.Origin,
-			Active:         constraint.Active,
-		}); err != nil {
-			return fmt.Errorf("could not copy a constraint: %w", err)
 		}
 	}
 	return nil

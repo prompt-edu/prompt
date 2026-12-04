@@ -65,11 +65,5 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 
 	copied, err := queries.ListMatchingConstraints(ctx, target)
 	require.NoError(t, err)
-	byKey := map[string][]uuid.UUID{}
-	for _, c := range copied {
-		assert.Equal(t, "project", c.Origin)
-		byKey[c.AttributeKey] = c.TeamIds
-	}
-	assert.Equal(t, map[string][]uuid.UUID{"gender": {}, copiedSkillKey: {}}, byKey,
-		"only rules for every project come along, not those of single teams or those added while matching")
+	assert.Empty(t, copied, "no rule comes along, not even one for every project")
 }

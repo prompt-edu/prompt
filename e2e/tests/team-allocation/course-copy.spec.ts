@@ -11,8 +11,8 @@ import {
 } from './helpers'
 
 // A course copy takes the general settings of a Team Allocation phase. Teams differ in every
-// course, so they stay behind together with their own rules. The spec builds its own course with
-// one Team Allocation phase, so the fixture phases other specs change are never copied.
+// course, so they stay behind together with every rule. The spec builds its own course with one
+// Team Allocation phase, so the fixture phases other specs change are never copied.
 test.describe('course copy of a team allocation phase', () => {
   let sourceId: string | undefined
   let copyId: string | undefined
@@ -21,7 +21,7 @@ test.describe('course copy of a team allocation phase', () => {
     await cleanupCourses(copyId, sourceId)
   })
 
-  test('copies config, skills and rules for every project, but no teams', async () => {
+  test('copies config and skills, but no teams and no rules', async () => {
     const suffix = uniqueSuffix(test.info().workerIndex)
     const admin = await apiContextFor('admin')
     try {
@@ -105,12 +105,8 @@ test.describe('course copy of a team allocation phase', () => {
       expect(config.topK).toBe(2)
       expect(config.cardAttributes).toEqual([copiedSkillKey])
 
-      const constraints = (await (
-        await admin.get(phaseUrl(targetId, 'matching/constraints'))
-      ).json()) as { teamIds: string[]; attributeKey: string; origin: string }[]
-      expect(
-        constraints.map(({ teamIds, attributeKey, origin }) => ({ teamIds, attributeKey, origin })),
-      ).toEqual([{ teamIds: [], attributeKey: copiedSkillKey, origin: 'project' }])
+      const constraints = await admin.get(phaseUrl(targetId, 'matching/constraints'))
+      expect(await constraints.json()).toEqual([])
     } finally {
       await admin.dispose()
     }

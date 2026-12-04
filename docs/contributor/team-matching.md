@@ -101,7 +101,7 @@ States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `dis
 
 ## Copy, Privacy, and Deletion
 
-- **Copy** (`copy/service.go`): the general settings only, so config (with a new `lot_seed`), skills, and the project-origin constraints for every project (empty `team_ids`), with skill keys remapped. Teams change with every course, so they are not copied, and neither are their own constraints. Also not copied: survey timeframe, answers, draft, allocations, waitlist, matching-origin constraints, and the publish state.
+- **Copy** (`copy/service.go`): the general settings only, so config (with a new `lot_seed`, skill keys in the card attributes remapped) and skills. Teams change with every course, so neither teams nor constraints are copied, not even those for every project. Also not copied: survey timeframe, answers, draft, allocations, waitlist, and the publish state.
 - **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject.
 - **Phase deletion**: deletes the rows of every new table for the phase.
 

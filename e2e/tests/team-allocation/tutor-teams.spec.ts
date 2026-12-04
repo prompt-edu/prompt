@@ -126,8 +126,8 @@ test.describe('team allocation: a tutor leading several teams', () => {
 
     test('offers course lecturers next to course editors', async ({ page }) => {
       const phase = new TeamAllocationPage(page)
-      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/allocations')
-      await phase.expectAllocationsLoaded()
+      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/setup')
+      await phase.expectSetupLoaded()
 
       await page.getByRole('button', { name: 'Import Tutors' }).click()
       const dialog = page.getByRole('dialog', { name: 'Import Tutors' })
@@ -139,8 +139,8 @@ test.describe('team allocation: a tutor leading several teams', () => {
 
     test('adds a team to a course editor who already leads several', async ({ page }) => {
       const phase = new TeamAllocationPage(page)
-      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/allocations')
-      await phase.expectAllocationsLoaded()
+      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/setup')
+      await phase.expectSetupLoaded()
 
       await page.getByRole('button', { name: 'Import Tutors' }).click()
       const dialog = page.getByRole('dialog', { name: 'Import Tutors' })
@@ -171,10 +171,6 @@ test.describe('team allocation: a tutor leading several teams', () => {
       ])
       const hamilton = (await teamsAs('course-lecturer')).find((t) => t.id === teams.hamilton.id)
       expect(hamilton?.tutors.map((t) => t.id)).toEqual([ledTutorId])
-
-      await expect(
-        page.getByRole('heading', { level: 3, name: teams.hamilton.name, exact: true }),
-      ).toBeVisible()
     })
   })
 })

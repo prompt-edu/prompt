@@ -430,12 +430,17 @@ lecturer-overview spec owns a standalone phase
 block team creation in the student journey. Likewise the matching lecturer
 re-import spec owns a standalone Matching phase (`MATCHING_JOURNEY_PHASE_ID`) so
 its `pass_status` mutation never collides with the graph Matching phase used by
-the matching smoke / student-access / API specs. The team allocation journeys
-follow the same rule: the lecturer and student specs each own a standalone phase
-(`TEAM_ALLOCATION_JOURNEY_PHASE_ID`, `TEAM_ALLOCATION_STUDENT_PHASE_ID`) so their
+the matching smoke / student-access / API specs. The team allocation specs
+follow the same rule: the matching journey, the student survey, the student
+placement, the setup, the live collaboration and the API publish gating checks
+each own a standalone phase (`TEAM_ALLOCATION_JOURNEY_PHASE_ID`,
+`TEAM_ALLOCATION_STUDENT_PHASE_ID`, `TEAM_ALLOCATION_PHASES`) so their drafts and
 published allocations never clobber each other or the graph Team Allocation
 phase (used by the smoke + API specs), plus a participant-less phase on
 `TestCourse` (`TEAM_ALLOCATION_FOREIGN_PHASE_ID`) as the negative-auth fixture.
+A publish cannot be taken back, so these specs reset by sending every student
+back to the pool and deleting their teams, and they tell their mails apart by a
+per-run marker in the mail subject.
 The assessment server needs **no phase-DB seed**: its migrations create the
 default template schemas, and the first `GET /config` on a phase binds it to
 them. Peer/tutor evaluation journeys
@@ -463,11 +468,11 @@ as the negative fixture for the public apply endpoints.
 > stack and exercised through their own UIs (see `tests/matching/`,
 > `tests/interview/`, `tests/certificate/`, and `tests/team-allocation/`;
 > matching's backend is core-hosted — see the reduced blueprint above). Team
-> allocation's algorithm runs in the external TEASE tool, so its lecturer journey
-> publishes the computed assignment through the phase server's TEASE save
-> endpoint (the tool's callback) rather than clicking a matchmaking button, and —
-> since the module has no student-facing team view — the student reads their
-> allocated team through the allocation API. The **`Presentation`** client and
+> allocation matches natively: its journey moves, locks and excludes students on
+> the matching board, runs "Distribute Teams", saves and publishes (the publish
+> mails land in Mailpit), a second browser context follows the board live over
+> server-sent events, and the student reads the survey and the published placement
+> on the student page. The **`Presentation`** client and
 > server are also included; global setup verifies its remote container and
 > `/presentation/api/info` proxy path while its full lifecycle is covered by
 > service and component tests.

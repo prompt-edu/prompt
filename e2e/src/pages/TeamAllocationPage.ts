@@ -1,8 +1,9 @@
 import { Page, Locator, expect } from '@playwright/test'
 
-// /management/course/:courseId/:phaseId — the Team Allocation remote (Module
-// Federation) rendered inside the core shell. Students land on the survey;
-// staff get the settings, allocations, and participants views.
+// /management/course/:courseId/:phaseId - the Team Allocation remote (Module
+// Federation) rendered inside the core shell. Students land on the survey and
+// their placement; staff get Setup, Participants and the matching board (see
+// TeamMatchingPage).
 export class TeamAllocationPage {
   constructor(private readonly page: Page) {}
 
@@ -10,94 +11,157 @@ export class TeamAllocationPage {
     await this.page.goto(`/management/course/${courseId}/${phaseId}${subpath}`)
   }
 
-  async expectAllocationsLoaded() {
+  // Student page
+
+  async expectStudentPageLoaded() {
     await expect(
-      this.page.getByRole('heading', { level: 1, name: 'Team Allocations' }),
+      this.page.getByRole('heading', { level: 1, name: 'Team Allocation', exact: true }),
     ).toBeVisible({ timeout: 15_000 })
   }
 
-  async expectSurveyLoaded() {
-    await expect(
-      this.page.getByRole('heading', { level: 1, name: 'Team Allocation Survey' }),
-    ).toBeVisible({ timeout: 15_000 })
+  teamPreferences(): Locator {
+    return this.page.locator('[data-rfd-droppable-id="teamRanking"]')
   }
 
-  async expectSettingsLoaded() {
-    await expect(
-      this.page.getByRole('heading', { level: 1, name: 'Settings', exact: true }),
-    ).toBeVisible({ timeout: 15_000 })
+  // The rank badges of the team list in order: a number for every ranked team, "-" for the rest.
+  async expectRankBadges(badges: string[]) {
+    const rows = this.teamPreferences().locator('[data-rfd-draggable-id]')
+    await expect(rows).toHaveCount(badges.length, { timeout: 15_000 })
+    for (const [index, badge] of badges.entries()) {
+      await expect(rows.nth(index).getByText(badge, { exact: true })).toBeVisible()
+    }
   }
 
-  async expectPreviousPhaseDataCheck() {
-    await expect(this.page.getByText('Previous Phase Data', { exact: true })).toBeVisible({
+  // The teams start shuffled and the ranking only counts once the student moved a
+  // team, so this moves the first one down with the keyboard.
+  async moveFirstTeamDown() {
+    await this.teamPreferences().getByRole('button').first().focus()
+    await this.page.keyboard.press('Space')
+    await this.page.keyboard.press('ArrowDown')
+    await this.page.keyboard.press('Space')
+    await expect(this.page.getByText(/^The teams start in a random order\./)).toBeHidden()
+  }
+
+  async submitSurvey() {
+    await this.page.getByRole('button', { name: 'Submit Survey Response' }).click()
+    await expect(this.page.getByRole('heading', { name: 'Success' })).toBeVisible({
       timeout: 15_000,
     })
-    await expect(this.page.getByText(/of \d+ checks complete/)).toBeVisible({ timeout: 15_000 })
   }
 
-  launchDialog(): Locator {
-    return this.page.getByRole('dialog', { name: 'Launch TEASE' })
-  }
-
-  // Expects both launch warnings: the phase has no previous phase data and no survey submission.
-  async expectLaunchDialogWarnings() {
-    await this.page.getByRole('button', { name: 'Launch Tease to Matchmake' }).click()
-    const dialog = this.launchDialog()
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByText(/^Data from previous phases is missing:/)).toBeVisible({
+  async expectNothingToDo() {
+    await expect(this.page.getByText('Nothing to do for now', { exact: true })).toBeVisible({
       timeout: 15_000,
     })
-    // The launch link only replaces the disabled button once the data check has finished.
-    const launch = dialog.getByRole('link', { name: /^Launch TEASE/ })
-    await expect(launch).toHaveAttribute('target', '_blank')
-    await expect(launch).toHaveAttribute('href', /\/tease\?coursePhaseId=/)
-    await expect(dialog.getByRole('link', { name: 'Open the settings' })).toHaveAttribute(
-      'href',
-      /\/settings$/,
+    await expect(this.page.getByText('Team Preferences')).toHaveCount(0)
+  }
+
+  async expectTeamPlacement(teamName: string, memberNames: string[]) {
+    await expect(this.page.getByText(`Your team: ${teamName}`, { exact: true })).toBeVisible({
+      timeout: 15_000,
+    })
+    // The shell shows the user's own name too, so look only at the member list items.
+    for (const name of memberNames) {
+      await expect(this.page.getByRole('listitem').filter({ hasText: name })).toBeVisible()
+    }
+  }
+
+  async expectWaitlistPlacement(position: number, total: number) {
+    await expect(this.page.getByText('You are on the waitlist', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(this.page.getByText(`Position ${position} of ${total}.`)).toBeVisible()
+  }
+
+  // Setup page
+
+  async expectSetupLoaded() {
+    await expect(
+      this.page.getByRole('heading', { level: 1, name: 'Setup', exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
+    await expect(this.page.getByRole('switch', { name: 'Allow a waitlist' })).toBeVisible({
+      timeout: 15_000,
+    })
+  }
+
+  async fill(label: string, value: string) {
+    await this.page.getByLabel(label, { exact: true }).fill(value)
+  }
+
+  async setSwitch(label: string, on: boolean) {
+    const toggle = this.page.getByRole('switch', { name: label, exact: true })
+    if ((await toggle.getAttribute('aria-checked')) !== String(on)) await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', String(on))
+  }
+
+  async choose(label: string, option: string) {
+    await this.page.getByRole('combobox', { name: label, exact: true }).click()
+    await this.page.getByRole('option', { name: option, exact: true }).click()
+  }
+
+  async saveSetup() {
+    await this.page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(this.page.getByRole('button', { name: 'Save changes' })).toBeHidden({
+      timeout: 15_000,
+    })
+  }
+
+  projectRow(name: string): Locator {
+    return this.page
+      .getByRole('row')
+      .filter({ has: this.page.getByRole('cell', { name, exact: true }) })
+  }
+
+  async addProject(name: string, minSize: number, maxSize: number) {
+    await this.page.getByRole('button', { name: 'Add project' }).click()
+    const dialog = this.page.getByRole('dialog', { name: 'Add project' })
+    await dialog.getByLabel('Name', { exact: true }).fill(name)
+    await dialog.getByLabel('Minimum size').fill(String(minSize))
+    await dialog.getByLabel('Maximum size').fill(String(maxSize))
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(dialog).toBeHidden({ timeout: 15_000 })
+  }
+
+  // Adds a hard "attribute is value, at least min" constraint to one project.
+  async addConstraint(project: string, attribute: string, value: string, min: number) {
+    await this.page.getByRole('button', { name: `Add a constraint to ${project}` }).click()
+    const dialog = this.page.getByRole('dialog', { name: 'Add constraint' })
+    await dialog.getByRole('combobox', { name: 'Attribute' }).click()
+    await this.page.getByRole('option', { name: attribute, exact: true }).click()
+    await dialog.getByRole('combobox', { name: 'Value' }).click()
+    await this.page.getByRole('option', { name: value, exact: true }).click()
+    await dialog.getByLabel('At least').fill(String(min))
+    await expect(dialog.getByRole('switch', { name: 'Hard' })).toHaveAttribute(
+      'aria-checked',
+      'true',
     )
-    await expect(dialog.getByText(/students have not submitted the survey/)).toBeVisible()
-    await expect(launch).toHaveText(/Launch TEASE anyway/)
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(dialog).toBeHidden({ timeout: 15_000 })
   }
 
-  async followNotSubmittedLink() {
-    await this.launchDialog().getByRole('link', { name: 'Show these students' }).click()
-    await expect(this.page).toHaveURL(/\/participants\?filters=/)
+  csvDialog(): Locator {
+    return this.page.getByRole('dialog', { name: 'Import projects from CSV' })
   }
 
-  async expectOnlyNotSubmittedParticipants(lastName: string) {
-    const table = this.page.locator('#table-view')
-    await expect(table.getByRole('columnheader', { name: 'Survey' })).toBeVisible({
-      timeout: 15_000,
-    })
-    // The journey phase has no survey submissions, so the rows alone can't show that the filter
-    // applied. The table only shows the chip when the URL filter matches the Survey column.
-    await expect(this.page.getByText('Survey: Not submitted', { exact: true })).toBeVisible()
-    const row = table.getByRole('row').filter({ hasText: lastName })
-    await expect(row.getByText('Not submitted', { exact: true })).toBeVisible()
-    await expect(table.getByText('Submitted', { exact: true })).toHaveCount(0)
+  async openCsvImport() {
+    await this.page.getByRole('button', { name: 'Import CSV' }).click()
+    await expect(this.csvDialog()).toBeVisible()
   }
 
-  async createTeam(name: string) {
-    await this.page.getByPlaceholder('Enter new team name').fill(name)
-    await this.page.getByRole('button', { name: 'Add Team' }).click()
-    await expect(this.page.getByText(name, { exact: true })).toBeVisible({ timeout: 15_000 })
+  async checkCsv(csv: string) {
+    const dialog = this.csvDialog()
+    await dialog.getByLabel('CSV', { exact: true }).fill(csv)
+    await dialog.getByRole('button', { name: 'Check file' }).click()
   }
 
-  teamCardHeading(name: string): Locator {
-    return this.page.getByRole('heading', { level: 3, name, exact: true })
-  }
-
-  async expectAllocatedMember(teamName: string, memberFullName: string) {
-    await expect(this.teamCardHeading(teamName)).toBeVisible({ timeout: 15_000 })
-    await expect(this.page.getByText(memberFullName)).toBeVisible()
-  }
+  // Participants page
 
   async expectParticipantAllocatedTeam(lastName: string, teamName: string) {
     const table = this.page.locator('#table-view')
     await expect(
       table.getByRole('heading', { level: 1, name: 'Team Allocation Participants' }),
     ).toBeVisible({ timeout: 15_000 })
-    await expect(table.getByText(lastName).first()).toBeVisible()
-    await expect(table.getByText(teamName).first()).toBeVisible()
+    const row = table.getByRole('row').filter({ hasText: lastName })
+    await expect(row.getByText(teamName).first()).toBeVisible()
   }
 }

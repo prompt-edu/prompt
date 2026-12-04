@@ -3,66 +3,152 @@ import { apiContextFor } from '../../src/fixtures/api'
 import { TeamAllocationPage } from '../../src/pages/TeamAllocationPage'
 import {
   FULL_COURSE_STUDENT,
+  FULL_COURSE_STUDENT2,
   SEEDED_COURSES,
+  TEAM_ALLOCATION_PHASES,
   TEAM_ALLOCATION_STUDENT_PHASE_ID,
 } from '../../src/data/constants'
 import {
-  clearAllocations,
+  applyOps,
+  asLecturer,
   createTeam,
-  deleteTeamByName,
-  getAllocatedTeamId,
+  deleteTeamsByName,
   openSurvey,
-  publishAllocation,
+  phaseUrl,
+  publishMatching,
+  resetMatching,
+  saveMatching,
+  Team,
+  updateMatchingConfig,
 } from './helpers'
 
-const PHASE_ID = TEAM_ALLOCATION_STUDENT_PHASE_ID
-const TEAM_NAME = 'E2E Team Allocation Student'
-
-// The team allocation module has no student-facing "my team" page — a student's
-// only UI is the survey — so the student sees their allocated team through the
-// allocation API (student role is permitted on GET /allocation).
-let allocatedTeamId: string
-
-const reset = async () => {
-  await clearAllocations(PHASE_ID)
-  await deleteTeamByName(TEAM_NAME, PHASE_ID)
-}
+const COURSE_ID = SEEDED_COURSES.fullCourse.id
+const stan = FULL_COURSE_STUDENT
+const selma = FULL_COURSE_STUDENT2
 
 test.use({ role: 'student' })
 
-test.describe('team allocation: student journey', () => {
+// The survey phase is never published: students only see the survey before the first publish.
+test.describe('team allocation: student survey', () => {
+  const PHASE_ID = TEAM_ALLOCATION_STUDENT_PHASE_ID
+  const TEAMS = ['E2E Survey Ada', 'E2E Survey Grace', 'E2E Survey Linus']
+  let teams: Team[]
+
   test.beforeAll(async () => {
-    await reset()
-    await openSurvey(PHASE_ID)
-    const admin = await apiContextFor('admin')
-    try {
-      const team = await createTeam(admin, PHASE_ID, TEAM_NAME)
-      allocatedTeamId = team.id
-    } finally {
-      await admin.dispose()
-    }
-    await publishAllocation(PHASE_ID, [
-      { projectId: allocatedTeamId, students: [FULL_COURSE_STUDENT.courseParticipationId] },
-    ])
+    await asLecturer(async (api) => {
+      await deleteTeamsByName(api, PHASE_ID, TEAMS)
+      teams = []
+      for (const name of TEAMS) teams.push(await createTeam(api, PHASE_ID, name))
+      await updateMatchingConfig(api, PHASE_ID, {
+        surveyEnabled: true,
+        preferenceMode: 'top_k',
+        topK: 2,
+        skillsEnabled: false,
+      })
+      await openSurvey(api, PHASE_ID)
+    })
   })
 
-  test.afterAll(reset)
-
-  test('a student opens the survey and can read their allocated team', async ({ page }) => {
+  test('in top-k mode the student ranks exactly k teams', async ({ page }) => {
     const phase = new TeamAllocationPage(page)
-    await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID)
-    await phase.expectSurveyLoaded()
+    await phase.goto(COURSE_ID, PHASE_ID)
+    await phase.expectStudentPageLoaded()
+    await phase.expectRankBadges(['1', '2', '-'])
+    await phase.moveFirstTeamDown()
+    await phase.expectRankBadges(['1', '2', '-'])
+    await phase.submitSurvey()
 
     const api = await apiContextFor('student')
     try {
-      const teamId = await getAllocatedTeamId(
-        api,
-        PHASE_ID,
-        FULL_COURSE_STUDENT.courseParticipationId,
-      )
-      expect(teamId).toBe(allocatedTeamId)
+      const res = await api.get(phaseUrl(PHASE_ID, 'survey/answers'))
+      expect(res.status()).toBe(200)
+      const answers = (await res.json()) as { teamPreferences: { preference: number }[] }
+      expect(answers.teamPreferences.map((p) => p.preference).sort()).toEqual([1, 2])
+
+      const tooMany = await api.post(phaseUrl(PHASE_ID, 'survey/answers'), {
+        data: {
+          teamPreferences: teams.map((team, index) => ({ teamID: team.id, preference: index + 1 })),
+          skillResponses: [],
+        },
+      })
+      expect(tooMany.status()).toBe(400)
     } finally {
       await api.dispose()
     }
+  })
+
+  test('without a survey the student has nothing to do', async ({ page }) => {
+    await asLecturer((api) => updateMatchingConfig(api, PHASE_ID, { surveyEnabled: false }))
+    const phase = new TeamAllocationPage(page)
+    await phase.goto(COURSE_ID, PHASE_ID)
+    await phase.expectStudentPageLoaded()
+    await phase.expectNothingToDo()
+  })
+})
+
+// The placement phase is published by this spec. A publish cannot be taken back,
+// so each check first saves a change without publishing it and expects the
+// student to still see the earlier state.
+test.describe.serial('team allocation: student placement', () => {
+  const PHASE_ID = TEAM_ALLOCATION_PHASES.placement
+  const TEAM_NAME = 'E2E Placement Team'
+  let team: Team
+
+  test.beforeAll(async () => {
+    await asLecturer(async (api) => {
+      await resetMatching(api, PHASE_ID, [TEAM_NAME])
+      await updateMatchingConfig(api, PHASE_ID, {
+        surveyEnabled: false,
+        waitlistAllowed: false,
+        showWaitlistPosition: true,
+      })
+      team = await createTeam(api, PHASE_ID, TEAM_NAME)
+    })
+  })
+
+  test.afterAll(() => asLecturer((api) => resetMatching(api, PHASE_ID, [TEAM_NAME])))
+
+  test('the team card shows only after the publish, with the members', async ({ page }) => {
+    const phase = new TeamAllocationPage(page)
+    await asLecturer(async (api) => {
+      await applyOps(api, PHASE_ID, [
+        {
+          type: 'move',
+          courseParticipationIds: [stan.courseParticipationId, selma.courseParticipationId],
+          teamId: team.id,
+        },
+      ])
+      await saveMatching(api, PHASE_ID)
+    })
+    await phase.goto(COURSE_ID, PHASE_ID)
+    await phase.expectStudentPageLoaded()
+    await expect(
+      page.getByText(/^You are not placed in a team$|^Nothing to do for now$/),
+    ).toBeVisible()
+    await expect(page.getByText(`Your team: ${TEAM_NAME}`)).toHaveCount(0)
+
+    await asLecturer((api) => publishMatching(api, PHASE_ID))
+    await page.reload()
+    await phase.expectTeamPlacement(TEAM_NAME, [
+      `${stan.firstName} ${stan.lastName}`,
+      `${selma.firstName} ${selma.lastName}`,
+    ])
+  })
+
+  test('the waitlist position shows after the next publish', async ({ page }) => {
+    const phase = new TeamAllocationPage(page)
+    await asLecturer(async (api) => {
+      await updateMatchingConfig(api, PHASE_ID, { waitlistAllowed: true })
+      await applyOps(api, PHASE_ID, [
+        { type: 'waitlist', courseParticipationIds: [stan.courseParticipationId] },
+      ])
+      await saveMatching(api, PHASE_ID)
+    })
+    await phase.goto(COURSE_ID, PHASE_ID)
+    await phase.expectTeamPlacement(TEAM_NAME, [`${stan.firstName} ${stan.lastName}`])
+
+    await asLecturer((api) => publishMatching(api, PHASE_ID))
+    await page.reload()
+    await phase.expectWaitlistPlacement(1, 1)
   })
 })

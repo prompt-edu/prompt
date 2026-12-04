@@ -1,0 +1,118 @@
+---
+sidebar_position: 11
+---
+
+# Team Matching
+
+The Team Allocation phase matches students to teams natively. The Go service `servers/team_allocation` owns the data, the solver, the live collaboration, and the publish flow. The client `clients/team_allocation_component` provides the pages. The external TEASE tool is gone. For the lecturer view see the [user guide](../user/team_allocation.md).
+
+## Code Layout
+
+| Path | Content |
+| --- | --- |
+| `servers/team_allocation/matching/` | Service: config, constraints, workspace, ops, runs, save, publish, events, student view |
+| `servers/team_allocation/matching/engine/` | Pure Go solver. No database, no HTTP |
+| `servers/team_allocation/matching/matchingDTO/` | Request and response types, mirrored by the client interfaces |
+| `servers/team_allocation/team/import.go` | CSV import of teams, sizes, and project constraints |
+| `servers/team_allocation/db/migration/0012_native_matching.up.sql` | Schema and TEASE data migration |
+| `servers/core/db/migration/0036_team_allocation_optional_inputs.up.sql` | Optional phase inputs in core |
+| `clients/team_allocation_component/src/team_allocation/pages/` | `Setup`, `Matching`, `TeamAllocationParticipantsPage`, `SurveyStatistics`, `StudentSurvey` |
+| `clients/core/src/provide/PhaseStudentDetails.tsx` | Exposed through `core/provide`, used by the student detail dialog |
+
+Routes of the client: `''` (student page), `/matching`, `/setup` (`/settings` redirects), `/participants`, `/statistics` (only with the survey on).
+
+## Data Model
+
+All tables live in the team allocation database.
+
+| Table | Purpose |
+| --- | --- |
+| `team` | Gains `min_size` and `max_size` (nullable, hard when set) |
+| `matching_config` | One row per phase: survey, ranking mode, skills, weights, waitlist, `seat_priority`, `lot_seed`, `level_source`, `card_attributes`, time limit, mail templates. A missing row means the defaults, and the service inserts one on first read so `lot_seed` stays stable |
+| `matching_constraint` | `team_ids` (empty = every team, evaluated per team), attribute key, operator (`eq`, `neq`, `gte`, `lte`), value, min and max count, `hard`, `weight`, `origin` (`project` or `matching`), `active` |
+| `matching_draft` | The live draft: `team_id`, `waitlist_position`, `waitlist_manual`, `locked`, `changed_version`, `change_source`, `changed_by`. No row means the student is in the pool. A student is never in a team and on the waitlist |
+| `matching_exclusion` | Student and team pairs a student must not be placed in |
+| `matching_workspace` | Per phase: `version`, `saved_version`, `last_saved_at`, `published`, `last_published_at`, `last_run_at`, `constraints_changed_at` |
+| `allocations` | The saved team per student. Later phases read it |
+| `waitlist` | The saved waitlist |
+| `published_placement` | What students see. All student endpoints read only this table |
+| `publish_mail` | Mail claims, one row per student and publish |
+| `tease_workspace` | Unused. Kept for a later release that drops it |
+
+The attribute catalog is not stored. The service computes it per phase from core participations (student profile, `applicationAnswers`, `devices`, `scoreLevel`, `score`) and the survey. Keys are `gender`, `nationality`, `studyProgram`, `studyDegree`, `semester`, `device`, `level`, `skill:<id>`, `answer:<id>`, and the special key `teamSize`.
+
+A student matches a constraint as follows: `eq` needs one equal value, `neq` needs no equal value (a student without values matches), `gte` and `lte` compare the first value as a number, and missing or unparsable values never match. A team's `min_size` and `max_size` act as an implicit hard `teamSize` constraint.
+
+## Engine
+
+`engine.Solve(ctx, Problem, progress)` is deterministic for the same problem and seed. The cost is compared tier by tier, so no weight can trade a hard rule or a seat for preferences:
+
+1. Hard violations (locks, exclusions, team sizes, hard constraints)
+2. Seats (with `seat_priority=level` the value of a seat grows with the student's level, ties by lot rank)
+3. Preferences (`preference_weight * (K - rank + 1) / K`) minus soft penalties (`constraint_weight * weight * distance to the bound`)
+
+The solver builds a greedy start, improves it with simulated annealing over moves and swaps, then applies cyclic exchanges (Bellman-Ford on a team graph). The iteration count depends on the number of students, not on the clock, which keeps results reproducible. The time limit only cuts runs on slow machines. `Diagnose` checks capacity, minimum sizes, hard minimums against matching students, and conflicts of locks and exclusions before the run. After an infeasible run the result lists the broken hard rules. The tests include 1000 students by 150 teams.
+
+## Live Collaboration
+
+`POST /matching/ops` applies a batch of ops (`move`, `waitlist`, `lock`, `exclude`, `reset`) in one transaction and bumps the workspace version once. Students named by an op count as changed by hand from that version (`changed_version`).
+
+`GET /matching/events` is a Server-Sent Events stream with a heartbeat comment every 20 seconds. The client reads it with `fetch` and the normal `Authorization` header. Events:
+
+| Event | Payload |
+| --- | --- |
+| `hello` | `version`, `clientId` |
+| `ops` | version, actor, changed placements and exclusions, change counts |
+| `workspace` | version and a reason (`applied`, `constraints`, `teams`, `config`, `reset`). Clients refetch |
+| `presence` | Distinct connected users |
+| `run` | The run status |
+| `saved`, `published` | Timestamps and actor |
+
+The client applies an `ops` event when its version is exactly the local one plus one. It ignores older versions (its own echo) and refetches on a gap.
+
+**One-instance limit.** The `eventHub` and the run registry live in process memory. They work only when the service runs as a single instance. Running several instances needs a shared channel, such as Postgres LISTEN/NOTIFY, and a shared run store. A slow subscriber misses events when its buffer is full and recovers through the version gap.
+
+## Run Lifecycle
+
+`POST /matching/run` builds the problem from the draft and starts the solver in the background. There is at most one running run per phase (409 otherwise). The latest run is kept in memory, so a restart only costs one more click.
+
+States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `discarded`. A run is `stale` when teams, constraints, or config changed since it started (compared via `constraints_changed_at`). `POST /matching/run/apply` returns 409 `stale` unless `force` is set. Students whose draft row has `changed_version` above the run's start version keep their place. The rest take the proposal. Applying is one op batch with one new version and a `workspace` event.
+
+## Save and Publish
+
+**Save** (`POST /matching/save`) replaces `allocations` (with student names) and `waitlist` from the draft in one transaction, only for students who participate in the phase. It sets `saved_version` and emits `saved`.
+
+**Publish** (`POST /matching/publish`, body `{ sendMail }`) works on the saved state:
+
+1. Reject with 409 when the draft has unsaved changes.
+2. In one transaction, replace `published_placement` from `allocations` and `waitlist`, mark the workspace published, and pick the mail recipients. The first publish mails everyone placed or waitlisted. Later publishes mail students whose placement kind changed against the previous published state. The change template goes to students who were mailed before. The recipients are claimed in `publish_mail`.
+3. After the commit (with a context that survives a client disconnect), send the mails through core `POST /mailing/:coursePhaseID/manual`. Core takes one placeholder map per request, so the service groups recipients by identical placeholders (`teamName`, `placement`, `waitlistPosition`, `waitlistTotal`). Claims of mails that surely failed are released. When the outcome is unknown the claims stay, because a missing change mail beats a second publish mail.
+4. Set pass status **passed** for every placed student through core `PUT /course_phases/:id/participations` with the lecturer's token. A failure is logged and reported as zero passed.
+5. Emit `published`.
+
+`GET /matching/publish/preview` reports the counts and the `removedButPassed` students. `POST /matching/waitlist/close` sets the saved waitlist to **failed**. Students are never reset to not assessed automatically.
+
+`GET /matching/me` and `GET /allocation/:id` return the published placement to students. Lecturers, editors, and services see the saved allocation. A missing team yields the response that `promptSDK.ResolveParticipation` treats as no value.
+
+## Core Changes
+
+- Migration `0036` makes the Team Allocation inputs `applicationAnswers`, `devices`, and `scoreLevel` optional and adds an optional `score`. Core skips descriptor inserts when the phase type row exists, so the migration updates the rows.
+- `core/provide` exposes `PhaseStudentDetails` next to `StudentNotesAndHistory`. It renders the detail components of the student's earlier phases.
+
+## Copy, Privacy, and Deletion
+
+- **Copy** (`copy/service.go`): config (with a new `lot_seed`), teams with sizes (new ids), skills, and project-origin constraints with remapped team ids. Not copied: survey timeframe, answers, draft, allocations, waitlist, matching-origin constraints, and the publish state.
+- **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject.
+- **Phase deletion**: deletes the rows of every new table for the phase.
+
+## Migrating TEASE Data
+
+Migration `0012_native_matching` runs once and deletes nothing:
+
+- Every existing allocation becomes a draft row (`change_source = migration`), a saved allocation, and a published placement. Phases with allocations get a workspace with `published = true`, so a later publish mails only real changes.
+- A TEASE draft that is newer than the last save (or exists for a phase without any allocation) becomes the draft instead. The saved and published state stays with the allocations. The workspace version is raised so the page shows unsaved changes.
+- TEASE locks carry over where the draft puts the same student in the same team.
+- Malformed JSON entries are skipped. TEASE constraints are not converted, because their filters do not map one to one to the new attributes.
+- `tease_workspace` stays untouched and a later release drops it.
+
+Before you remove the table, check production for phases whose TEASE draft is newer than their last save.

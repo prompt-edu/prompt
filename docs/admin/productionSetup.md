@@ -291,3 +291,13 @@ To start the docker containers, run the following command (adjust `<path to your
 ```bash
 docker compose -f docker-compose.prod.yml --env-file=<path to your env file> up --pull=always -d
 ```
+
+---
+
+## Team Allocation: Notes for Operators
+
+- **TEASE is retired.** The Team Allocation phase matches teams natively. The separate TEASE app and the `/tease` route are no longer needed after this release. Remove them from your proxy and deployment once no phase depends on them. PROMPT keeps the old `tease_workspace` table for one release and drops it later.
+- **Live matching uses Server-Sent Events.** The Matching page keeps one long-lived request open per editor to `/team-allocation/api/course_phase/:id/matching/events`. The service sends a heartbeat every 20 seconds and sets `Cache-Control: no-cache` and `X-Accel-Buffering: no`. A proxy must not buffer this response, and its idle or response timeout must be longer than 20 seconds.
+  - The provided Traefik setup (`docker-compose.prod.yml`) needs no change: Traefik streams responses as they arrive, `api-ratelimit` counts only the one connect request, and the entrypoints set no response timeout.
+  - For an nginx or other proxy in front, disable response buffering for this path and set a read timeout above 20 seconds (the nginx default of 60 seconds works with the heartbeat). Do not enable response compression for `text/event-stream`.
+- **Run a single instance** of `server-team-allocation`. The live hub and the matching runs live in the memory of the process.

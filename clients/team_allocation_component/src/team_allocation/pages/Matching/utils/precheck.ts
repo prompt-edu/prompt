@@ -1,4 +1,5 @@
 import type { Workspace } from '../../../interfaces/matching'
+import { plural } from '../../../utils/plural'
 import type { Board, TeamState } from './board'
 import { type AttributeIndex, ruleLabel, studentMatches } from './constraints'
 
@@ -35,7 +36,7 @@ export const precheck = (
     const locked = members.filter((m) => board.placementById.get(m.courseParticipationId)?.locked)
     if (evaluation.maxSize !== null && locked.length > evaluation.maxSize) {
       issues.push({
-        message: `${team.name} has ${locked.length} locked students but room for ${evaluation.maxSize}.`,
+        message: `${team.name} has ${plural(locked.length, 'locked student')} but room for ${evaluation.maxSize}.`,
         tone: 'error',
       })
     }
@@ -46,11 +47,11 @@ export const precheck = (
     issues.push(
       workspace.config.waitlistAllowed
         ? {
-            message: `At least ${missing} students will go to the waitlist.`,
+            message: `At least ${plural(missing, 'student')} will go to the waitlist.`,
             tone: 'info',
           }
         : {
-            message: `${missing} seats are missing and the waitlist is off, so at least ${missing} students stay without team. Raise the team sizes or allow a waitlist in Setup.`,
+            message: `${plural(missing, 'seat')} missing and the waitlist is off, so at least ${plural(missing, 'student')} would stay without team. Raise the team sizes or allow a waitlist in Setup.`,
             tone: 'warning',
           },
     )
@@ -69,7 +70,7 @@ export const precheck = (
     const available = workspace.students.filter((s) => studentMatches(s, constraint)).length
     if (available < needed) {
       issues.push({
-        message: `"${ruleLabel(constraint, attributes)}" needs ${needed} matching students in ${teamCount} projects, but only ${available} exist.`,
+        message: `"${ruleLabel(constraint, attributes)}" needs ${plural(needed, 'matching student')} in ${plural(teamCount, 'project')}, but the course has only ${available}.`,
         tone: 'warning',
       })
     }

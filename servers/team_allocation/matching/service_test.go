@@ -443,6 +443,7 @@ func (suite *MatchingServiceTestSuite) TestPublishMailsChangesWithTheRightTempla
 	suite.Equal(1, preview.NewlyPlaced)
 	suite.Equal(1, preview.Unchanged)
 	suite.Equal(1, preview.Waitlisted)
+	suite.Equal(2, preview.Mails, "s1 and s3 would get a mail")
 
 	suite.core.failingEmails[s[3].String()+"@example.com"] = true
 	result, err = suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, true)
@@ -460,6 +461,9 @@ func (suite *MatchingServiceTestSuite) TestPublishMailsChangesWithTheRightTempla
 		}
 	}
 	suite.NotContains(suite.toldPlacements(p), s[3], "the failed mail's claim is released")
+	preview, err = suite.service.PublishPreview(suite.ctx, testAuthHeader, p.id)
+	suite.Require().NoError(err)
+	suite.Equal(1, preview.Mails, "the failed mail is still to send")
 
 	suite.core.reset()
 	_, err = suite.service.Publish(suite.ctx, testAuthHeader, p.id, testActor, true)

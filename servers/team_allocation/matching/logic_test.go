@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 	"github.com/stretchr/testify/assert"
@@ -176,4 +177,24 @@ func TestMailPlaceholders(t *testing.T) {
 	removed := mailPlaceholders(place{}, teams, true, 3)
 	assert.Equal(t, "You are no longer placed in a team.", removed["placement"])
 	assert.Empty(t, removed["teamName"])
+}
+
+func TestAddApplicationAnswersUsesTheAccessKeyWithoutQuestionIDs(t *testing.T) {
+	// This is the shape core exports today: no question ids, only the access key.
+	participation := promptTypes.CoursePhaseParticipationWithStudent{
+		CourseParticipationID: uuid.New(),
+		PrevData: promptTypes.MetaData{"applicationAnswers": []interface{}{
+			map[string]interface{}{"key": "motivation", "order_num": 1, "type": "text", "answer": "Projects"},
+			map[string]interface{}{"key": "experience", "order_num": 2, "type": "multiselect", "answer": []interface{}{"Kotlin", "Swift"}},
+		}},
+	}
+	collector := newAttributeCollector()
+	student := &matchingDTO.MatchingStudent{Attributes: map[string][]string{}}
+
+	addApplicationAnswers(collector, student, participation)
+
+	assert.ElementsMatch(t, []string{"Kotlin", "Swift"}, student.Attributes["answer:experience"])
+	require.Contains(t, collector.defs, "answer:experience")
+	assert.Equal(t, "experience", collector.defs["answer:experience"].Label)
+	assert.NotContains(t, student.Attributes, "answer:motivation", "text answers are not matching attributes")
 }

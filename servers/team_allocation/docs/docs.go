@@ -3262,6 +3262,10 @@ const docTemplate = `{
                 "firstPublish": {
                     "type": "boolean"
                 },
+                "mails": {
+                    "description": "Mails counts the emails a publish with mails on would send now, failed ones from before included.",
+                    "type": "integer"
+                },
                 "newlyPlaced": {
                     "type": "integer"
                 },

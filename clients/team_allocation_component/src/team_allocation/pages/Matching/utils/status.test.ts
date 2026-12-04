@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canPublish, constraintsChangedSinceRun, workspaceState } from './status'
+import { canPublish, constraintsChangedSinceRun, nothingToPublish, workspaceState } from './status'
 
 const base = {
   version: 4,
@@ -22,12 +22,23 @@ describe('workspaceState', () => {
 })
 
 describe('canPublish', () => {
-  it('needs something saved that students do not see yet, or unsaved changes', () => {
+  it('needs something saved or unsaved changes, and stays open after a publish', () => {
+    const published = { ...base, published: true }
     expect(canPublish(base)).toBe(true)
-    expect(canPublish({ ...base, published: true })).toBe(false)
-    expect(canPublish({ ...base, published: true, unpublishedChanges: 2 })).toBe(true)
+    expect(canPublish(published)).toBe(true)
     expect(canPublish({ ...base, savedVersion: null })).toBe(false)
     expect(canPublish({ ...base, savedVersion: null, unsavedChanges: 1 })).toBe(true)
+  })
+})
+
+describe('nothingToPublish', () => {
+  it('is true only when the published state is current and no email is due', () => {
+    const published = { ...base, published: true }
+    expect(nothingToPublish(base, 0, true)).toBe(false)
+    expect(nothingToPublish(published, 0, true)).toBe(true)
+    expect(nothingToPublish(published, 2, true)).toBe(false)
+    expect(nothingToPublish(published, 2, false)).toBe(true)
+    expect(nothingToPublish({ ...published, unpublishedChanges: 1 }, 0, false)).toBe(false)
   })
 })
 

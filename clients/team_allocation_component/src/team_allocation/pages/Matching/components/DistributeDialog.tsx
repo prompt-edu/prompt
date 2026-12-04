@@ -20,6 +20,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import type { ApplyResult, RunStatus } from '../../../interfaces/matching'
 import { apiErrorMessage, isConflict } from '../../../network/matching/matchingApi'
 import { useApplyRun, useDiscardRun, useStartRun } from '../../../network/matching/useMatching'
+import { plural } from '../../../utils/plural'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import { placementOrigin, studentName } from '../utils/board'
 import { compareProposal, RANK_BUCKETS } from '../utils/proposal'
@@ -190,8 +191,8 @@ export const DistributeDialog = () => {
         </div>
         <Alert>
           <AlertDescription>
-            {comparison.moved} students would change place, {comparison.kept} stay. Locked students
-            stay, and so does everyone changed by hand since the run started.
+            {plural(comparison.moved, 'student')} would change place and {comparison.kept} would
+            stay. Locked students stay, and so does everyone changed by hand since the run started.
           </AlertDescription>
         </Alert>
         <IssueList issues={diagnosisIssues(run)} />

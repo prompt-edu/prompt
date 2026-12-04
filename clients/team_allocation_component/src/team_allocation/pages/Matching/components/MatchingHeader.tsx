@@ -17,6 +17,7 @@ import {
   useDiscardRun,
   useMatchingWorkspace,
 } from '../../../network/matching/useMatching'
+import { plural } from '../../../utils/plural'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import { canPublish, constraintsChangedSinceRun, workspaceState } from '../utils/status'
 import { type Density, useMatchingUiStore } from '../zustand/useMatchingUiStore'
@@ -272,7 +273,7 @@ export const MatchingHeader = ({ streamStatus }: { streamStatus: StreamStatus })
             >
               {summary.rulesMet}
             </b>{' '}
-            of {summary.rulesTotal} constraints met
+            of {plural(summary.rulesTotal, 'constraint')} met
           </span>
           {config.surveyEnabled && summary.topThreeShare !== null && (
             <span>

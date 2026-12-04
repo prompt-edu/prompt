@@ -147,10 +147,15 @@ func (s *MatchingService) PublishPreview(ctx context.Context, authHeader string,
 		return matchingDTO.PublishPreview{}, fmt.Errorf("could not load the published state: %w", err)
 	}
 	published := publishedPlaces(publishedRows)
+	told, err := toldPlacements(ctx, &s.queries, coursePhaseID)
+	if err != nil {
+		return matchingDTO.PublishPreview{}, err
+	}
 
 	preview := matchingDTO.PublishPreview{
 		FirstPublish:     !workspace.Published,
 		UnsavedChanges:   countChanged(draftPlaces(rows, isParticipant), saved, ids),
+		Mails:            len(mailRecipients(ids, saved, told)),
 		RemovedButPassed: []uuid.UUID{},
 	}
 	for _, id := range ids {
@@ -263,13 +268,9 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 		if !sendMail {
 			return nil
 		}
-		lastMails, err := qtx.GetLastPublishMails(ctx, coursePhaseID)
+		told, err := toldPlacements(ctx, qtx, coursePhaseID)
 		if err != nil {
-			return fmt.Errorf("could not load earlier publish mails: %w", err)
-		}
-		told := make(map[uuid.UUID]string, len(lastMails))
-		for _, mail := range lastMails {
-			told[mail.CourseParticipationID] = mail.Placement
+			return err
 		}
 		mails = mailRecipients(ids, saved, told)
 		if len(mails) == 0 {
@@ -301,6 +302,19 @@ func (s *MatchingService) Publish(ctx context.Context, authHeader string, course
 
 	s.hub.publish(coursePhaseID, "published", map[string]any{"lastPublishedAt": result.PublishedAt, "actor": actor})
 	return result, nil
+}
+
+// toldPlacements returns the placement kind each student was last told about by a kept mail.
+func toldPlacements(ctx context.Context, q *db.Queries, coursePhaseID uuid.UUID) (map[uuid.UUID]string, error) {
+	lastMails, err := q.GetLastPublishMails(ctx, coursePhaseID)
+	if err != nil {
+		return nil, fmt.Errorf("could not load earlier publish mails: %w", err)
+	}
+	told := make(map[uuid.UUID]string, len(lastMails))
+	for _, mail := range lastMails {
+		told[mail.CourseParticipationID] = mail.Placement
+	}
+	return told, nil
 }
 
 // mailRecipients picks who gets a mail: everyone whose published placement differs from what their

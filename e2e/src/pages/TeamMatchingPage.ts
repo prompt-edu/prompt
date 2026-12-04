@@ -113,7 +113,7 @@ export class TeamMatchingPage {
     await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect(dialog).toBeHidden({ timeout: 30_000 })
     // The toast text, not its screen reader announcement.
-    await expect(this.page.getByText(/^\d+ emails sent/)).toBeVisible()
+    await expect(this.page.getByText(/^\d+ emails? sent/)).toBeVisible()
   }
 
   async closeWaitlist() {

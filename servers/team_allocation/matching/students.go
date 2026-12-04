@@ -264,11 +264,15 @@ func addApplicationAnswers(collector *attributeCollector, student *matchingDTO.M
 		return
 	}
 	for _, answer := range multiSelect {
-		// Answers from a core version without question ids cannot be referenced stably.
-		if answer.QuestionID == uuid.Nil {
+		// Core exports only the question's access key today; prefer the id once core sends it.
+		ref := answer.Key
+		if answer.QuestionID != uuid.Nil {
+			ref = answer.QuestionID.String()
+		}
+		if ref == "" {
 			continue
 		}
-		key := answerKeyPrefix + answer.QuestionID.String()
+		key := answerKeyPrefix + ref
 		title := answer.Title
 		if title == "" {
 			title = answer.Key

@@ -1,12 +1,11 @@
 import type { Workspace } from '../../../interfaces/matching'
+import { plural } from '../../../utils/plural'
 
 export interface StateBadge {
   label: string
   tone: 'info' | 'neutral' | 'warning' | 'ok'
   title: string
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Draft, saved or published, as the action bar shows it. */
 export const workspaceState = (
@@ -55,12 +54,18 @@ export const constraintsChangedSinceRun = (
   !!workspace.lastRunAt &&
   Date.parse(workspace.constraintsChangedAt) > Date.parse(workspace.lastRunAt)
 
-/** Publish makes sense: something saved is not published yet, or there are unsaved changes. */
+/**
+ * The publish dialog opens once something is saved or changed: besides publishing changes it resends
+ * failed emails and closes the waitlist, so it stays reachable after a publish.
+ */
 export const canPublish = (
-  workspace: Pick<
-    Workspace,
-    'savedVersion' | 'published' | 'unsavedChanges' | 'unpublishedChanges'
-  >,
+  workspace: Pick<Workspace, 'savedVersion' | 'unsavedChanges'>,
+): boolean => workspace.unsavedChanges > 0 || workspace.savedVersion !== null
+
+/** A publish would neither change what students see nor send an email. */
+export const nothingToPublish = (
+  workspace: Pick<Workspace, 'published' | 'unpublishedChanges'>,
+  mails: number,
+  sendMail: boolean,
 ): boolean =>
-  workspace.unsavedChanges > 0 ||
-  (workspace.savedVersion !== null && (!workspace.published || workspace.unpublishedChanges > 0))
+  workspace.published && workspace.unpublishedChanges === 0 && (!sendMail || mails === 0)

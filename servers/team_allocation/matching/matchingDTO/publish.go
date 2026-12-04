@@ -14,8 +14,10 @@ type SaveResult struct {
 }
 
 type PublishPreview struct {
-	FirstPublish     bool        `json:"firstPublish"`
-	UnsavedChanges   int         `json:"unsavedChanges"`
+	FirstPublish   bool `json:"firstPublish"`
+	UnsavedChanges int  `json:"unsavedChanges"`
+	// Mails counts the emails a publish with mails on would send now, failed ones from before included.
+	Mails            int         `json:"mails"`
 	NewlyPlaced      int         `json:"newlyPlaced"`
 	ChangedTeam      int         `json:"changedTeam"`
 	Removed          int         `json:"removed"`

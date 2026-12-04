@@ -179,6 +179,8 @@ export interface Workspace {
 export interface PublishPreview {
   firstPublish: boolean
   unsavedChanges: number
+  /** Emails a publish with mails on would send now, failed ones from before included. */
+  mails: number
   newlyPlaced: number
   changedTeam: number
   removed: number

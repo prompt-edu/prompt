@@ -30,7 +30,9 @@ import {
   usePublishPreview,
   useSaveMatching,
 } from '../../../network/matching/useMatching'
+import { plural } from '../../../utils/plural'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
+import { nothingToPublish } from '../utils/status'
 import { useMatchingUiStore } from '../zustand/useMatchingUiStore'
 import { Figures } from './SaveDialog'
 
@@ -50,15 +52,19 @@ export const PublishDialog = () => {
   const [confirmClose, setConfirmClose] = useState(false)
   const close = () => set({ dialog: null })
   const data = preview.data
+  const idle = !!data && nothingToPublish(workspace, data.mails, sendMail)
 
   const run = () =>
     publish.mutate(sendMail, {
       onSuccess: (result) => {
         toast({
           title: 'Published',
-          description: `${result.mailed} emails sent${
-            result.mailFailures ? `, ${result.mailFailures} failed` : ''
-          }. ${result.passed} students passed this phase.`,
+          description: `${plural(result.mailed, 'email')} sent${
+            result.mailFailures
+              ? `, ${result.mailFailures} failed. Check the course mailing settings, then publish again to resend them`
+              : ''
+          }. ${plural(result.passed, 'student')} passed this phase.`,
+          variant: result.mailFailures ? 'destructive' : undefined,
         })
         close()
       },
@@ -81,8 +87,8 @@ export const PublishDialog = () => {
         {unsaved ? (
           <Alert>
             <AlertDescription>
-              {workspace.unsavedChanges} changes are not saved yet. Students get the saved state, so
-              save the changes first to see what publishing does.
+              {plural(workspace.unsavedChanges, 'change')} not saved yet. Students get the saved
+              state, so save the changes first to see what publishing does.
             </AlertDescription>
           </Alert>
         ) : preview.isPending ? (
@@ -106,8 +112,8 @@ export const PublishDialog = () => {
             {data.removedButPassed.length > 0 && (
               <Alert variant='destructive'>
                 <AlertDescription>
-                  {data.removedButPassed.length} students left their team but already passed this
-                  phase. Their pass status stays as it is. Check them in{' '}
+                  {plural(data.removedButPassed.length, 'student')} left their team but already
+                  passed this phase. Their pass status stays as it is. Check them in{' '}
                   <Link to='../participants' relative='path' className='underline'>
                     Participants
                   </Link>
@@ -118,7 +124,7 @@ export const PublishDialog = () => {
             {model.summary.hardOpen > 0 && (
               <Alert variant='destructive'>
                 <AlertDescription>
-                  {model.summary.hardOpen} hard constraints are not met.
+                  {plural(model.summary.hardOpen, 'hard constraint')} not met.
                 </AlertDescription>
               </Alert>
             )}
@@ -129,7 +135,8 @@ export const PublishDialog = () => {
           <Label htmlFor='publish-send-mail'>
             Send emails
             <small className='block text-xs font-normal text-muted-foreground'>
-              Templates are edited in Setup.
+              {data && !unsaved ? `${plural(data.mails, 'email')} to send. ` : ''}Templates are
+              edited in Setup.
             </small>
           </Label>
           <Switch id='publish-send-mail' checked={sendMail} onCheckedChange={setSendMail} />
@@ -152,7 +159,11 @@ export const PublishDialog = () => {
                 Save changes
               </Button>
             ) : (
-              <Button disabled={publish.isPending || !data || preview.isFetching} onClick={run}>
+              <Button
+                disabled={publish.isPending || !data || preview.isFetching || idle}
+                title={idle ? 'Nothing changed and no email is due' : undefined}
+                onClick={run}
+              >
                 Publish
               </Button>
             )}
@@ -175,7 +186,9 @@ export const PublishDialog = () => {
               onClick={() =>
                 closeWaitlist.mutate(undefined, {
                   onSuccess: (result) =>
-                    toast({ title: `Waitlist closed. ${result.failed} students set to failed.` }),
+                    toast({
+                      title: `Waitlist closed. ${plural(result.failed, 'student')} set to failed.`,
+                    }),
                 })
               }
             >

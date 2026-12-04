@@ -106,7 +106,7 @@ describe('precheck', () => {
     )
     expect(result).toMatchObject({ students: 5, seatsMin: 1, seatsMax: 3, locked: 1 })
     expect(result.issues.map((i) => i.tone)).toEqual(['warning', 'warning'])
-    expect(result.issues[0].message).toMatch(/^2 seats are missing and the waitlist is off/)
+    expect(result.issues[0].message).toMatch(/^2 seats missing and the waitlist is off/)
   })
 
   it('only informs when the waitlist takes the rest', () => {

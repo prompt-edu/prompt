@@ -23,6 +23,7 @@ import {
   useSaveConstraint,
   useStartRun,
 } from '../../../network/matching/useMatching'
+import { plural } from '../../../utils/plural'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
 import type { TeamState } from '../utils/board'
 import { appliesTo, ruleLabel } from '../utils/constraints'
@@ -203,7 +204,9 @@ export const ConstraintSummaryDialog = () => {
                     teams.map((t) => <Cell key={t.team.id} state={t} constraintId={null} />)
                   ) : (
                     <>
-                      <TableCell className='text-center'>{sizedTeams.length} projects</TableCell>
+                      <TableCell className='text-center'>
+                        {plural(sizedTeams.length, 'project')}
+                      </TableCell>
                       <MetIn teams={teams} constraintId={null} hard />
                     </>
                   )}
@@ -222,7 +225,7 @@ export const ConstraintSummaryDialog = () => {
               {rows.map((constraint) => {
                 const editable = constraint.origin === 'matching'
                 const applies = constraint.teamIds.length
-                  ? `${constraint.teamIds.length} projects`
+                  ? plural(constraint.teamIds.length, 'project')
                   : 'all'
                 return (
                   <TableRow key={constraint.id} className={cn(!constraint.active && 'opacity-60')}>
@@ -317,7 +320,8 @@ export const ConstraintSummaryDialog = () => {
 
         <div className='flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums text-muted-foreground'>
           <span>
-            <b className='text-foreground'>{check.students}</b> students
+            <b className='text-foreground'>{check.students}</b>{' '}
+            {check.students === 1 ? 'student' : 'students'}
           </span>
           <span>
             <b className='text-foreground'>
@@ -325,10 +329,11 @@ export const ConstraintSummaryDialog = () => {
                 ? `${check.seatsMin}+`
                 : `${check.seatsMin} to ${check.seatsMax}`}
             </b>{' '}
-            seats in {teams.length} projects
+            seats in {plural(teams.length, 'project')}
           </span>
           <span>
-            <b className='text-foreground'>{check.locked}</b> locked students stay
+            <b className='text-foreground'>{check.locked}</b>{' '}
+            {check.locked === 1 ? 'locked student stays' : 'locked students stay'}
           </span>
           <span>Waitlist {config.waitlistAllowed ? 'on' : 'off'}</span>
         </div>

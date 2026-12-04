@@ -174,7 +174,7 @@ Your work moves through three states. The status on the page reads **Draft** (wi
 | **Saved** | **Save** copies the draft into the allocations and the waitlist | Later phases and tutors see the teams. Students do not. |
 | **Published** | **Publish** (with a confirmation dialog) shows the saved state to students | Students see their team or waitlist position |
 
-Saving does not tell students anything. Publishing is a deliberate extra step. If the draft has unsaved changes, the dialog offers **Save and publish**.
+Saving does not tell students anything. Publishing is a deliberate extra step. If the draft has unsaved changes, the dialog offers **Save changes** first.
 
 ### Publish Mails
 
@@ -183,6 +183,7 @@ The publish dialog counts newly placed, changed, removed, waitlisted, and unchan
 - On the first publish, every placed or waitlisted student gets the **Publish** mail. Students without a team get no mail.
 - Later publishes mail only students whose placement changed (new team, moved up from the waitlist, removed) with the **Change** template. A pure move within the waitlist sends no mail.
 - A student is never mailed twice for one publish.
+- If mails fail (for example because the course has no reply-to address in its mailing settings), the toast says how many. Fix the cause and open **Publish** again: the dialog shows how many emails are still to send, and publishing sends them without changing anything else.
 
 ### Pass Status
 

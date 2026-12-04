@@ -96,7 +96,25 @@ export class TeamAllocationPage {
 
   async choose(label: string, option: string) {
     await this.page.getByRole('combobox', { name: label, exact: true }).click()
-    await this.page.getByRole('option', { name: option, exact: true }).click()
+    // By keyboard, as the refetch after an autosave can push the open list out of the viewport
+    await this.page.getByRole('option', { name: option, exact: true }).focus()
+    await this.page.keyboard.press('Enter')
+    await this.expectChosen(label, option)
+  }
+
+  async expectSwitch(label: string, on: boolean) {
+    await expect(this.page.getByRole('switch', { name: label, exact: true })).toHaveAttribute(
+      'aria-checked',
+      String(on),
+    )
+  }
+
+  async expectChosen(label: string, option: string) {
+    await expect(this.page.getByRole('combobox', { name: label, exact: true })).toHaveText(option)
+  }
+
+  async expectFilled(label: string, value: string) {
+    await expect(this.page.getByLabel(label, { exact: true })).toHaveValue(value)
   }
 
   // The settings save on their own a moment after each change

@@ -432,8 +432,8 @@ re-import spec owns a standalone Matching phase (`MATCHING_JOURNEY_PHASE_ID`) so
 its `pass_status` mutation never collides with the graph Matching phase used by
 the matching smoke / student-access / API specs. The team allocation specs
 follow the same rule: the matching journey, the student survey, the student
-placement, the setup, the live collaboration and the API publish gating checks
-each own a standalone phase (`TEAM_ALLOCATION_JOURNEY_PHASE_ID`,
+placement, the setup, the settings variants, the live collaboration and the API
+publish gating checks each own a standalone phase (`TEAM_ALLOCATION_JOURNEY_PHASE_ID`,
 `TEAM_ALLOCATION_STUDENT_PHASE_ID`, `TEAM_ALLOCATION_PHASES`) so their drafts and
 published allocations never clobber each other or the graph Team Allocation
 phase (used by the smoke + API specs), plus a participant-less phase on

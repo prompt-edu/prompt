@@ -136,13 +136,15 @@ export const TEAM_ALLOCATION_JOURNEY_PHASE_ID = 'b3000001-0000-0000-0000-0000000
 // survey until the first publish and a publish cannot be taken back, so the
 // survey (`student`) and the placement (`placement`) of the student journey get
 // a phase each. `setup` belongs to the setup spec, `live` to the live
-// collaboration spec and `gating` to the API spec's publish gating checks.
+// collaboration spec, `gating` to the API spec's publish gating checks and
+// `variants` to the settings variants spec.
 export const TEAM_ALLOCATION_STUDENT_PHASE_ID = 'b3000003-0000-0000-0000-000000000003'
 export const TEAM_ALLOCATION_PHASES = {
   placement: 'b3000009-0000-0000-0000-000000000009',
   setup: 'b3000006-0000-0000-0000-000000000006',
   live: 'b3000007-0000-0000-0000-000000000007',
   gating: 'b3000008-0000-0000-0000-000000000008',
+  variants: 'b300000a-0000-0000-0000-00000000000a',
 }
 
 // Team Allocation phase on TestCourse with NO participants: requests by the e2e

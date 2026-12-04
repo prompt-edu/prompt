@@ -276,8 +276,8 @@ INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase
 -- student placement phase, where the spec publishes. b3000002 is the TestCourse
 -- negative-auth fixture (no participants; the e2e students are not enrolled in
 -- TestCourse). b3000006 belongs to the setup spec, b3000007 to the live
--- collaboration spec and b3000008 to the API spec's publish gating checks
--- (Stan + Selma participate in all of them).
+-- collaboration spec, b3000008 to the API spec's publish gating checks and
+-- b300000a to the settings variants spec (Stan + Selma participate in all of them).
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('b3000001-0000-0000-0000-000000000001', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Journey', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
@@ -292,6 +292,8 @@ INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase
     VALUES ('b3000008-0000-0000-0000-000000000008', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Gating', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('b3000009-0000-0000-0000-000000000009', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Placement', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
+INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
+    VALUES ('b300000a-0000-0000-0000-00000000000a', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Variants', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
 -- Standalone assessment fixture phases (no graph edges — the graph's UNIQUE
 -- from/to constraints force a chain, and non-graph phases still route by URL,
 -- they are just filtered from the course sidebar). One phase per spec file so
@@ -579,7 +581,7 @@ INSERT INTO course_phase_participation (course_participation_id, course_phase_id
     VALUES ('a0000001-0000-0000-0000-000000000001', 'b3000003-0000-0000-0000-000000000003', '{}', 'not_assessed', '{}');
 INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
     VALUES ('ca000008-0000-4000-8000-000000000008', 'b3000003-0000-0000-0000-000000000003', '{}', 'not_assessed', '{}');
--- The setup, live collaboration, publish gating and student placement phases:
+-- The setup, live collaboration, publish gating, student placement and settings variants phases:
 -- Stan + Selma participate, so the attribute catalog has values for project
 -- constraints and Selma is Stan's team mate on the placement card.
 INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
@@ -590,7 +592,9 @@ INSERT INTO course_phase_participation (course_participation_id, course_phase_id
            ('a0000001-0000-0000-0000-000000000001', 'b3000008-0000-0000-0000-000000000008', '{}', 'not_assessed', '{}'),
            ('ca000008-0000-4000-8000-000000000008', 'b3000008-0000-0000-0000-000000000008', '{}', 'not_assessed', '{}'),
            ('a0000001-0000-0000-0000-000000000001', 'b3000009-0000-0000-0000-000000000009', '{}', 'not_assessed', '{}'),
-           ('ca000008-0000-4000-8000-000000000008', 'b3000009-0000-0000-0000-000000000009', '{}', 'not_assessed', '{}');
+           ('ca000008-0000-4000-8000-000000000008', 'b3000009-0000-0000-0000-000000000009', '{}', 'not_assessed', '{}'),
+           ('a0000001-0000-0000-0000-000000000001', 'b300000a-0000-0000-0000-00000000000a', '{}', 'not_assessed', '{}'),
+           ('ca000008-0000-4000-8000-000000000008', 'b300000a-0000-0000-0000-00000000000a', '{}', 'not_assessed', '{}');
 -- Standalone Infrastructure Setup phase (see the course_phase inserts below):
 -- two students, so a per_student resource config resolves to a non-empty set of
 -- provisioning targets.

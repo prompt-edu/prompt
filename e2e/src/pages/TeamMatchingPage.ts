@@ -68,7 +68,8 @@ export class TeamMatchingPage {
 
   // Starts a run from the constraint summary, waits for the proposal and applies it.
   async distributeAndApply() {
-    await this.page.getByRole('button', { name: 'Distribute Teams' }).click()
+    // After a settings change a banner offers the same button below the header.
+    await this.page.getByRole('button', { name: 'Distribute Teams' }).first().click()
     await this.constraintSummary().getByRole('button', { name: 'Distribute Teams' }).click()
     const proposal = this.page.getByRole('dialog', { name: 'Proposal' })
     await expect(proposal).toBeVisible({ timeout: 60_000 })

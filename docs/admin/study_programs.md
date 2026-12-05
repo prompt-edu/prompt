@@ -34,4 +34,4 @@ reserved for the application statistics and cannot be used as a name or short na
 Team Allocation matches study programs against this list, by name or short name and ignoring case.
 A student whose program is not on the list counts as **Other** there too, so project constraints and
 the CSV import of projects only know the programs on this list. See
-[Projects and CSV Import](../user/team_allocation_projects.md).
+[Projects and CSV Import](/user/team_allocation_projects).

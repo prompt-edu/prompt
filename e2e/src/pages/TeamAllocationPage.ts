@@ -129,17 +129,38 @@ export class TeamAllocationPage {
   projectRow(name: string): Locator {
     return this.page
       .getByRole('row')
-      .filter({ has: this.page.getByRole('cell', { name, exact: true }) })
+      .filter({ has: this.page.getByRole('cell').getByText(name, { exact: true }) })
   }
 
-  async addProject(name: string, minSize: number, maxSize: number) {
-    await this.page.getByRole('button', { name: 'Add project' }).click()
+  // The header button once there are projects, the start tile before
+  addProjectButton(): Locator {
+    return this.page.getByRole('button', { name: /^Add (a )?project/ })
+  }
+
+  // Adding asks for the name and description only, the sizes follow in Edit project.
+  async addProject(
+    name: string,
+    {
+      description,
+      minSize,
+      maxSize,
+    }: { description?: string; minSize?: number; maxSize?: number } = {},
+  ) {
+    await this.addProjectButton().click()
     const dialog = this.page.getByRole('dialog', { name: 'Add project' })
+    await expect(dialog.getByLabel('Minimum size')).toHaveCount(0)
     await dialog.getByLabel('Name', { exact: true }).fill(name)
-    await dialog.getByLabel('Minimum size').fill(String(minSize))
-    await dialog.getByLabel('Maximum size').fill(String(maxSize))
+    if (description) await dialog.getByLabel('Description').fill(description)
     await dialog.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(dialog).toBeHidden({ timeout: 15_000 })
+    if (minSize === undefined && maxSize === undefined) return
+
+    await this.page.getByRole('button', { name: `Edit ${name}` }).click()
+    const edit = this.page.getByRole('dialog', { name: 'Edit project' })
+    if (minSize !== undefined) await edit.getByLabel('Minimum size').fill(String(minSize))
+    if (maxSize !== undefined) await edit.getByLabel('Maximum size').fill(String(maxSize))
+    await edit.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(edit).toBeHidden({ timeout: 15_000 })
   }
 
   // Adds a hard "attribute is value, at least min" constraint to one project.
@@ -164,7 +185,7 @@ export class TeamAllocationPage {
   }
 
   async openCsvImport() {
-    await this.page.getByRole('button', { name: 'Import CSV' }).click()
+    await this.page.getByRole('button', { name: /^Import (from )?CSV/ }).click()
     await expect(this.csvDialog()).toBeVisible()
   }
 

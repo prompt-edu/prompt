@@ -78,12 +78,27 @@ test.describe('team allocation: settings', () => {
       .toBe('lot')
   })
 
-  test('adds a project with a size and a constraint', async ({ page }) => {
+  test('lists the projects first', async ({ page }) => {
     const settings = new TeamAllocationPage(page)
     await settings.goto(COURSE_ID, PHASE_ID, '/settings')
     await settings.expectSettingsLoaded()
 
-    await settings.addProject(ALPHA, 2, 4)
+    const top = async (title: string) =>
+      (await page.getByText(title, { exact: true }).first().boundingBox())?.y ?? 0
+    expect(await top('Projects')).toBeLessThan(await top('Survey and Skills'))
+  })
+
+  test('adds a project with a description, then a size and a constraint', async ({ page }) => {
+    const settings = new TeamAllocationPage(page)
+    await settings.goto(COURSE_ID, PHASE_ID, '/settings')
+    await settings.expectSettingsLoaded()
+
+    await settings.addProject(ALPHA, {
+      description: 'Alpha builds a robot.',
+      minSize: 2,
+      maxSize: 4,
+    })
+    await expect(settings.projectRow(ALPHA)).toContainText('Alpha builds a robot.')
     await expect(settings.projectRow(ALPHA)).toContainText('2-4')
 
     // Selma is the phase's only female participant.

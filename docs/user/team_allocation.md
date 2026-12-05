@@ -13,7 +13,7 @@ The phase has these pages:
 - **Participants** - the students of the phase and their pass status
 - **Matching** - the live board where you place students
 - **Statistics** - the state of the current matching, plus the survey answers when the survey is on
-- **Settings** - survey and skills, matching rules, projects, and mail settings
+- **Settings** - projects, survey and skills, matching rules, and mail settings
 
 > The old **Allocations** page is replaced by **Matching**. Existing allocations and TEASE drafts are carried over automatically.
 
@@ -54,49 +54,16 @@ Placing a student always wins over preferences and soft constraints. A run never
 
 ### Projects
 
-Each project has a name and an optional size.
+Projects come first, because nothing else works without them. Each project has a name, a description students read when they rank, an optional size, and project constraints. Add them one by one or import a CSV file.
 
 - **Minimum and maximum size** are hard. A team never gets more than its maximum or fewer than its minimum when a solution exists.
 - A project without a size gets its size from constraints in the matching. The pre-check on the Matching page warns about projects without any size rule.
 - **Project constraints** are set with the project and apply in the matching automatically. You cannot change, weaken, or switch them off on the Matching page. Change them here.
 - A constraint listed under **Every project** applies to each project separately.
+- **Country lists** name countries a project must not take members from.
 - After the first save, changing a project's size or constraints asks for confirmation. The Matching page then shows that constraints changed since the last run.
 
-A constraint reads `attribute operator value` with a minimum and maximum count of matching students, for example "at least 2 students with device = MacBook". It is **hard** (must hold) or **soft** (a violation costs weight times the distance to the bound).
-
-#### CSV Import
-
-**Import projects from CSV** creates or updates many projects at once. The import checks the file first (**Ready to import**) and writes nothing when any row has an error.
-
-The header starts with `name,minSize,maxSize`. Further columns are constraints. A column name is an attribute key, optionally followed by an operator and a value:
-
-| Column header | Meaning |
-| --- | --- |
-| `device=MacBook` | The student has the device MacBook |
-| `gender!=female` | The student does not have the value |
-| `semester>=3`, `semester<=6` | Number at least or at most |
-| `skill:<skillId>>=4` | Skill level at least 4 |
-| `~nationality=German` | A leading `~` makes the constraint soft |
-
-Each cell holds the number of matching students the project needs:
-
-| Cell | Meaning |
-| --- | --- |
-| `2` | exactly 2 |
-| `1-3` | between 1 and 3 |
-| `2-` | at least 2 |
-| `-3` | at most 3 |
-| empty | no rule for this project |
-
-The same notation works for the size columns. Example:
-
-```csv
-name,minSize,maxSize,device=MacBook,~nationality=German
-Aurora,5,6,2-,1-
-Borealis,4-5,,1,
-```
-
-Projects are matched by name, ignoring case. An existing project keeps its identity and gets the sizes and the single-project constraints from the CSV.
+[Projects and CSV Import](./team_allocation_projects.md) explains constraints, country lists, and the CSV format in full.
 
 ### Tutors
 
@@ -217,6 +184,6 @@ Later phases only accept students who passed this phase.
 
 ## 🎓 For Students
 
-- With the survey on, students open the phase and fill in the survey while it is open. They rank teams and rate skills as you configured.
+- With the survey on, students open the phase and fill in the survey while it is open. They rank teams, reading each project's description, and rate skills as you configured.
 - With the survey off, students see a note that there is nothing to do.
 - After you publish, students see their team and its members, or their waitlist position (if you show it), or a note that they have no team. Before that they see nothing of the allocation.

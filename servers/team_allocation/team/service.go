@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,7 @@ var (
 	ErrInvalidTeamForPhase = errors.New("team does not belong to this course phase")
 	ErrTutorNotFound       = errors.New("tutor not found")
 	ErrInvalidTeamSize     = errors.New("team sizes need 0 <= minSize <= maxSize and maxSize >= 1")
+	ErrDescriptionTooLong  = fmt.Errorf("a project description has at most %d characters", MaxDescriptionLength)
 	ErrTeamHasMembers      = errors.New("team has saved or published members")
 )
 
@@ -94,6 +96,16 @@ func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID,
 	return teamDTO.GetTeamDTOFromDBModel(dbTeam), nil
 }
 
+// MaxDescriptionLength bounds a project description, counted in characters.
+const MaxDescriptionLength = 10000
+
+func validateDescription(description string) error {
+	if utf8.RuneCountInString(description) > MaxDescriptionLength {
+		return ErrDescriptionTooLong
+	}
+	return nil
+}
+
 func validateTeamSize(minSize, maxSize *int) error {
 	if (minSize != nil && *minSize < 0) || (maxSize != nil && *maxSize < 1) ||
 		(minSize != nil && maxSize != nil && *minSize > *maxSize) ||
@@ -104,8 +116,11 @@ func validateTeamSize(minSize, maxSize *int) error {
 	return nil
 }
 
-func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, coursePhaseID uuid.UUID, minSize, maxSize *int) error {
+func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, coursePhaseID uuid.UUID, minSize, maxSize *int, description string) error {
 	if err := validateTeamSize(minSize, maxSize); err != nil {
+		return err
+	}
+	if err := validateDescription(description); err != nil {
 		return err
 	}
 	tx, err := s.conn.Begin(ctx)
@@ -122,6 +137,7 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 			CoursePhaseID: coursePhaseID,
 			MinSize:       matching.Int4(minSize),
 			MaxSize:       matching.Int4(maxSize),
+			Description:   description,
 		})
 		if err != nil {
 			log.Error("error creating the teams ", err)
@@ -136,11 +152,16 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 	return s.matching.TeamsChanged(ctx, coursePhaseID, len(teamNames) > 0)
 }
 
-// UpdateTeam replaces the name and the sizes of a team. Updating a team that does not exist in the
-// phase changes nothing.
-func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID, newTeamName string, minSize, maxSize *int) error {
+// UpdateTeam replaces the name and the sizes of a team, and its description unless that is nil.
+// Updating a team that does not exist in the phase changes nothing.
+func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID, newTeamName string, minSize, maxSize *int, description *string) error {
 	if err := validateTeamSize(minSize, maxSize); err != nil {
 		return err
+	}
+	if description != nil {
+		if err := validateDescription(*description); err != nil {
+			return err
+		}
 	}
 	previous, err := s.queries.GetTeamByCoursePhaseAndTeamID(ctx, db.GetTeamByCoursePhaseAndTeamIDParams{ID: teamID, CoursePhaseID: coursePhaseID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -155,6 +176,7 @@ func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uui
 		Name:          newTeamName,
 		MinSize:       matching.Int4(minSize),
 		MaxSize:       matching.Int4(maxSize),
+		Description:   pgtype.Text{String: ptrValue(description), Valid: description != nil},
 	})
 	if err != nil {
 		log.Error("could not update the team: ", err)
@@ -372,4 +394,11 @@ func (s *TeamsService) GetTutorByUniversityLogin(ctx context.Context, coursePhas
 		FirstName: tutor.FirstName,
 		LastName:  tutor.LastName,
 	}, nil
+}
+
+func ptrValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }

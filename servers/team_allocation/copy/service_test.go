@@ -45,6 +45,10 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	constraint([]uuid.UUID{}, skillKey, "project")
 	constraint([]uuid.UUID{hermes}, "level", "project")
 	constraint([]uuid.UUID{}, "nationality", "matching")
+	embargo, err := queries.CreateMatchingValueList(ctx, db.CreateMatchingValueListParams{
+		ID: uuid.New(), CoursePhaseID: source, Name: "Embargo", AttributeKey: "nationality", Values: []string{"IR", "KP"},
+	})
+	require.NoError(t, err)
 
 	require.NoError(t, NewCopyService(*queries, testDB.Conn).CopyPhase(ctx, source, target))
 
@@ -66,4 +70,15 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	copied, err := queries.ListMatchingConstraints(ctx, target)
 	require.NoError(t, err)
 	assert.Empty(t, copied, "no rule comes along, not even one for every project")
+
+	lists, err := queries.ListMatchingValueLists(ctx, target)
+	require.NoError(t, err)
+	require.Len(t, lists, 1)
+	assert.NotEqual(t, embargo.ID, lists[0].ID, "the copy gets its own id")
+	assert.Equal(t, "Embargo", lists[0].Name)
+	assert.Equal(t, "nationality", lists[0].AttributeKey)
+	assert.Equal(t, []string{"IR", "KP"}, lists[0].Values)
+	sourceLists, err := queries.ListMatchingValueLists(ctx, source)
+	require.NoError(t, err)
+	assert.Equal(t, []db.MatchingValueList{embargo}, sourceLists, "the source keeps its list")
 }

@@ -194,14 +194,14 @@ func (suite *TeamServiceTestSuite) TestImportTeamsUpdatesExistingTeamsAndReplace
 
 func (suite *TeamServiceTestSuite) TestTeamSizesAreValidated() {
 	coursePhaseID := uuid.New()
-	err := suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Apollo"}, coursePhaseID, new(5), new(2))
+	err := suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Apollo"}, coursePhaseID, new(5), new(2), "")
 	suite.ErrorIs(err, ErrInvalidTeamSize)
-	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Apollo"}, coursePhaseID, new(2), new(5)))
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Apollo"}, coursePhaseID, new(2), new(5), ""))
 
 	apollo := suite.teamsByName(coursePhaseID)["Apollo"]
 	suite.Equal(5, *apollo.MaxSize)
-	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, new(0)), ErrInvalidTeamSize)
-	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, new(math.MaxInt32+1)), ErrInvalidTeamSize)
-	suite.Require().NoError(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, nil))
+	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, new(0), nil), ErrInvalidTeamSize)
+	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, new(math.MaxInt32+1), nil), ErrInvalidTeamSize)
+	suite.Require().NoError(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, nil, nil))
 	suite.Nil(suite.teamsByName(coursePhaseID)["Apollo"].MaxSize, "PUT replaces the sizes")
 }

@@ -183,26 +183,94 @@ WHERE id = $1
   AND course_phase_id = $2;
 
 -- name: CreateMatchingConstraint :one
+-- Callers that leave attribute_values or source out get no values and 'manual'.
 INSERT INTO matching_constraint (id, course_phase_id, team_ids, attribute_key, operator, attribute_value,
-                                 min_count, max_count, hard, weight, origin, active)
-VALUES (@id, @course_phase_id, @team_ids, @attribute_key, @operator, @attribute_value, @min_count,
-        @max_count, @hard, @weight, @origin, @active)
+                                 attribute_values, min_count, max_count, every, hard, weight, origin,
+                                 source, active)
+VALUES (@id, @course_phase_id, @team_ids, @attribute_key, @operator, @attribute_value,
+        COALESCE(@attribute_values::text[], '{}'), @min_count, @max_count, @every, @hard, @weight, @origin,
+        COALESCE(NULLIF(@source::text, ''), 'manual'), @active)
 RETURNING *;
 
 -- name: UpdateMatchingConstraint :one
 UPDATE matching_constraint
-SET team_ids        = @team_ids,
-    attribute_key   = @attribute_key,
-    operator        = @operator,
-    attribute_value = @attribute_value,
-    min_count       = @min_count,
-    max_count       = @max_count,
-    hard            = @hard,
-    weight          = @weight,
-    active          = @active
+SET team_ids         = @team_ids,
+    attribute_key    = @attribute_key,
+    operator         = @operator,
+    attribute_value  = @attribute_value,
+    attribute_values = COALESCE(@attribute_values::text[], '{}'),
+    min_count        = @min_count,
+    max_count        = @max_count,
+    every            = @every,
+    hard             = @hard,
+    weight           = @weight,
+    active           = @active
 WHERE id = @id
   AND course_phase_id = @course_phase_id
 RETURNING *;
+
+-- name: ListConstraintsUsingValueList :many
+SELECT *
+FROM matching_constraint
+WHERE course_phase_id = @course_phase_id
+  AND operator = 'inList'
+  AND attribute_value = @value_list_id::text
+ORDER BY created_at, id;
+
+-- name: RewriteMatchingAttributeKeys :exec
+-- Points constraints and card attributes that name an application question by its access key at
+-- the question's id. One statement, so both change together. old_keys and new_keys are pairs.
+WITH rewritten AS (
+    UPDATE matching_constraint
+    SET attribute_key = (@new_keys::text[])[array_position(@old_keys::text[], attribute_key)]
+    WHERE matching_constraint.course_phase_id = @course_phase_id
+      AND attribute_key = ANY (@old_keys::text[])
+)
+UPDATE matching_config
+SET card_attributes = ARRAY(
+        SELECT COALESCE((@new_keys::text[])[array_position(@old_keys::text[], card.key)], card.key)
+        FROM unnest(matching_config.card_attributes) WITH ORDINALITY AS card(key, position)
+        ORDER BY card.position)
+WHERE matching_config.course_phase_id = @course_phase_id
+  AND card_attributes && @old_keys::text[];
+
+-- name: ListMatchingValueLists :many
+SELECT *
+FROM matching_value_list
+WHERE course_phase_id = $1
+ORDER BY lower(name), id;
+
+-- name: GetMatchingValueList :one
+SELECT *
+FROM matching_value_list
+WHERE id = $1
+  AND course_phase_id = $2;
+
+-- name: CreateMatchingValueList :one
+INSERT INTO matching_value_list (id, course_phase_id, name, attribute_key, values)
+VALUES (@id, @course_phase_id, @name, @attribute_key, @values)
+RETURNING *;
+
+-- name: UpdateMatchingValueList :one
+UPDATE matching_value_list
+SET name          = @name,
+    attribute_key = @attribute_key,
+    values        = @values
+WHERE id = @id
+  AND course_phase_id = @course_phase_id
+RETURNING *;
+
+-- name: DeleteMatchingValueList :execrows
+DELETE
+FROM matching_value_list
+WHERE id = $1
+  AND course_phase_id = $2;
+
+-- name: CopyMatchingValueLists :exec
+INSERT INTO matching_value_list (id, course_phase_id, name, attribute_key, values, created_at)
+SELECT gen_random_uuid(), @target_course_phase_id::uuid, name, attribute_key, values, created_at
+FROM matching_value_list
+WHERE course_phase_id = @source_course_phase_id::uuid;
 
 -- name: DeleteMatchingConstraint :execrows
 DELETE

@@ -2,9 +2,11 @@ package matching
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/engine"
@@ -12,6 +14,15 @@ import (
 )
 
 const maxOpsPerRequest = 500
+
+const (
+	maxInValues            = 200
+	maxInValueLength       = 200
+	maxValueListNameLength = 100
+	maxValueListValues     = 300
+)
+
+var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
 
 func validateConfig(input matchingDTO.MatchingConfigInput) error {
 	switch {
@@ -48,7 +59,9 @@ func validateConfig(input matchingDTO.MatchingConfigInput) error {
 }
 
 // ValidateConstraintInput checks a constraint against the phase's teams and attribute keys and
-// returns it with its team list deduplicated. The origin is not checked: it only matters on create.
+// returns it with its team list and values deduplicated. The origin and source are not checked: they
+// only matter on create. Whether an inList constraint names a list of the phase is up to
+// ValidateValueListRef.
 func ValidateConstraintInput(input matchingDTO.ConstraintInput, phaseTeams map[uuid.UUID]bool, checkKey func(string) error) (matchingDTO.ConstraintInput, error) {
 	input.AttributeKey = strings.TrimSpace(input.AttributeKey)
 	if input.AttributeKey == "" {
@@ -66,10 +79,34 @@ func ValidateConstraintInput(input matchingDTO.ConstraintInput, phaseTeams map[u
 		if _, err := strconv.ParseFloat(input.Value, 64); err != nil && input.AttributeKey != keyTeamSize {
 			return input, invalid("value must be a number for %s", input.Operator)
 		}
+	case engine.OpIn:
+		if input.Value != "" {
+			return input, invalid("value must be empty for in, the accepted values go into values")
+		}
+		values, err := inValues(input.Values)
+		if err != nil {
+			return input, err
+		}
+		input.Values = values
+	case engine.OpInList:
+		id, err := uuid.Parse(input.Value)
+		if err != nil {
+			return input, invalid("value must be the id of a value list for inList")
+		}
+		input.Value = id.String()
 	default:
-		return input, invalid("operator must be eq, neq, gte or lte")
+		return input, invalid("operator must be eq, neq, gte, lte, in or inList")
 	}
-	if input.Min == nil && input.Max == nil {
+	if engine.Operator(input.Operator) != engine.OpIn {
+		if len(input.Values) > 0 {
+			return input, invalid("values are only allowed for in")
+		}
+		input.Values = []string{}
+	}
+	if input.Every && (input.Min != nil || input.Max != nil) {
+		return input, invalid("a constraint for every member has no min or max")
+	}
+	if !input.Every && input.Min == nil && input.Max == nil {
 		return input, invalid("a constraint needs a min, a max or both")
 	}
 	if (input.Min != nil && *input.Min < 0) || (input.Max != nil && *input.Max < 0) {
@@ -97,6 +134,77 @@ func ValidateConstraintInput(input matchingDTO.ConstraintInput, phaseTeams map[u
 		}
 	}
 	input.TeamIDs = teamIDs
+	return input, nil
+}
+
+// inValues trims and deduplicates the values of an in constraint.
+func inValues(raw []string) ([]string, error) {
+	values := make([]string, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, value := range raw {
+		value = strings.TrimSpace(value)
+		switch {
+		case value == "":
+			return nil, invalid("values must not be empty")
+		case utf8.RuneCountInString(value) > maxInValueLength:
+			return nil, invalid("a value has at most %d characters", maxInValueLength)
+		case !seen[value]:
+			seen[value] = true
+			values = append(values, value)
+		}
+	}
+	if len(values) == 0 {
+		return nil, invalid("in needs at least one value")
+	}
+	if len(values) > maxInValues {
+		return nil, invalid("in allows at most %d values", maxInValues)
+	}
+	return values, nil
+}
+
+// ValidateValueListRef checks that an inList constraint names a value list of the phase that holds
+// values of the constraint's attribute. Other operators pass.
+func ValidateValueListRef(input matchingDTO.ConstraintInput, lists []matchingDTO.ValueList) error {
+	if engine.Operator(input.Operator) != engine.OpInList {
+		return nil
+	}
+	for _, list := range lists {
+		if list.ID.String() != input.Value {
+			continue
+		}
+		if list.AttributeKey != input.AttributeKey {
+			return invalid("the list %q holds %s values, not %s", list.Name, list.AttributeKey, input.AttributeKey)
+		}
+		return nil
+	}
+	return invalid("value list %s does not belong to this course phase", input.Value)
+}
+
+// validateValueList trims the name and turns the values into deduplicated upper case country codes.
+func validateValueList(input matchingDTO.ValueListInput) (matchingDTO.ValueListInput, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	if length := utf8.RuneCountInString(input.Name); length == 0 || length > maxValueListNameLength {
+		return input, invalid("name must have between 1 and %d characters", maxValueListNameLength)
+	}
+	if input.AttributeKey != keyNationality {
+		return input, invalid("attributeKey must be nationality")
+	}
+	values := make([]string, 0, len(input.Values))
+	seen := make(map[string]bool, len(input.Values))
+	for _, value := range input.Values {
+		code := strings.ToUpper(strings.TrimSpace(value))
+		if !countryCode.MatchString(code) {
+			return input, invalid("%q is not a two-letter ISO 3166 country code", value)
+		}
+		if !seen[code] {
+			seen[code] = true
+			values = append(values, code)
+		}
+	}
+	if len(values) > maxValueListValues {
+		return input, invalid("a list holds at most %d values", maxValueListValues)
+	}
+	input.Values = values
 	return input, nil
 }
 

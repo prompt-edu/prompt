@@ -39,10 +39,14 @@ func (suite *SurveyServiceTestSuite) TearDownSuite() {
 
 func (suite *SurveyServiceTestSuite) TestGetSurveyForm() {
 	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
+	_, err := suite.surveyService.conn.Exec(suite.suiteCtx,
+		`UPDATE team SET description = 'What the project is about' WHERE course_phase_id = $1`, coursePhaseID)
+	suite.Require().NoError(err)
 
 	surveyForm, err := suite.surveyService.GetSurveyForm(suite.suiteCtx, coursePhaseID)
 	assert.NoError(suite.T(), err)
 	assert.Greater(suite.T(), len(surveyForm.Teams), 0, "Should return teams")
+	assert.Equal(suite.T(), "What the project is about", surveyForm.Teams[0].Description, "students read the description when they rank")
 	assert.GreaterOrEqual(suite.T(), len(surveyForm.Skills), 0, "Should return skills")
 	assert.NotZero(suite.T(), surveyForm.Deadline, "Should have a deadline")
 }

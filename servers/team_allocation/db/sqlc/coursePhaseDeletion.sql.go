@@ -55,6 +55,17 @@ func (q *Queries) DeleteMatchingExclusionsByCoursePhase(ctx context.Context, cou
 	return err
 }
 
+const deleteMatchingValueListsByCoursePhase = `-- name: DeleteMatchingValueListsByCoursePhase :exec
+DELETE
+FROM matching_value_list
+WHERE course_phase_id = $1
+`
+
+func (q *Queries) DeleteMatchingValueListsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMatchingValueListsByCoursePhase, coursePhaseID)
+	return err
+}
+
 const deleteMatchingWorkspaceByCoursePhase = `-- name: DeleteMatchingWorkspaceByCoursePhase :exec
 DELETE
 FROM matching_workspace

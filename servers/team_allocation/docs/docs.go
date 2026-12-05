@@ -1152,6 +1152,239 @@ const docTemplate = `{
                 }
             }
         },
+        "/course_phase/{coursePhaseID}/matching/value-lists": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Named lists of values, like countries, that inList constraints refer to.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "List the matching value lists",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/matchingDTO.ValueList"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The values are two-letter ISO 3166 country codes. Names are unique per phase, ignoring case.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Create a matching value list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Value list",
+                        "name": "valueList",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueListInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/value-lists/{valueListID}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "New values apply to every constraint that uses the list and make a proposal stale.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Update a matching value list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Value list UUID",
+                        "name": "valueListID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Value list",
+                        "name": "valueList",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueListInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "A list that a constraint uses cannot be deleted: 409 with code in_use and a message naming the projects.",
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Delete a matching value list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Value list UUID",
+                        "name": "valueListID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "code in_use",
+                        "schema": {
+                            "$ref": "#/definitions/matching.conflictResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/course_phase/{coursePhaseID}/matching/waitlist": {
             "get": {
                 "security": [
@@ -1870,7 +2103,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Create one or more new teams for a course phase, optionally all with the same hard size bounds",
+                "description": "Create one or more new teams for a course phase, optionally all with the same hard size bounds and description",
                 "consumes": [
                     "application/json"
                 ],
@@ -2312,7 +2545,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Replace a team's name and hard size bounds. A missing size clears it.",
+                "description": "Replace a team's name and hard size bounds, and its description when given. A missing size clears it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2559,7 +2792,8 @@ const docTemplate = `{
                         "category",
                         "multi",
                         "level",
-                        "number"
+                        "number",
+                        "language"
                     ]
                 },
                 "values": {
@@ -2596,6 +2830,10 @@ const docTemplate = `{
                 "createdAt": {
                     "type": "string"
                 },
+                "every": {
+                    "description": "Every means every member must match. Min and Max are null then.",
+                    "type": "boolean"
+                },
                 "hard": {
                     "type": "boolean"
                 },
@@ -2614,7 +2852,9 @@ const docTemplate = `{
                         "eq",
                         "neq",
                         "gte",
-                        "lte"
+                        "lte",
+                        "in",
+                        "inList"
                     ]
                 },
                 "origin": {
@@ -2625,6 +2865,14 @@ const docTemplate = `{
                         "matching"
                     ]
                 },
+                "source": {
+                    "description": "Source is read on create only, like Origin. Empty means manual.",
+                    "type": "string",
+                    "enum": [
+                        "manual",
+                        "import"
+                    ]
+                },
                 "teamIds": {
                     "type": "array",
                     "items": {
@@ -2632,7 +2880,15 @@ const docTemplate = `{
                     }
                 },
                 "value": {
+                    "description": "Value is the compared value, or the value list id for inList. Empty for in.",
                     "type": "string"
+                },
+                "values": {
+                    "description": "Values are the accepted values of in, empty for every other operator.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "weight": {
                     "type": "integer"
@@ -2647,6 +2903,10 @@ const docTemplate = `{
                 },
                 "attributeKey": {
                     "type": "string"
+                },
+                "every": {
+                    "description": "Every means every member must match. Min and Max are null then.",
+                    "type": "boolean"
                 },
                 "hard": {
                     "type": "boolean"
@@ -2663,7 +2923,9 @@ const docTemplate = `{
                         "eq",
                         "neq",
                         "gte",
-                        "lte"
+                        "lte",
+                        "in",
+                        "inList"
                     ]
                 },
                 "origin": {
@@ -2674,6 +2936,14 @@ const docTemplate = `{
                         "matching"
                     ]
                 },
+                "source": {
+                    "description": "Source is read on create only, like Origin. Empty means manual.",
+                    "type": "string",
+                    "enum": [
+                        "manual",
+                        "import"
+                    ]
+                },
                 "teamIds": {
                     "type": "array",
                     "items": {
@@ -2681,7 +2951,15 @@ const docTemplate = `{
                     }
                 },
                 "value": {
+                    "description": "Value is the compared value, or the value list id for inList. Empty for in.",
                     "type": "string"
+                },
+                "values": {
+                    "description": "Values are the accepted values of in, empty for every other operator.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "weight": {
                     "type": "integer"
@@ -3293,6 +3571,49 @@ const docTemplate = `{
                 }
             }
         },
+        "matchingDTO.ValueList": {
+            "type": "object",
+            "properties": {
+                "attributeKey": {
+                    "type": "string",
+                    "enum": [
+                        "nationality"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "matchingDTO.ValueListInput": {
+            "type": "object",
+            "properties": {
+                "attributeKey": {
+                    "type": "string",
+                    "enum": [
+                        "nationality"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "matchingDTO.Violation": {
             "type": "object",
             "properties": {
@@ -3413,6 +3734,12 @@ const docTemplate = `{
                 "unsavedChanges": {
                     "type": "integer"
                 },
+                "valueLists": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.ValueList"
+                    }
+                },
                 "version": {
                     "type": "integer"
                 }
@@ -3440,36 +3767,6 @@ const docTemplate = `{
                 "universityLogin": {
                     "description": "UniversityLogin is the person's username for university systems and services.\nIt is empty when the source does not provide it.",
                     "type": "string"
-                }
-            }
-        },
-        "promptTypes.Team": {
-            "type": "object",
-            "required": [
-                "name"
-            ],
-            "properties": {
-                "id": {
-                    "description": "ID is the unique identifier for the team.\nThe uuid.UUID type ensures type safety and automatic validation during JSON unmarshaling.",
-                    "type": "string"
-                },
-                "members": {
-                    "description": "Members contains the list of students who are part of this team.\nThese are the primary participants who will be working together on team activities.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/promptTypes.Person"
-                    }
-                },
-                "name": {
-                    "description": "Name is the display name of the team, used for identification and communication.\nThis could be assigned automatically (e.g., \"Team 1\") or chosen by team members.",
-                    "type": "string"
-                },
-                "tutors": {
-                    "description": "Tutors contains the list of tutors, coaches, or teaching assistants assigned to guide this team.\nTutors provide mentorship, feedback, and academic support to the team members.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/promptTypes.Person"
-                    }
                 }
             }
         },
@@ -3598,7 +3895,7 @@ const docTemplate = `{
                 "teams": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/promptTypes.Team"
+                        "$ref": "#/definitions/surveyDTO.SurveyTeam"
                     }
                 },
                 "topK": {
@@ -3635,6 +3932,20 @@ const docTemplate = `{
                 },
                 "topK": {
                     "type": "integer"
+                }
+            }
+        },
+        "surveyDTO.SurveyTeam": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },
@@ -3682,6 +3993,9 @@ const docTemplate = `{
         "teamDTO.CreateTeamsRequest": {
             "type": "object",
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "maxSize": {
                     "type": "integer"
                 },
@@ -3724,6 +4038,9 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "id": {
                     "description": "ID is the unique identifier for the team.\nThe uuid.UUID type ensures type safety and automatic validation during JSON unmarshaling.",
                     "type": "string"
@@ -3833,6 +4150,9 @@ const docTemplate = `{
         "teamDTO.UpdateTeamRequest": {
             "type": "object",
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "maxSize": {
                     "type": "integer"
                 },

@@ -34,6 +34,11 @@ DELETE
 FROM matching_constraint
 WHERE course_phase_id = $1;
 
+-- name: DeleteMatchingValueListsByCoursePhase :exec
+DELETE
+FROM matching_value_list
+WHERE course_phase_id = $1;
+
 -- name: DeleteMatchingDraftByCoursePhase :exec
 DELETE
 FROM matching_draft

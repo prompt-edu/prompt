@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -423,6 +424,10 @@ func (s *MatchingService) buildProblem(ctx context.Context, authHeader string, c
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the constraints: %w", err)
 	}
+	valueLists, err := s.queries.ListMatchingValueLists(ctx, coursePhaseID)
+	if err != nil {
+		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the value lists: %w", err)
+	}
 	draft, err := s.queries.GetMatchingDraft(ctx, coursePhaseID)
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the draft: %w", err)
@@ -431,10 +436,10 @@ func (s *MatchingService) buildProblem(ctx context.Context, authHeader string, c
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the exclusions: %w", err)
 	}
-	return newProblem(config, students, attributes, teams, constraints, draft, exclusions), workspace, nil
+	return newProblem(config, students, attributes, teams, constraints, valueLists, draft, exclusions), workspace, nil
 }
 
-func newProblem(config db.MatchingConfig, students []matchingDTO.MatchingStudent, attributes []matchingDTO.AttributeDef, teams []db.Team, constraints []db.MatchingConstraint, draft []db.MatchingDraft, exclusions []db.MatchingExclusion) engine.Problem {
+func newProblem(config db.MatchingConfig, students []matchingDTO.MatchingStudent, attributes []matchingDTO.AttributeDef, teams []db.Team, constraints []db.MatchingConstraint, valueLists []db.MatchingValueList, draft []db.MatchingDraft, exclusions []db.MatchingExclusion) engine.Problem {
 	problem := engine.Problem{
 		Students:         make([]engine.Student, 0, len(students)),
 		Teams:            make([]engine.Team, 0, len(teams)),
@@ -455,9 +460,24 @@ func newProblem(config db.MatchingConfig, students []matchingDTO.MatchingStudent
 			MaxSize: matchingDTO.IntPtr(team.MaxSize.Int32, team.MaxSize.Valid),
 		})
 	}
+	listsByID := make(map[string]db.MatchingValueList, len(valueLists))
+	for _, list := range valueLists {
+		listsByID[list.ID.String()] = list
+	}
 	for _, constraint := range constraints {
 		if !constraint.Active {
 			continue
+		}
+		values, label := constraint.AttributeValues, ""
+		switch engine.Operator(constraint.Operator) {
+		case engine.OpIn:
+			label = ruleLabel(attributes, constraint.AttributeKey, constraint.Operator, values...)
+		case engine.OpInList:
+			// The list's values right now. A list deleted under the constraint matches nobody.
+			list := listsByID[constraint.AttributeValue]
+			values, label = list.Values, ruleLabel(attributes, constraint.AttributeKey, constraint.Operator, list.Name)
+		default:
+			label = ruleLabel(attributes, constraint.AttributeKey, constraint.Operator, constraint.AttributeValue)
 		}
 		problem.Constraints = append(problem.Constraints, engine.Constraint{
 			ID:           constraint.ID,
@@ -465,11 +485,13 @@ func newProblem(config db.MatchingConfig, students []matchingDTO.MatchingStudent
 			AttributeKey: constraint.AttributeKey,
 			Operator:     engine.Operator(constraint.Operator),
 			Value:        constraint.AttributeValue,
+			Values:       values,
 			Min:          matchingDTO.IntPtr(constraint.MinCount.Int32, constraint.MinCount.Valid),
 			Max:          matchingDTO.IntPtr(constraint.MaxCount.Int32, constraint.MaxCount.Valid),
+			Every:        constraint.Every,
 			Hard:         constraint.Hard,
 			Weight:       int(constraint.Weight),
-			Label:        ruleLabel(attributes, constraint.AttributeKey, constraint.Operator, constraint.AttributeValue),
+			Label:        label,
 		})
 	}
 
@@ -571,22 +593,28 @@ func diagnosisFromEngine(diagnosis engine.Diagnosis) matchingDTO.Diagnosis {
 	return matchingDTO.Diagnosis{Feasible: diagnosis.Feasible, Issues: issues}
 }
 
-var operatorText = map[engine.Operator]string{engine.OpEq: "is", engine.OpNeq: "is not", engine.OpGte: "at least", engine.OpLte: "at most"}
+var operatorText = map[engine.Operator]string{
+	engine.OpEq: "is", engine.OpNeq: "is not", engine.OpGte: "at least", engine.OpLte: "at most",
+	engine.OpIn: "one of", engine.OpInList: "in",
+}
 
-// ruleLabel names a constraint the way the client does, like "Swift at least Good", and falls back to
-// the raw key and value for an attribute the catalog does not know.
-func ruleLabel(attributes []matchingDTO.AttributeDef, key, operator, value string) string {
-	attribute, valueLabel := key, value
+// ruleLabel names a constraint the way the client does, like "Swift at least Good", "Study program
+// one of CS, IS" or, with the list's name as the value, "Nationality in Embargo". It falls back to
+// the raw key and values for an attribute the catalog does not know.
+func ruleLabel(attributes []matchingDTO.AttributeDef, key, operator string, values ...string) string {
+	attribute, valueLabels := key, slices.Clone(values)
 	for _, def := range attributes {
 		if def.Key != key {
 			continue
 		}
 		attribute = def.Label
-		for _, v := range def.Values {
-			if v.Value == value {
-				valueLabel = v.Label
+		for i, value := range values {
+			for _, v := range def.Values {
+				if v.Value == value {
+					valueLabels[i] = v.Label
+				}
 			}
 		}
 	}
-	return fmt.Sprintf("%s %s %s", attribute, operatorText[engine.Operator(operator)], valueLabel)
+	return fmt.Sprintf("%s %s %s", attribute, operatorText[engine.Operator(operator)], strings.Join(valueLabels, ", "))
 }

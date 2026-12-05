@@ -52,6 +52,15 @@ func TestMatches(t *testing.T) {
 		{"gte missing key", Constraint{AttributeKey: "gender", Operator: OpGte, Value: "0"}, false},
 		{"gte uses first value only", Constraint{AttributeKey: "multi", Operator: OpGte, Value: "1"}, false},
 		{"unknown operator", Constraint{AttributeKey: "device", Operator: "like", Value: "MacBook"}, false},
+		{"in any value", Constraint{AttributeKey: "device", Operator: OpIn, Values: []string{"IPad", "MacBook"}}, true},
+		{"in no value", Constraint{AttributeKey: "device", Operator: OpIn, Values: []string{"IPad", "Pixel"}}, false},
+		{"in missing key", Constraint{AttributeKey: "gender", Operator: OpIn, Values: []string{"female"}}, false},
+		{"in without values", Constraint{AttributeKey: "device", Operator: OpIn}, false},
+		{"inList any value", Constraint{AttributeKey: "device", Operator: OpInList, Value: "list-id", Values: []string{"IPhone"}}, true},
+		{"inList ignores the list id", Constraint{AttributeKey: "device", Operator: OpInList, Value: "MacBook"}, false},
+		{"every matching value", Constraint{AttributeKey: "semester", Operator: OpGte, Value: "4", Every: true}, true},
+		{"every neq matches a value", Constraint{AttributeKey: "device", Operator: OpNeq, Value: "IPad", Every: true}, true},
+		{"every needs a value, also for neq", Constraint{AttributeKey: "gender", Operator: OpNeq, Value: "female", Every: true}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

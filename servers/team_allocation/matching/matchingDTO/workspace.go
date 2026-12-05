@@ -17,7 +17,7 @@ type AttributeValue struct {
 type AttributeDef struct {
 	Key    string           `json:"key"`
 	Label  string           `json:"label"`
-	Type   string           `json:"type" enums:"category,multi,level,number"`
+	Type   string           `json:"type" enums:"category,multi,level,number,language"`
 	Source string           `json:"source" enums:"profile,application,phase,survey"`
 	Values []AttributeValue `json:"values"`
 }
@@ -125,6 +125,7 @@ type Workspace struct {
 	Config               MatchingConfig    `json:"config"`
 	Teams                []MatchingTeam    `json:"teams"`
 	Constraints          []Constraint      `json:"constraints"`
+	ValueLists           []ValueList       `json:"valueLists"`
 	Attributes           []AttributeDef    `json:"attributes"`
 	Students             []MatchingStudent `json:"students"`
 	Placements           []Placement       `json:"placements"`

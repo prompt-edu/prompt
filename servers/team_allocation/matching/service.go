@@ -23,6 +23,8 @@ var (
 	ErrStale          = errors.New("stale")
 	ErrUnsavedChanges = errors.New("unsaved changes")
 	ErrCore           = errors.New("core request failed")
+	// ErrInUse wraps a message for the lecturer, like which projects still use a value list.
+	ErrInUse = errors.New("in use")
 )
 
 func invalid(format string, args ...any) error {

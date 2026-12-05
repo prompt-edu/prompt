@@ -86,6 +86,7 @@ definitions:
         - multi
         - level
         - number
+        - language
         type: string
       values:
         items:
@@ -109,6 +110,9 @@ definitions:
         type: string
       createdAt:
         type: string
+      every:
+        description: Every means every member must match. Min and Max are null then.
+        type: boolean
       hard:
         type: boolean
       id:
@@ -123,6 +127,8 @@ definitions:
         - neq
         - gte
         - lte
+        - in
+        - inList
         type: string
       origin:
         description: Origin is read on create only and never changes afterwards.
@@ -130,12 +136,25 @@ definitions:
         - project
         - matching
         type: string
+      source:
+        description: Source is read on create only, like Origin. Empty means manual.
+        enum:
+        - manual
+        - import
+        type: string
       teamIds:
         items:
           type: string
         type: array
       value:
+        description: Value is the compared value, or the value list id for inList.
+          Empty for in.
         type: string
+      values:
+        description: Values are the accepted values of in, empty for every other operator.
+        items:
+          type: string
+        type: array
       weight:
         type: integer
     type: object
@@ -145,6 +164,9 @@ definitions:
         type: boolean
       attributeKey:
         type: string
+      every:
+        description: Every means every member must match. Min and Max are null then.
+        type: boolean
       hard:
         type: boolean
       max:
@@ -157,6 +179,8 @@ definitions:
         - neq
         - gte
         - lte
+        - in
+        - inList
         type: string
       origin:
         description: Origin is read on create only and never changes afterwards.
@@ -164,12 +188,25 @@ definitions:
         - project
         - matching
         type: string
+      source:
+        description: Source is read on create only, like Origin. Empty means manual.
+        enum:
+        - manual
+        - import
+        type: string
       teamIds:
         items:
           type: string
         type: array
       value:
+        description: Value is the compared value, or the value list id for inList.
+          Empty for in.
         type: string
+      values:
+        description: Values are the accepted values of in, empty for every other operator.
+        items:
+          type: string
+        type: array
       weight:
         type: integer
     type: object
@@ -581,6 +618,34 @@ definitions:
       teamId:
         type: string
     type: object
+  matchingDTO.ValueList:
+    properties:
+      attributeKey:
+        enum:
+        - nationality
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      values:
+        items:
+          type: string
+        type: array
+    type: object
+  matchingDTO.ValueListInput:
+    properties:
+      attributeKey:
+        enum:
+        - nationality
+        type: string
+      name:
+        type: string
+      values:
+        items:
+          type: string
+        type: array
+    type: object
   matchingDTO.Violation:
     properties:
       constraintId:
@@ -660,6 +725,10 @@ definitions:
         type: integer
       unsavedChanges:
         type: integer
+      valueLists:
+        items:
+          $ref: '#/definitions/matchingDTO.ValueList'
+        type: array
       version:
         type: integer
     type: object
@@ -687,35 +756,6 @@ definitions:
           UniversityLogin is the person's username for university systems and services.
           It is empty when the source does not provide it.
         type: string
-    type: object
-  promptTypes.Team:
-    properties:
-      id:
-        description: |-
-          ID is the unique identifier for the team.
-          The uuid.UUID type ensures type safety and automatic validation during JSON unmarshaling.
-        type: string
-      members:
-        description: |-
-          Members contains the list of students who are part of this team.
-          These are the primary participants who will be working together on team activities.
-        items:
-          $ref: '#/definitions/promptTypes.Person'
-        type: array
-      name:
-        description: |-
-          Name is the display name of the team, used for identification and communication.
-          This could be assigned automatically (e.g., "Team 1") or chosen by team members.
-        type: string
-      tutors:
-        description: |-
-          Tutors contains the list of tutors, coaches, or teaching assistants assigned to guide this team.
-          Tutors provide mentorship, feedback, and academic support to the team members.
-        items:
-          $ref: '#/definitions/promptTypes.Person'
-        type: array
-    required:
-    - name
     type: object
   skillDTO.CreateSkillsRequest:
     properties:
@@ -800,7 +840,7 @@ definitions:
         type: boolean
       teams:
         items:
-          $ref: '#/definitions/promptTypes.Team'
+          $ref: '#/definitions/surveyDTO.SurveyTeam'
         type: array
       topK:
         type: integer
@@ -828,6 +868,15 @@ definitions:
         type: array
       topK:
         type: integer
+    type: object
+  surveyDTO.SurveyTeam:
+    properties:
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
     type: object
   surveyDTO.SurveyTimeframe:
     properties:
@@ -858,6 +907,8 @@ definitions:
     type: object
   teamDTO.CreateTeamsRequest:
     properties:
+      description:
+        type: string
       maxSize:
         type: integer
       minSize:
@@ -883,6 +934,8 @@ definitions:
     type: object
   teamDTO.Team:
     properties:
+      description:
+        type: string
       id:
         description: |-
           ID is the unique identifier for the team.
@@ -965,6 +1018,8 @@ definitions:
     type: object
   teamDTO.UpdateTeamRequest:
     properties:
+      description:
+        type: string
       maxSize:
         type: integer
       minSize:
@@ -1723,6 +1778,160 @@ paths:
       summary: Save the matching draft
       tags:
       - matching
+  /course_phase/{coursePhaseID}/matching/value-lists:
+    get:
+      description: Named lists of values, like countries, that inList constraints
+        refer to.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/matchingDTO.ValueList'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: List the matching value lists
+      tags:
+      - matching
+    post:
+      consumes:
+      - application/json
+      description: The values are two-letter ISO 3166 country codes. Names are unique
+        per phase, ignoring case.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Value list
+        in: body
+        name: valueList
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.ValueListInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/matchingDTO.ValueList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Create a matching value list
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/value-lists/{valueListID}:
+    delete:
+      description: 'A list that a constraint uses cannot be deleted: 409 with code
+        in_use and a message naming the projects.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Value list UUID
+        in: path
+        name: valueListID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: code in_use
+          schema:
+            $ref: '#/definitions/matching.conflictResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Delete a matching value list
+      tags:
+      - matching
+    put:
+      consumes:
+      - application/json
+      description: New values apply to every constraint that uses the list and make
+        a proposal stale.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Value list UUID
+        in: path
+        name: valueListID
+        required: true
+        type: string
+      - description: Value list
+        in: body
+        name: valueList
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.ValueListInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.ValueList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Update a matching value list
+      tags:
+      - matching
   /course_phase/{coursePhaseID}/matching/waitlist:
     get:
       description: The saved waitlist of the phase's participants, ordered by position.
@@ -2187,7 +2396,7 @@ paths:
       consumes:
       - application/json
       description: Create one or more new teams for a course phase, optionally all
-        with the same hard size bounds
+        with the same hard size bounds and description
       parameters:
       - description: Course Phase UUID
         in: path
@@ -2308,8 +2517,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: Replace a team's name and hard size bounds. A missing size clears
-        it.
+      description: Replace a team's name and hard size bounds, and its description
+        when given. A missing size clears it.
       parameters:
       - description: Course Phase UUID
         in: path

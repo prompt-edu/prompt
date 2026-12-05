@@ -11,8 +11,9 @@ import (
 // Team adds the hard size bounds, which the shared team type has no fields for.
 type Team struct {
 	promptTypes.Team
-	MinSize *int `json:"minSize"`
-	MaxSize *int `json:"maxSize"`
+	MinSize     *int   `json:"minSize"`
+	MaxSize     *int   `json:"maxSize"`
+	Description string `json:"description"`
 }
 
 func intPtr(value pgtype.Int4) *int {
@@ -25,18 +26,11 @@ func intPtr(value pgtype.Int4) *int {
 
 func GetTeamDTOFromDBModel(dbTeam db.Team) Team {
 	return Team{
-		Team:    promptTypes.Team{ID: dbTeam.ID, Name: dbTeam.Name},
-		MinSize: intPtr(dbTeam.MinSize),
-		MaxSize: intPtr(dbTeam.MaxSize),
+		Team:        promptTypes.Team{ID: dbTeam.ID, Name: dbTeam.Name},
+		MinSize:     intPtr(dbTeam.MinSize),
+		MaxSize:     intPtr(dbTeam.MaxSize),
+		Description: dbTeam.Description,
 	}
-}
-
-func GetTeamDTOsFromDBModels(dbTeams []db.Team) []promptTypes.Team {
-	teams := make([]promptTypes.Team, 0, len(dbTeams))
-	for _, dbTeam := range dbTeams {
-		teams = append(teams, GetTeamDTOFromDBModel(dbTeam).Team)
-	}
-	return teams
 }
 
 func GetTeamsWithMembersDTOFromDBModel(dbTeams []db.GetTeamsWithMembersRow) ([]Team, error) {
@@ -69,7 +63,8 @@ func GetTeamWithMembersDTOFromDBModel(dbTeam db.GetTeamsWithMembersRow) (Team, e
 			Members: members,
 			Tutors:  tutors,
 		},
-		MinSize: intPtr(dbTeam.MinSize),
-		MaxSize: intPtr(dbTeam.MaxSize),
+		MinSize:     intPtr(dbTeam.MinSize),
+		MaxSize:     intPtr(dbTeam.MaxSize),
+		Description: dbTeam.Description,
 	}, nil
 }

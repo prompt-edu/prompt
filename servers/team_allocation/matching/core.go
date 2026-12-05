@@ -44,6 +44,25 @@ func (c coreClient) phaseName(ctx context.Context, authHeader string, coursePhas
 	return coursePhase.Name, nil
 }
 
+type studyProgram struct {
+	Name      string `json:"name"`
+	ShortName string `json:"shortName"`
+}
+
+// studyPrograms reads core's central list of study programs, which is public.
+func (c coreClient) studyPrograms(authHeader string) ([]studyProgram, error) {
+	endpoint, err := url.JoinPath(c.baseURL, "api/study-programs")
+	if err != nil {
+		return nil, err
+	}
+	data, err := promptSDK.FetchJSON(endpoint, authHeader)
+	if err != nil {
+		return nil, err
+	}
+	var programs []studyProgram
+	return programs, json.Unmarshal(data, &programs)
+}
+
 type manualMailRequest struct {
 	Subject                         string      `json:"subject"`
 	Content                         string      `json:"content"`

@@ -13,15 +13,17 @@ WHERE id = $1
   AND course_phase_id = $2;
 
 -- name: CreateTeam :exec
-INSERT INTO team (id, name, course_phase_id, min_size, max_size)
-VALUES ($1, $2, $3, $4, $5);
+INSERT INTO team (id, name, course_phase_id, min_size, max_size, description)
+VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: UpdateTeam :exec
 -- ensuring to update only teams in the authenticated course_phase
+-- A missing description keeps the current one.
 UPDATE team
-SET name     = $3,
-    min_size = $4,
-    max_size = $5
+SET name        = $3,
+    min_size    = $4,
+    max_size    = $5,
+    description = COALESCE(sqlc.narg(description), description)
 WHERE id = $1
   AND course_phase_id = $2;
 
@@ -37,6 +39,7 @@ SELECT t.id,
        t.name,
        t.min_size,
        t.max_size,
+       t.description,
        COALESCE(members.team_members, '[]'::jsonb) AS team_members,
        COALESCE(tutors.team_tutors, '[]'::jsonb)   AS team_tutors
 FROM team t
@@ -73,6 +76,7 @@ SELECT t.id,
        t.name,
        t.min_size,
        t.max_size,
+       t.description,
        COALESCE(members.team_members, '[]'::jsonb) AS team_members,
        COALESCE(tutors.team_tutors, '[]'::jsonb)   AS team_tutors
 FROM team t

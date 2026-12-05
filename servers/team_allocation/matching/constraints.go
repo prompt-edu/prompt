@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching/engine"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 )
 
@@ -25,23 +26,32 @@ func (s *MatchingService) CreateConstraint(ctx context.Context, authHeader strin
 	if input.Origin != matchingDTO.OriginProject && input.Origin != matchingDTO.OriginMatching {
 		return matchingDTO.Constraint{}, invalid("origin must be project or matching")
 	}
+	if input.Source == "" {
+		input.Source = matchingDTO.SourceManual
+	}
+	if input.Source != matchingDTO.SourceManual && input.Source != matchingDTO.SourceImport {
+		return matchingDTO.Constraint{}, invalid("source must be manual or import")
+	}
 	input, err := s.validateConstraint(ctx, authHeader, coursePhaseID, input)
 	if err != nil {
 		return matchingDTO.Constraint{}, err
 	}
 	row, err := s.queries.CreateMatchingConstraint(ctx, db.CreateMatchingConstraintParams{
-		ID:             uuid.New(),
-		CoursePhaseID:  coursePhaseID,
-		TeamIds:        input.TeamIDs,
-		AttributeKey:   input.AttributeKey,
-		Operator:       input.Operator,
-		AttributeValue: input.Value,
-		MinCount:       Int4(input.Min),
-		MaxCount:       Int4(input.Max),
-		Hard:           input.Hard,
-		Weight:         int32(input.Weight),
-		Origin:         input.Origin,
-		Active:         input.Active,
+		ID:              uuid.New(),
+		CoursePhaseID:   coursePhaseID,
+		TeamIds:         input.TeamIDs,
+		AttributeKey:    input.AttributeKey,
+		Operator:        input.Operator,
+		AttributeValue:  input.Value,
+		AttributeValues: input.Values,
+		MinCount:        Int4(input.Min),
+		MaxCount:        Int4(input.Max),
+		Every:           input.Every,
+		Hard:            input.Hard,
+		Weight:          int32(input.Weight),
+		Origin:          input.Origin,
+		Source:          input.Source,
+		Active:          input.Active,
 	})
 	if err != nil {
 		return matchingDTO.Constraint{}, fmt.Errorf("could not create the constraint: %w", err)
@@ -61,17 +71,19 @@ func (s *MatchingService) UpdateConstraint(ctx context.Context, authHeader strin
 		return matchingDTO.Constraint{}, err
 	}
 	row, err := s.queries.UpdateMatchingConstraint(ctx, db.UpdateMatchingConstraintParams{
-		ID:             constraintID,
-		CoursePhaseID:  coursePhaseID,
-		TeamIds:        input.TeamIDs,
-		AttributeKey:   input.AttributeKey,
-		Operator:       input.Operator,
-		AttributeValue: input.Value,
-		MinCount:       Int4(input.Min),
-		MaxCount:       Int4(input.Max),
-		Hard:           input.Hard,
-		Weight:         int32(input.Weight),
-		Active:         input.Active,
+		ID:              constraintID,
+		CoursePhaseID:   coursePhaseID,
+		TeamIds:         input.TeamIDs,
+		AttributeKey:    input.AttributeKey,
+		Operator:        input.Operator,
+		AttributeValue:  input.Value,
+		AttributeValues: input.Values,
+		MinCount:        Int4(input.Min),
+		MaxCount:        Int4(input.Max),
+		Every:           input.Every,
+		Hard:            input.Hard,
+		Weight:          int32(input.Weight),
+		Active:          input.Active,
 	})
 	if err != nil {
 		return matchingDTO.Constraint{}, fmt.Errorf("could not update the constraint: %w", err)
@@ -107,7 +119,15 @@ func (s *MatchingService) validateConstraint(ctx context.Context, authHeader str
 	for id := range teamsByID {
 		phaseTeams[id] = true
 	}
-	return ValidateConstraintInput(input, phaseTeams, s.AttributeKeyValidator(ctx, authHeader, coursePhaseID))
+	input, err = ValidateConstraintInput(input, phaseTeams, s.AttributeKeyValidator(ctx, authHeader, coursePhaseID))
+	if err != nil || engine.Operator(input.Operator) != engine.OpInList {
+		return input, err
+	}
+	lists, err := s.ListValueLists(ctx, coursePhaseID)
+	if err != nil {
+		return input, err
+	}
+	return input, ValidateValueListRef(input, lists)
 }
 
 // AttributeKeyValidator returns a check for constraint attribute keys. The keys every phase has

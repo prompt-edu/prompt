@@ -160,7 +160,7 @@ func (s *TeamsService) getTeamByID(c *gin.Context) {
 
 // createTeams godoc
 // @Summary Create new teams
-// @Description Create one or more new teams for a course phase, optionally all with the same hard size bounds
+// @Description Create one or more new teams for a course phase, optionally all with the same hard size bounds and description
 // @Tags team
 // @Accept json
 // @Produce json
@@ -186,8 +186,8 @@ func (s *TeamsService) createTeams(c *gin.Context) {
 		return
 	}
 
-	err = s.CreateNewTeams(c, request.TeamNames, coursePhaseID, request.MinSize, request.MaxSize)
-	if errors.Is(err, ErrInvalidTeamSize) {
+	err = s.CreateNewTeams(c, request.TeamNames, coursePhaseID, request.MinSize, request.MaxSize, request.Description)
+	if errors.Is(err, ErrInvalidTeamSize) || errors.Is(err, ErrDescriptionTooLong) {
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -200,7 +200,7 @@ func (s *TeamsService) createTeams(c *gin.Context) {
 
 // updateTeam godoc
 // @Summary Update team
-// @Description Replace a team's name and hard size bounds. A missing size clears it.
+// @Description Replace a team's name and hard size bounds, and its description when given. A missing size clears it.
 // @Tags team
 // @Accept json
 // @Produce json
@@ -234,8 +234,8 @@ func (s *TeamsService) updateTeam(c *gin.Context) {
 		return
 	}
 
-	err = s.UpdateTeam(c, coursePhaseID, teamID, request.NewTeamName, request.MinSize, request.MaxSize)
-	if errors.Is(err, ErrInvalidTeamSize) {
+	err = s.UpdateTeam(c, coursePhaseID, teamID, request.NewTeamName, request.MinSize, request.MaxSize, request.Description)
+	if errors.Is(err, ErrInvalidTeamSize) || errors.Is(err, ErrDescriptionTooLong) {
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}

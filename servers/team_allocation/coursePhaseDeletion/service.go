@@ -65,6 +65,7 @@ func (s *CoursePhaseDeletionService) HandleCoursePhaseDeletion(c *gin.Context, c
 	}{
 		{"matching config", qtx.DeleteMatchingConfigByCoursePhase},
 		{"matching constraints", qtx.DeleteMatchingConstraintsByCoursePhase},
+		{"matching value lists", qtx.DeleteMatchingValueListsByCoursePhase},
 		{"matching draft", qtx.DeleteMatchingDraftByCoursePhase},
 		{"matching exclusions", qtx.DeleteMatchingExclusionsByCoursePhase},
 		{"matching workspace", qtx.DeleteMatchingWorkspaceByCoursePhase},

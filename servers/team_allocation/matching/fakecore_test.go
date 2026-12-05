@@ -12,11 +12,13 @@ import (
 )
 
 type fakeParticipant struct {
-	id         uuid.UUID
-	firstName  string
-	lastName   string
-	email      string
-	passStatus string
+	id           uuid.UUID
+	firstName    string
+	lastName     string
+	email        string
+	passStatus   string
+	studyProgram string         // "Informatics" when empty
+	prevData     map[string]any // the data of earlier phases, empty when nil
 }
 
 // fakeCore answers the core routes the matching calls and records the mails and pass status
@@ -28,6 +30,7 @@ type fakeCore struct {
 	passStatus    []passStatusUpdate
 	failingEmails map[string]bool
 	rejectMails   bool
+	studyPrograms []studyProgram // nil answers 404
 	server        *httptest.Server
 }
 
@@ -62,6 +65,13 @@ func (f *fakeCore) reset() {
 	f.mails, f.passStatus = nil, nil
 	f.failingEmails = make(map[string]bool)
 	f.rejectMails = false
+	f.studyPrograms = nil
+}
+
+func (f *fakeCore) setStudyPrograms(programs ...studyProgram) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.studyPrograms = programs
 }
 
 func (f *fakeCore) handle(w http.ResponseWriter, r *http.Request) {
@@ -73,18 +83,31 @@ func (f *fakeCore) handle(w http.ResponseWriter, r *http.Request) {
 		phaseID := uuid.MustParse(parts[2])
 		participations := make([]map[string]any, 0)
 		for _, p := range f.participants[phaseID] {
+			studyProgram, prevData := p.studyProgram, p.prevData
+			if studyProgram == "" {
+				studyProgram = "Informatics"
+			}
+			if prevData == nil {
+				prevData = map[string]any{}
+			}
 			participations = append(participations, map[string]any{
 				"coursePhaseID":         phaseID,
 				"courseParticipationID": p.id,
 				"passStatus":            p.passStatus,
 				"student": map[string]any{
 					"id": uuid.New(), "firstName": p.firstName, "lastName": p.lastName, "email": p.email,
-					"gender": "female", "nationality": "DE", "studyProgram": "Informatics", "studyDegree": "bachelor",
+					"gender": "female", "nationality": "DE", "studyProgram": studyProgram, "studyDegree": "bachelor",
 				},
-				"prevData": map[string]any{},
+				"prevData": prevData,
 			})
 		}
 		writeJSON(w, map[string]any{"participations": participations, "resolutions": []any{}})
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[1] == "study-programs":
+		if f.studyPrograms == nil {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSON(w, f.studyPrograms)
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[1] == "course_phases":
 		writeJSON(w, map[string]any{"id": parts[2], "name": "Team Phase"})
 	case r.Method == http.MethodPost && len(parts) == 4 && parts[1] == "mailing" && parts[3] == "manual":

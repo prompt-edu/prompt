@@ -91,19 +91,22 @@ type MatchingConfig struct {
 }
 
 type MatchingConstraint struct {
-	ID             uuid.UUID          `json:"id"`
-	CoursePhaseID  uuid.UUID          `json:"course_phase_id"`
-	TeamIds        []uuid.UUID        `json:"team_ids"`
-	AttributeKey   string             `json:"attribute_key"`
-	Operator       string             `json:"operator"`
-	AttributeValue string             `json:"attribute_value"`
-	MinCount       pgtype.Int4        `json:"min_count"`
-	MaxCount       pgtype.Int4        `json:"max_count"`
-	Hard           bool               `json:"hard"`
-	Weight         int32              `json:"weight"`
-	Origin         string             `json:"origin"`
-	Active         bool               `json:"active"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	ID              uuid.UUID          `json:"id"`
+	CoursePhaseID   uuid.UUID          `json:"course_phase_id"`
+	TeamIds         []uuid.UUID        `json:"team_ids"`
+	AttributeKey    string             `json:"attribute_key"`
+	Operator        string             `json:"operator"`
+	AttributeValue  string             `json:"attribute_value"`
+	MinCount        pgtype.Int4        `json:"min_count"`
+	MaxCount        pgtype.Int4        `json:"max_count"`
+	Hard            bool               `json:"hard"`
+	Weight          int32              `json:"weight"`
+	Origin          string             `json:"origin"`
+	Active          bool               `json:"active"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	AttributeValues []string           `json:"attribute_values"`
+	Every           bool               `json:"every"`
+	Source          string             `json:"source"`
 }
 
 type MatchingDraft struct {
@@ -123,6 +126,15 @@ type MatchingExclusion struct {
 	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
 	CourseParticipationID uuid.UUID `json:"course_participation_id"`
 	TeamID                uuid.UUID `json:"team_id"`
+}
+
+type MatchingValueList struct {
+	ID            uuid.UUID          `json:"id"`
+	CoursePhaseID uuid.UUID          `json:"course_phase_id"`
+	Name          string             `json:"name"`
+	AttributeKey  string             `json:"attribute_key"`
+	Values        []string           `json:"values"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
 type MatchingWorkspace struct {
@@ -185,6 +197,7 @@ type Team struct {
 	CreatedAt     pgtype.Timestamp `json:"created_at"`
 	MinSize       pgtype.Int4      `json:"min_size"`
 	MaxSize       pgtype.Int4      `json:"max_size"`
+	Description   string           `json:"description"`
 }
 
 type TeaseWorkspace struct {

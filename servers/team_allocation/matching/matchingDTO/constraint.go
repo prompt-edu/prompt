@@ -10,19 +10,29 @@ import (
 const (
 	OriginProject  = "project"
 	OriginMatching = "matching"
+
+	SourceManual = "manual"
+	SourceImport = "import"
 )
 
 type ConstraintInput struct {
 	TeamIDs      []uuid.UUID `json:"teamIds"`
 	AttributeKey string      `json:"attributeKey"`
-	Operator     string      `json:"operator" enums:"eq,neq,gte,lte"`
-	Value        string      `json:"value"`
-	Min          *int        `json:"min"`
-	Max          *int        `json:"max"`
-	Hard         bool        `json:"hard"`
-	Weight       int         `json:"weight"`
+	Operator     string      `json:"operator" enums:"eq,neq,gte,lte,in,inList"`
+	// Value is the compared value, or the value list id for inList. Empty for in.
+	Value string `json:"value"`
+	// Values are the accepted values of in, empty for every other operator.
+	Values []string `json:"values"`
+	Min    *int     `json:"min"`
+	Max    *int     `json:"max"`
+	// Every means every member must match. Min and Max are null then.
+	Every  bool `json:"every"`
+	Hard   bool `json:"hard"`
+	Weight int  `json:"weight"`
 	// Origin is read on create only and never changes afterwards.
 	Origin string `json:"origin" enums:"project,matching"`
+	// Source is read on create only, like Origin. Empty means manual.
+	Source string `json:"source" enums:"manual,import"`
 	Active bool   `json:"active"`
 }
 
@@ -37,17 +47,24 @@ func ConstraintFromDB(c db.MatchingConstraint) Constraint {
 	if teamIDs == nil {
 		teamIDs = []uuid.UUID{}
 	}
+	values := c.AttributeValues
+	if values == nil {
+		values = []string{}
+	}
 	return Constraint{
 		ConstraintInput: ConstraintInput{
 			TeamIDs:      teamIDs,
 			AttributeKey: c.AttributeKey,
 			Operator:     c.Operator,
 			Value:        c.AttributeValue,
+			Values:       values,
 			Min:          IntPtr(c.MinCount.Int32, c.MinCount.Valid),
 			Max:          IntPtr(c.MaxCount.Int32, c.MaxCount.Valid),
+			Every:        c.Every,
 			Hard:         c.Hard,
 			Weight:       int(c.Weight),
 			Origin:       c.Origin,
+			Source:       c.Source,
 			Active:       c.Active,
 		},
 		ID:        c.ID,

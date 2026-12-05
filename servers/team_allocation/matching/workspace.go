@@ -31,6 +31,10 @@ func (s *MatchingService) GetWorkspace(ctx context.Context, authHeader string, c
 	if err != nil {
 		return matchingDTO.Workspace{}, err
 	}
+	valueLists, err := s.ListValueLists(ctx, coursePhaseID)
+	if err != nil {
+		return matchingDTO.Workspace{}, err
+	}
 	workspace, err := s.getWorkspaceRow(ctx, coursePhaseID)
 	if err != nil {
 		return matchingDTO.Workspace{}, fmt.Errorf("could not load the workspace: %w", err)
@@ -85,6 +89,7 @@ func (s *MatchingService) GetWorkspace(ctx context.Context, authHeader string, c
 		Config:               matchingDTO.MatchingConfigFromDB(config),
 		Teams:                matchingDTO.MatchingTeamsFromDB(teams),
 		Constraints:          constraints,
+		ValueLists:           valueLists,
 		Attributes:           attributes,
 		Students:             students,
 		Placements:           placements,

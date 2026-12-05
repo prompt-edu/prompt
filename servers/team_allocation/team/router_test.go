@@ -223,7 +223,7 @@ func (suite *TeamRouterTestSuite) TestUpdateTeamNameInvalidID() {
 
 func (suite *TeamRouterTestSuite) TestDeleteTeam() {
 	coursePhaseID := uuid.New()
-	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Team Omega"}, coursePhaseID, nil, nil))
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Team Omega"}, coursePhaseID, nil, nil, ""))
 	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, coursePhaseID, false)
 	suite.Require().NoError(err)
 

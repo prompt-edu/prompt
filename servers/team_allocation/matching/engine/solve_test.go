@@ -152,6 +152,70 @@ func TestSolveHonorsHardRules(t *testing.T) {
 	}
 }
 
+func TestSolveListAndEveryRules(t *testing.T) {
+	a, b := teamID(0), teamID(1)
+	// Students 0-3 speak German at least at B1/B2 (4), 4 and 5 below, 6 did not answer. 1 and 4 come
+	// from a listed country.
+	german := []string{"6", "4", "7", "4", "2", "2", ""}
+	nationality := []string{"DE", "IR", "FR", "DE", "KP", "DE", ""}
+	students := plainStudents(len(german))
+	for i := range students {
+		students[i].Attributes = map[string][]string{"german": {}, "nationality": {}}
+		if german[i] != "" {
+			students[i].Attributes["german"] = []string{german[i]}
+			students[i].Attributes["nationality"] = []string{nationality[i]}
+		}
+		// Everybody prefers team a, which breaks both rules if granted.
+		students[i].Preferences = map[uuid.UUID]int{a: 1, b: 2}
+	}
+	everyGerman := Constraint{ID: testID(0xc, 1), TeamIDs: []uuid.UUID{a}, AttributeKey: "german", Operator: OpGte, Value: "4", Every: true, Weight: 10}
+	noListed := Constraint{ID: testID(0xc, 2), TeamIDs: []uuid.UUID{a}, AttributeKey: "nationality", Operator: OpInList, Value: "list", Values: []string{"IR", "KP"}, Max: ptr(0), Weight: 10}
+
+	for _, hard := range []bool{true, false} {
+		t.Run(fmt.Sprintf("hard=%v", hard), func(t *testing.T) {
+			everyGerman.Hard, noListed.Hard = hard, hard
+			p := Problem{
+				Students: students, Teams: []Team{{ID: a}, {ID: b}}, Constraints: []Constraint{everyGerman, noListed},
+				PreferenceWeight: 10, ConstraintWeight: 100,
+			}
+			res := solve(t, p)
+			if len(res.Violations) > 0 {
+				t.Fatalf("violations %+v", res.Violations)
+			}
+			for i, s := range students {
+				inA := res.Assignment[s.ID] == a
+				if want := i == 0 || i == 2 || i == 3; inA != want {
+					t.Errorf("student %d in team a = %v, want %v", i, inA, want)
+				}
+			}
+		})
+	}
+}
+
+func TestEvaluateEveryCountsTheMembersThatDoNotMatch(t *testing.T) {
+	a := teamID(0)
+	students := plainStudents(3)
+	students[0].Attributes = map[string][]string{"german": {"6"}}
+	students[1].Attributes = map[string][]string{"german": {"2"}}
+	every := Constraint{ID: testID(0xc, 1), AttributeKey: "german", Operator: OpGte, Value: "4", Every: true, Weight: 3}
+	assignment := map[uuid.UUID]uuid.UUID{students[0].ID: a, students[1].ID: a, students[2].ID: a}
+
+	soft := Problem{Students: students, Teams: []Team{{ID: a}}, Constraints: []Constraint{every}, ConstraintWeight: 10}
+	violations, stats := Evaluate(soft, assignment)
+	if len(violations) != 1 || violations[0].Count != 2 || violations[0].Max == nil || *violations[0].Max != 0 || violations[0].Min != nil {
+		t.Fatalf("violations = %+v, want 2 members that do not match with at most 0", violations)
+	}
+	if stats.SoftPenalty != 2*10*3 {
+		t.Errorf("soft penalty = %v, want one unit per member that does not match", stats.SoftPenalty)
+	}
+
+	every.Hard = true
+	hard := Problem{Students: students, Teams: []Team{{ID: a}}, Constraints: []Constraint{every}}
+	if _, stats := Evaluate(hard, assignment); stats.HardViolations != 1 || stats.SoftPenalty != 0 {
+		t.Errorf("hard stats = %+v", stats)
+	}
+}
+
 func TestSolveNeverLeavesStudentsOutForPreferences(t *testing.T) {
 	a, b := teamID(0), teamID(1)
 	students := plainStudents(5)

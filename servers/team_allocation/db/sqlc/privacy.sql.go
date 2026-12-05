@@ -103,7 +103,7 @@ func (q *Queries) DeleteWaitlistByCourseParticipationIDs(ctx context.Context, do
 }
 
 const getAllocationByCourseParticipationIDs = `-- name: GetAllocationByCourseParticipationIDs :many
-SELECT a.id, a.course_participation_id, a.team_id, a.course_phase_id, a.created_at, a.updated_at, a.student_first_name, a.student_last_name, t.id, t.name, t.course_phase_id, t.created_at, t.min_size, t.max_size
+SELECT a.id, a.course_participation_id, a.team_id, a.course_phase_id, a.created_at, a.updated_at, a.student_first_name, a.student_last_name, t.id, t.name, t.course_phase_id, t.created_at, t.min_size, t.max_size, t.description
 FROM allocations a, team t
 WHERE a.course_participation_id = ANY($1::uuid[])
 AND a.team_id = t.id
@@ -124,6 +124,7 @@ type GetAllocationByCourseParticipationIDsRow struct {
 	CreatedAt_2           pgtype.Timestamp `json:"created_at_2"`
 	MinSize               pgtype.Int4      `json:"min_size"`
 	MaxSize               pgtype.Int4      `json:"max_size"`
+	Description           string           `json:"description"`
 }
 
 func (q *Queries) GetAllocationByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GetAllocationByCourseParticipationIDsRow, error) {
@@ -150,6 +151,7 @@ func (q *Queries) GetAllocationByCourseParticipationIDs(ctx context.Context, dol
 			&i.CreatedAt_2,
 			&i.MinSize,
 			&i.MaxSize,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}
@@ -345,7 +347,7 @@ func (q *Queries) GetStudentSkillResponseByCourseParticipationIDs(ctx context.Co
 }
 
 const getStudentTeamPreferenceResponseByCourseParticipationIDs = `-- name: GetStudentTeamPreferenceResponseByCourseParticipationIDs :many
-SELECT spr.course_participation_id, spr.team_id, spr.preference, t.id, t.name, t.course_phase_id, t.created_at, t.min_size, t.max_size
+SELECT spr.course_participation_id, spr.team_id, spr.preference, t.id, t.name, t.course_phase_id, t.created_at, t.min_size, t.max_size, t.description
 FROM student_team_preference_response spr, team t
 WHERE course_participation_id = ANY($1::uuid[])
 AND spr.team_id = t.id
@@ -361,6 +363,7 @@ type GetStudentTeamPreferenceResponseByCourseParticipationIDsRow struct {
 	CreatedAt             pgtype.Timestamp `json:"created_at"`
 	MinSize               pgtype.Int4      `json:"min_size"`
 	MaxSize               pgtype.Int4      `json:"max_size"`
+	Description           string           `json:"description"`
 }
 
 func (q *Queries) GetStudentTeamPreferenceResponseByCourseParticipationIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GetStudentTeamPreferenceResponseByCourseParticipationIDsRow, error) {
@@ -382,6 +385,7 @@ func (q *Queries) GetStudentTeamPreferenceResponseByCourseParticipationIDs(ctx c
 			&i.CreatedAt,
 			&i.MinSize,
 			&i.MaxSize,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}

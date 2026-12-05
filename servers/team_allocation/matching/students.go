@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
@@ -34,6 +35,11 @@ var staticAttributeKeys = map[string]bool{
 	keyGender: true, keyNationality: true, keyStudyProgram: true, keyStudyDegree: true,
 	keySemester: true, keyDevice: true, keyLevel: true, keyTeamSize: true,
 }
+
+// Text answers longer than this stay on the students but are not offered as catalog values.
+const maxListedTextLength = 100
+
+const studyProgramOther = "Other"
 
 var levelLabels = []string{"Very bad", "Bad", "OK", "Good", "Very good"}
 
@@ -66,21 +72,84 @@ func (s *MatchingService) loadStudents(ctx context.Context, authHeader string, c
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not load the skill responses: %w", err)
 	}
-	students, attributes := buildStudents(participations, config, skills, preferences, skillResponses)
+	students, attributes, renames := buildStudents(participations, config, skills, preferences, skillResponses, s.studyProgramNames(authHeader))
+	if err := s.moveAnswerKeys(ctx, coursePhaseID, renames); err != nil {
+		return nil, nil, err
+	}
 	return students, attributes, nil
+}
+
+// studyProgramNames maps the lower case names and short names of core's study programs to their
+// names. It is nil when core does not answer or lists none, and the students keep their own values.
+func (s *MatchingService) studyProgramNames(authHeader string) map[string]string {
+	programs, err := s.core.studyPrograms(authHeader)
+	if err != nil {
+		log.WithError(err).Warn("could not load the study programs, keeping the students' own values")
+		return nil
+	}
+	names := make(map[string]string, 2*len(programs))
+	for _, program := range programs {
+		names[strings.ToLower(strings.TrimSpace(program.Name))] = program.Name
+	}
+	for _, program := range programs {
+		short := strings.ToLower(strings.TrimSpace(program.ShortName))
+		if _, taken := names[short]; short != "" && !taken {
+			names[short] = program.Name
+		}
+	}
+	delete(names, "")
+	if len(names) == 0 {
+		return nil
+	}
+	return names
+}
+
+func canonicalStudyProgram(names map[string]string, value string) string {
+	trimmed := strings.TrimSpace(value)
+	switch {
+	case names == nil:
+		return value
+	case trimmed == "":
+		return ""
+	}
+	if name, ok := names[strings.ToLower(trimmed)]; ok {
+		return name
+	}
+	return studyProgramOther
+}
+
+// moveAnswerKeys points stored constraints and card attributes that name a question by its access
+// key at the question's id, once core sends both.
+func (s *MatchingService) moveAnswerKeys(ctx context.Context, coursePhaseID uuid.UUID, renames map[string]string) error {
+	if len(renames) == 0 {
+		return nil
+	}
+	params := db.RewriteMatchingAttributeKeysParams{CoursePhaseID: coursePhaseID}
+	for oldKey, newKey := range renames {
+		params.OldKeys = append(params.OldKeys, oldKey)
+		params.NewKeys = append(params.NewKeys, newKey)
+	}
+	if err := s.queries.RewriteMatchingAttributeKeys(ctx, params); err != nil {
+		return fmt.Errorf("could not point the constraints at the question ids: %w", err)
+	}
+	return nil
 }
 
 type attributeCollector struct {
 	defs   map[string]*matchingDTO.AttributeDef
 	counts map[string]map[string]int
 	labels map[string]map[string]string
+	// renames maps answer keys by access key to answer keys by question id, "" when one access key
+	// names two questions.
+	renames map[string]string
 }
 
 func newAttributeCollector() *attributeCollector {
 	return &attributeCollector{
-		defs:   make(map[string]*matchingDTO.AttributeDef),
-		counts: make(map[string]map[string]int),
-		labels: make(map[string]map[string]string),
+		defs:    make(map[string]*matchingDTO.AttributeDef),
+		counts:  make(map[string]map[string]int),
+		labels:  make(map[string]map[string]string),
+		renames: make(map[string]string),
 	}
 }
 
@@ -101,7 +170,10 @@ func (a *attributeCollector) add(student *matchingDTO.MatchingStudent, key, valu
 		student.Attributes[key] = append(student.Attributes[key], value)
 		a.counts[key][value]++
 	}
-	a.labels[key][value] = label
+	// The first spelling names the value, like the first "Munich" of "munich" and "MUNICH".
+	if _, ok := a.labels[key][value]; !ok {
+		a.labels[key][value] = label
+	}
 }
 
 func (a *attributeCollector) catalog() []matchingDTO.AttributeDef {
@@ -109,6 +181,10 @@ func (a *attributeCollector) catalog() []matchingDTO.AttributeDef {
 	for key, def := range a.defs {
 		values := make([]matchingDTO.AttributeValue, 0, len(a.counts[key]))
 		for value, count := range a.counts[key] {
+			// Free text like a motivation would flood the value picker.
+			if isTextAnswer(*def) && utf8.RuneCountInString(value) > maxListedTextLength {
+				continue
+			}
 			values = append(values, matchingDTO.AttributeValue{Value: value, Label: a.labels[key][value], Count: count})
 		}
 		if def.Type == "level" {
@@ -118,7 +194,7 @@ func (a *attributeCollector) catalog() []matchingDTO.AttributeDef {
 				}
 			}
 		}
-		numeric := def.Type == "level" || def.Type == "number"
+		numeric := def.Type == "level" || def.Type == "number" || def.Type == "language"
 		sort.Slice(values, func(i, j int) bool {
 			if numeric {
 				x, _ := strconv.ParseFloat(values[i].Value, 64)
@@ -130,7 +206,7 @@ func (a *attributeCollector) catalog() []matchingDTO.AttributeDef {
 		def.Values = values
 		// Keys exist when data exists, except team size and levels: a project can ask for a skill level
 		// before any student answered the survey.
-		if len(values) > 0 || key == keyTeamSize || def.Type == "level" {
+		if len(a.counts[key]) > 0 || key == keyTeamSize || def.Type == "level" {
 			defs = append(defs, *def)
 		}
 	}
@@ -150,13 +226,16 @@ func attributeOrder(def matchingDTO.AttributeDef) string {
 	return "8" + def.Label
 }
 
+// buildStudents also returns the answer keys to move from access keys to question ids. Without
+// studyPrograms the students keep their own study program values.
 func buildStudents(
 	participations []promptTypes.CoursePhaseParticipationWithStudent,
 	config db.MatchingConfig,
 	skills []db.Skill,
 	preferences []db.StudentTeamPreferenceResponse,
 	skillResponses []db.StudentSkillResponse,
-) ([]matchingDTO.MatchingStudent, []matchingDTO.AttributeDef) {
+	studyPrograms map[string]string,
+) ([]matchingDTO.MatchingStudent, []matchingDTO.AttributeDef, map[string]string) {
 	collector := newAttributeCollector()
 	collector.define(keyGender, "Gender", "category", "profile")
 	collector.define(keyNationality, "Nationality", "category", "profile")
@@ -199,6 +278,7 @@ func buildStudents(
 	students := make([]matchingDTO.MatchingStudent, 0, len(participations))
 	for _, participation := range participations {
 		profile := participation.Student
+		studyProgram := canonicalStudyProgram(studyPrograms, profile.StudyProgram)
 		student := matchingDTO.MatchingStudent{
 			CourseParticipationID: participation.CourseParticipationID,
 			StudentID:             profile.ID,
@@ -207,7 +287,7 @@ func buildStudents(
 			Email:                 profile.Email,
 			Gender:                optionalString(string(profile.Gender)),
 			Nationality:           optionalString(profile.Nationality),
-			StudyProgram:          optionalString(profile.StudyProgram),
+			StudyProgram:          optionalString(studyProgram),
 			StudyDegree:           optionalString(string(profile.StudyDegree)),
 			Level:                 levels[participation.CourseParticipationID],
 			SurveySubmitted:       submitted[participation.CourseParticipationID],
@@ -225,7 +305,7 @@ func buildStudents(
 		gender := string(profile.Gender)
 		collector.add(&student, keyGender, gender, labelOr(genderLabels[gender], gender))
 		collector.add(&student, keyNationality, profile.Nationality, profile.Nationality)
-		collector.add(&student, keyStudyProgram, profile.StudyProgram, profile.StudyProgram)
+		collector.add(&student, keyStudyProgram, studyProgram, studyProgram)
 		degree := string(profile.StudyDegree)
 		collector.add(&student, keyStudyDegree, degree, capitalize(degree))
 		if student.Semester != nil {
@@ -249,6 +329,7 @@ func buildStudents(
 
 		students = append(students, student)
 	}
+	collector.detectLanguageQuestions(students)
 
 	catalog := collector.catalog()
 	// Every student carries every key of the catalog, so the client never has to check for a key.
@@ -259,7 +340,13 @@ func buildStudents(
 			}
 		}
 	}
-	return students, catalog
+	renames := make(map[string]string, len(collector.renames))
+	for oldKey, newKey := range collector.renames {
+		if newKey != "" {
+			renames[oldKey] = newKey
+		}
+	}
+	return students, catalog, renames
 }
 
 func addApplicationAnswers(collector *attributeCollector, student *matchingDTO.MatchingStudent, participation promptTypes.CoursePhaseParticipationWithStudent) {
@@ -267,31 +354,59 @@ func addApplicationAnswers(collector *attributeCollector, student *matchingDTO.M
 	if !ok || rawAnswers == nil {
 		return
 	}
-	_, multiSelect, err := promptTypes.ReadApplicationAnswersFromMetaData(rawAnswers)
+	texts, multiSelect, err := promptTypes.ReadApplicationAnswersFromMetaData(rawAnswers)
 	if err != nil {
 		log.WithError(err).WithField("courseParticipationID", participation.CourseParticipationID).
 			Warn("could not read the application answers, skipping them for matching")
 		return
 	}
 	for _, answer := range multiSelect {
-		// Core exports only the question's access key today; prefer the id once core sends it.
-		ref := answer.Key
-		if answer.QuestionID != uuid.Nil {
-			ref = answer.QuestionID.String()
-		}
-		if ref == "" {
+		key, title := collector.answerAttribute(answer.QuestionID, answer.Key, answer.Title)
+		if key == "" {
 			continue
-		}
-		key := answerKeyPrefix + ref
-		title := answer.Title
-		if title == "" {
-			title = answer.Key
 		}
 		collector.define(key, title, "multi", "application")
 		for _, value := range answer.Answer {
 			collector.add(student, key, value, value)
 		}
 	}
+	for _, answer := range texts {
+		key, title := collector.answerAttribute(answer.QuestionID, answer.Key, answer.Title)
+		value := strings.TrimSpace(answer.Answer)
+		if key == "" || value == "" {
+			continue
+		}
+		collector.define(key, title, "category", "application")
+		// Matching compares the lower case form, so "Munich" and "munich" are one value.
+		collector.add(student, key, strings.ToLower(value), value)
+	}
+}
+
+// answerAttribute returns the key and label of an application question. Core exports only the
+// access key today; the id wins once core sends it, and the pair is kept to move stored keys over.
+func (a *attributeCollector) answerAttribute(questionID uuid.UUID, accessKey, title string) (string, string) {
+	ref := accessKey
+	if questionID != uuid.Nil {
+		ref = questionID.String()
+		if accessKey != "" {
+			oldKey, newKey := answerKeyPrefix+accessKey, answerKeyPrefix+ref
+			if known, ok := a.renames[oldKey]; ok && known != newKey {
+				newKey = ""
+			}
+			a.renames[oldKey] = newKey
+		}
+	}
+	if ref == "" {
+		return "", ""
+	}
+	if title == "" {
+		title = accessKey
+	}
+	return answerKeyPrefix + ref, title
+}
+
+func isTextAnswer(def matchingDTO.AttributeDef) bool {
+	return def.Type == "category" && def.Source == "application"
 }
 
 // computeLevels gives every student a level from 1 (very bad) to 5 (very good), or 0 when unknown.

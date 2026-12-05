@@ -1,6 +1,7 @@
 package matching
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin/binding"
@@ -8,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching/engine"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -125,13 +127,161 @@ func TestAddApplicationAnswersUsesTheAccessKeyWithoutQuestionIDs(t *testing.T) {
 	assert.ElementsMatch(t, []string{"Kotlin", "Swift"}, student.Attributes["answer:experience"])
 	require.Contains(t, collector.defs, "answer:experience")
 	assert.Equal(t, "experience", collector.defs["answer:experience"].Label)
-	assert.NotContains(t, student.Attributes, "answer:motivation", "text answers are not matching attributes")
+	assert.Equal(t, []string{"projects"}, student.Attributes["answer:motivation"], "text answers compare in lower case")
+	assert.Equal(t, "category", collector.defs["answer:motivation"].Type)
+	assert.Empty(t, collector.renames, "without question ids nothing moves")
+}
+
+func applicant(answers ...map[string]interface{}) promptTypes.CoursePhaseParticipationWithStudent {
+	items := make([]interface{}, 0, len(answers))
+	for i, answer := range answers {
+		answer["order_num"] = i
+		items = append(items, answer)
+	}
+	return promptTypes.CoursePhaseParticipationWithStudent{
+		CourseParticipationID: uuid.New(),
+		PrevData:              promptTypes.MetaData{"applicationAnswers": items},
+	}
+}
+
+func textAnswer(key, answer string) map[string]interface{} {
+	return map[string]interface{}{"key": key, "type": "text", "answer": answer}
+}
+
+func choices(key string, options ...string) map[string]interface{} {
+	answer := make([]interface{}, 0, len(options))
+	for _, option := range options {
+		answer = append(answer, option)
+	}
+	return map[string]interface{}{"key": key, "type": "multiselect", "answer": answer}
+}
+
+func attributeOf(t *testing.T, catalog []matchingDTO.AttributeDef, key string) matchingDTO.AttributeDef {
+	t.Helper()
+	for _, def := range catalog {
+		if def.Key == key {
+			return def
+		}
+	}
+	t.Fatalf("no attribute %s in the catalog", key)
+	return matchingDTO.AttributeDef{}
+}
+
+func TestTextAnswersAreCategoriesWithoutLongValues(t *testing.T) {
+	long := strings.Repeat("I want to build apps. ", 10)
+	students, catalog, _ := buildStudents([]promptTypes.CoursePhaseParticipationWithStudent{
+		applicant(textAnswer("city", " Munich "), textAnswer("motivation", long)),
+		applicant(textAnswer("city", "MUNICH"), textAnswer("motivation", "Fun")),
+		applicant(textAnswer("city", "Berlin"), textAnswer("motivation", "  ")),
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+
+	city := attributeOf(t, catalog, "answer:city")
+	assert.Equal(t, "category", city.Type)
+	assert.Equal(t, "application", city.Source)
+	assert.Equal(t, []matchingDTO.AttributeValue{{Value: "berlin", Label: "Berlin", Count: 1}, {Value: "munich", Label: "Munich", Count: 2}}, city.Values,
+		"trimmed, grouped without case, labeled by the first spelling")
+	assert.Equal(t, []string{"munich"}, students[1].Attributes["answer:city"])
+
+	motivation := attributeOf(t, catalog, "answer:motivation")
+	assert.Equal(t, []matchingDTO.AttributeValue{{Value: "fun", Label: "Fun", Count: 1}}, motivation.Values, "long answers are not offered")
+	assert.Equal(t, []string{strings.ToLower(strings.TrimSpace(long))}, students[0].Attributes["answer:motivation"], "but stay on the student")
+	assert.Equal(t, []string{}, students[2].Attributes["answer:motivation"], "a blank answer is no value")
+}
+
+func TestLanguageQuestionsInPairs(t *testing.T) {
+	students, catalog, _ := buildStudents([]promptTypes.CoursePhaseParticipationWithStudent{
+		applicant(choices("german", "b1/b2")),
+		applicant(choices("german", "Native")),
+		applicant(choices("german", "A1/A2", "C1/C2")),
+		applicant(choices("german")),
+		applicant(choices("tools", "B1/B2", "Docker")),
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+
+	german := attributeOf(t, catalog, "answer:german")
+	assert.Equal(t, "language", german.Type)
+	assert.Equal(t, []matchingDTO.AttributeValue{
+		{Value: "2", Label: "A1/A2"}, {Value: "4", Label: "b1/b2", Count: 1}, {Value: "6", Label: "C1/C2", Count: 1}, {Value: "7", Label: "Native", Count: 1},
+	}, german.Values, "every pair, labeled as the question spells it")
+	assert.Equal(t, []string{"4"}, students[0].Attributes["answer:german"])
+	assert.Equal(t, []string{"6"}, students[2].Attributes["answer:german"], "the highest level counts")
+	assert.Equal(t, []string{}, students[3].Attributes["answer:german"])
+	assert.Equal(t, "multi", attributeOf(t, catalog, "answer:tools").Type, "one option off the scale keeps a question as it is")
+
+	assert.True(t, engine.Matches(engine.Student{Attributes: students[1].Attributes}, engine.Constraint{AttributeKey: "answer:german", Operator: engine.OpGte, Value: "4"}))
+
+	for level, want := range map[string]int{"B1": 4, "b2": 4, "A1": 2, "C2": 6, "Muttersprache": 7, "B1/B2": 4} {
+		got, ok := LanguageThreshold(german, level)
+		assert.True(t, ok, level)
+		assert.Equal(t, want, got, level)
+	}
+	_, ok := LanguageThreshold(german, "D1")
+	assert.False(t, ok)
+	_, ok = LanguageThreshold(attributeOf(t, catalog, "answer:tools"), "B1")
+	assert.False(t, ok, "only language attributes have a threshold")
+}
+
+func TestLanguageQuestionsInSingleLevels(t *testing.T) {
+	students, catalog, _ := buildStudents([]promptTypes.CoursePhaseParticipationWithStudent{
+		applicant(choices("english", "B2")),
+		applicant(choices("english", "Mother tongue")),
+		applicant(choices("english", "a1")),
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+
+	english := attributeOf(t, catalog, "answer:english")
+	assert.Equal(t, "language", english.Type)
+	require.Len(t, english.Values, 7)
+	assert.Equal(t, matchingDTO.AttributeValue{Value: "7", Label: "Mother tongue", Count: 1}, english.Values[6])
+	assert.Equal(t, "B1", english.Values[2].Label, "levels nobody chose are offered too")
+	assert.Equal(t, []string{"7"}, students[1].Attributes["answer:english"])
+
+	threshold, ok := LanguageThreshold(english, "B1")
+	assert.True(t, ok)
+	assert.Equal(t, 3, threshold, "single levels compare exactly")
+}
+
+func TestStudyProgramsMapToTheCentralList(t *testing.T) {
+	names := map[string]string{"informatics": "Informatics", "in": "Informatics", "information systems": "Information Systems"}
+	participation := func(program string) promptTypes.CoursePhaseParticipationWithStudent {
+		return promptTypes.CoursePhaseParticipationWithStudent{CourseParticipationID: uuid.New(), Student: promptTypes.Student{StudyProgram: program}}
+	}
+	participations := []promptTypes.CoursePhaseParticipationWithStudent{participation(" IN "), participation("information SYSTEMS"), participation("Physics"), participation("")}
+
+	students, catalog, _ := buildStudents(participations, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, names)
+	assert.Equal(t, []string{"Informatics"}, students[0].Attributes[keyStudyProgram])
+	assert.Equal(t, "Informatics", *students[0].StudyProgram)
+	assert.Equal(t, []string{"Information Systems"}, students[1].Attributes[keyStudyProgram])
+	assert.Equal(t, []string{studyProgramOther}, students[2].Attributes[keyStudyProgram])
+	assert.Nil(t, students[3].StudyProgram, "no study program stays empty")
+	assert.Len(t, attributeOf(t, catalog, keyStudyProgram).Values, 3)
+
+	raw, _, _ := buildStudents(participations, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+	assert.Equal(t, []string{"Physics"}, raw[2].Attributes[keyStudyProgram], "without the list the students keep their values")
+}
+
+func TestQuestionIDsReplaceAccessKeys(t *testing.T) {
+	german, motivation, other := uuid.New(), uuid.New(), uuid.New()
+	withID := func(answer map[string]interface{}, id uuid.UUID) map[string]interface{} {
+		answer["questionID"] = id.String()
+		answer["title"] = "Title of " + answer["key"].(string)
+		return answer
+	}
+	students, catalog, renames := buildStudents([]promptTypes.CoursePhaseParticipationWithStudent{
+		applicant(withID(choices("german", "B1/B2"), german), withID(textAnswer("motivation", "Fun"), motivation), withID(textAnswer("dup", "x"), uuid.New())),
+		applicant(withID(choices("german", "Native"), german), withID(textAnswer("dup", "y"), other)),
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+
+	assert.Equal(t, map[string]string{
+		"answer:german":     "answer:" + german.String(),
+		"answer:motivation": "answer:" + motivation.String(),
+	}, renames, "an access key used by two questions stays where it is")
+	assert.Equal(t, "Title of german", attributeOf(t, catalog, "answer:"+german.String()).Label)
+	assert.Equal(t, []string{"7"}, students[1].Attributes["answer:"+german.String()])
 }
 
 func TestCatalogOffersEveryLevelBeforeAnyAnswer(t *testing.T) {
 	swift := db.Skill{ID: uuid.New(), Name: "Swift"}
 	config := db.MatchingConfig{SurveyEnabled: true, SkillsEnabled: true, LevelSource: levelSourceNone}
-	_, catalog := buildStudents(nil, config, []db.Skill{swift}, nil, nil)
+	_, catalog, _ := buildStudents(nil, config, []db.Skill{swift}, nil, nil, nil)
 
 	keys := make([]string, 0, len(catalog))
 	for _, def := range catalog {
@@ -148,4 +298,6 @@ func TestCatalogOffersEveryLevelBeforeAnyAnswer(t *testing.T) {
 
 	assert.Equal(t, "Swift at least Good", ruleLabel(catalog, skillKey, "gte", "4"))
 	assert.Equal(t, "device is not MacBook", ruleLabel(catalog, "device", "neq", "MacBook"), "unknown attributes keep their key")
+	assert.Equal(t, "Swift one of Bad, Very good", ruleLabel(catalog, skillKey, "in", "2", "5"))
+	assert.Equal(t, "nationality in Embargo", ruleLabel(catalog, "nationality", "inList", "Embargo"))
 }

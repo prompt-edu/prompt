@@ -71,7 +71,7 @@ func (suite *CoursePhaseDeletionServiceTestSuite) countPhaseRows(table string, c
 }
 
 var matchingTables = []string{
-	"matching_config", "matching_constraint", "matching_draft", "matching_exclusion",
+	"matching_config", "matching_constraint", "matching_value_list", "matching_draft", "matching_exclusion",
 	"matching_workspace", "waitlist", "published_placement", "publish_mail",
 }
 
@@ -88,6 +88,7 @@ func (suite *CoursePhaseDeletionServiceTestSuite) seedMatching(coursePhaseID uui
 	}{
 		{`INSERT INTO matching_config (course_phase_id) VALUES ($1)`, []any{coursePhaseID}},
 		{`INSERT INTO matching_constraint (id, course_phase_id, attribute_key, min_count, origin) VALUES (gen_random_uuid(), $1, 'gender', 1, 'project')`, []any{coursePhaseID}},
+		{`INSERT INTO matching_value_list (id, course_phase_id, name, values) VALUES (gen_random_uuid(), $1, 'Embargo', ARRAY['KP'])`, []any{coursePhaseID}},
 		{`INSERT INTO matching_draft (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, []any{coursePhaseID, student, teamID}},
 		{`INSERT INTO matching_exclusion (course_phase_id, course_participation_id, team_id) VALUES ($1, $2, $3)`, []any{coursePhaseID, waitlisted, teamID}},
 		{`INSERT INTO matching_workspace (course_phase_id) VALUES ($1)`, []any{coursePhaseID}},

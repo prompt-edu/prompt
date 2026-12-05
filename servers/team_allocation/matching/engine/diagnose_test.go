@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
@@ -133,6 +134,48 @@ func TestDiagnose(t *testing.T) {
 				t.Errorf("issue ids = %v, %v", issue.ConstraintID, issue.TeamID)
 			}
 		})
+	}
+}
+
+func TestDiagnoseEveryRules(t *testing.T) {
+	students := plainStudents(4)
+	students[0].Attributes = map[string][]string{"german": {"6"}}
+	students[1].Attributes = map[string][]string{"german": {"4"}}
+	students[2].Attributes = map[string][]string{"german": {"2"}}
+	every := Constraint{ID: testID(0xc, 1), TeamIDs: []uuid.UUID{teamID(0)}, AttributeKey: "german", Operator: OpGte, Value: "4", Every: true, Hard: true, Weight: 1, Label: "German at least B1/B2"}
+
+	teams := []Team{{ID: teamID(0), MinSize: ptr(2)}, {ID: teamID(1)}}
+	if d := Diagnose(Problem{Students: students, Teams: teams, Constraints: []Constraint{every}}); !d.Feasible {
+		t.Fatalf("two students match the two seats, got %+v", d)
+	}
+
+	teams[0].MinSize = ptr(3)
+	d := Diagnose(Problem{Students: students, Teams: teams, Constraints: []Constraint{every}})
+	want := `The hard constraint "German at least B1/B2" needs every member to match, so the minimum team sizes need 3 matching students, but only 2 match.`
+	if d.Feasible || len(d.Issues) != 1 || d.Issues[0].Message != want {
+		t.Fatalf("issues = %+v, want %q", d.Issues, want)
+	}
+
+	// Two students without a match are locked into the team, so the rule breaks and the result says how.
+	locked := teamID(0)
+	students[2].LockedTeam, students[3].LockedTeam = &locked, &locked
+	res, err := Solve(context.Background(), Problem{Students: students, Teams: []Team{{ID: teamID(0)}}, Constraints: []Constraint{every}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, issue := range res.Diagnosis.Issues {
+		found = found || issue.Message == `The hard constraint "German at least B1/B2" needs every member to match, but 2 members of this team do not.`
+	}
+	if !found {
+		t.Errorf("issues = %+v", res.Diagnosis.Issues)
+	}
+}
+
+func TestDiagnosisLabelsWithoutLabel(t *testing.T) {
+	in := Constraint{AttributeKey: "studyProgram", Operator: OpIn, Values: []string{"CS", "IS"}}
+	if got := constraintLabel(in); got != "studyProgram one of CS, IS" {
+		t.Errorf("label = %q", got)
 	}
 }
 

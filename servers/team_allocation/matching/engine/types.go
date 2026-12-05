@@ -30,6 +30,10 @@ const (
 	OpNeq Operator = "neq"
 	OpGte Operator = "gte"
 	OpLte Operator = "lte"
+	// OpIn and OpInList match a student with any value in Values. For OpInList the service resolves
+	// the phase's value list into Values before a run.
+	OpIn     Operator = "in"
+	OpInList Operator = "inList"
 )
 
 // TeamSizeKey is the special attribute key that every team member matches.
@@ -41,9 +45,13 @@ type Constraint struct {
 	AttributeKey string
 	Operator     Operator
 	Value        string
+	Values       []string // in and inList
 	Min, Max     *int
-	Hard         bool
-	Weight       int // 1..100
+	// Every means every member must match, and a member without a value does not. Min and Max are
+	// unused then.
+	Every  bool
+	Hard   bool
+	Weight int // 1..100
 	// Label names the rule in diagnosis messages, like "Swift at least Good". Empty falls back to the key.
 	Label string
 }

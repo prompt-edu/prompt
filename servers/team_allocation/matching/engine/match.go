@@ -16,11 +16,16 @@ func Matches(s Student, c Constraint) bool {
 		return true
 	}
 	values := s.Attributes[c.AttributeKey]
+	if c.Every && len(values) == 0 {
+		return false
+	}
 	switch c.Operator {
 	case OpEq:
 		return slices.Contains(values, c.Value)
 	case OpNeq:
 		return !slices.Contains(values, c.Value)
+	case OpIn, OpInList:
+		return slices.ContainsFunc(values, func(v string) bool { return slices.Contains(c.Values, v) })
 	case OpGte, OpLte:
 		if len(values) == 0 {
 			return false

@@ -54,8 +54,8 @@ type model struct {
 	teamIndex  map[uuid.UUID]int
 	rules      []rule
 	teamRules  [][]int
-	matches    [][]bool  // per constraint and student
-	matching   [][]int   // students matching each constraint
+	matches    [][]bool  // per constraint and student, whether the student counts toward its rules
+	matching   [][]int   // students counting toward each constraint's rules
 	allowed    []bool    // per student*m+team, false when excluded
 	lockedTo   []int     // team a student is locked to, -1 = free
 	movable    []int     // students without a lock
@@ -96,17 +96,23 @@ func newModel(p *Problem) *model {
 	for ci, c := range p.Constraints {
 		md.matches[ci] = make([]bool, n)
 		for s := range p.Students {
-			if Matches(p.Students[s], c) {
+			// An every rule counts the members that do not match and allows none of them, so a soft
+			// one costs more with every member that does not match.
+			if Matches(p.Students[s], c) != c.Every {
 				md.matches[ci][s] = true
 				md.matching[ci] = append(md.matching[ci], s)
 			}
 		}
-		if c.Min == nil && c.Max == nil {
+		lo, hi := bound(c.Min), bound(c.Max)
+		if c.Every {
+			lo, hi = -1, 0
+		}
+		if lo < 0 && hi < 0 {
 			continue
 		}
 		weight := float64(p.ConstraintWeight * c.Weight)
 		for _, t := range appliesTo(c, md.teamIndex, m) {
-			addRule(rule{constraint: ci, team: t, min: bound(c.Min), max: bound(c.Max), hard: c.Hard, weight: weight, size: c.AttributeKey == TeamSizeKey})
+			addRule(rule{constraint: ci, team: t, min: lo, max: hi, hard: c.Hard, weight: weight, size: c.AttributeKey == TeamSizeKey})
 		}
 	}
 

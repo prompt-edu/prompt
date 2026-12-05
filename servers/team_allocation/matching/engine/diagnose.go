@@ -3,11 +3,12 @@ package engine
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 )
 
-var operatorSymbols = map[Operator]string{OpEq: "=", OpNeq: "!=", OpGte: ">=", OpLte: "<="}
+var operatorSymbols = map[Operator]string{OpEq: "=", OpNeq: "!=", OpGte: ">=", OpLte: "<=", OpIn: "one of", OpInList: "in list"}
 
 // Diagnose finds rules that cannot all hold before any solving. Every issue it reports is a proof
 // of infeasibility, never a guess.
@@ -59,21 +60,35 @@ func Diagnose(p Problem) Diagnosis {
 	}
 
 	for _, c := range p.Constraints {
-		if !c.Hard || c.AttributeKey == TeamSizeKey || bound(c.Min) <= 0 {
+		if !c.Hard || c.AttributeKey == TeamSizeKey || (!c.Every && bound(c.Min) <= 0) {
 			continue
 		}
-		teams := len(appliesTo(c, teamIndex, m))
+		teams := appliesTo(c, teamIndex, m)
 		have := 0
 		for _, s := range p.Students {
 			if Matches(s, c) {
 				have++
 			}
 		}
-		if need := *c.Min * teams; need > have {
+		if c.Every {
+			// Every member of these teams must match, so their minimum sizes need that many matching students.
+			need := 0
+			for _, t := range teams {
+				need += max(minSize[t], 0)
+			}
+			if need > have {
+				id := c.ID
+				issues = append(issues, DiagnosisIssue{Kind: IssueConstraint, ConstraintID: &id, Message: fmt.Sprintf(
+					"The hard constraint %q needs every member to match, so the minimum team sizes need %s, but only %d match.",
+					constraintLabel(c), plural(need, "matching student"), have)})
+			}
+			continue
+		}
+		if need := *c.Min * len(teams); need > have {
 			id := c.ID
 			issues = append(issues, DiagnosisIssue{Kind: IssueConstraint, ConstraintID: &id, Message: fmt.Sprintf(
 				"The hard constraint %q needs %s across %s, but only %d match.",
-				constraintLabel(c), plural(need, "matching student"), plural(teams, "team"), have)})
+				constraintLabel(c), plural(need, "matching student"), plural(len(teams), "team"), have)})
 		}
 	}
 
@@ -128,6 +143,8 @@ func constraintLabel(c Constraint) string {
 		return "team size"
 	case c.Label != "":
 		return c.Label
+	case c.Operator == OpIn:
+		return fmt.Sprintf("%s %s %s", c.AttributeKey, operatorSymbols[c.Operator], strings.Join(c.Values, ", "))
 	}
 	return fmt.Sprintf("%s %s %s", c.AttributeKey, operatorSymbols[c.Operator], c.Value)
 }
@@ -145,6 +162,13 @@ func studentsAre(n int) string {
 		return "1 student is"
 	}
 	return fmt.Sprintf("%d students are", n)
+}
+
+func membersDoNotMatch(n int) string {
+	if n == 1 {
+		return "1 member of this team does not"
+	}
+	return fmt.Sprintf("%d members of this team do not", n)
 }
 
 func boundsLabel(lo, hi int) string {
@@ -201,6 +225,11 @@ func (md *model) diagnosis() Diagnosis {
 		}
 		c := md.p.Constraints[r.constraint]
 		id := c.ID
+		if c.Every {
+			add(DiagnosisIssue{Kind: IssueConstraint, ConstraintID: &id, TeamID: &teamID, Message: fmt.Sprintf(
+				"The hard constraint %q needs every member to match, but %s.", constraintLabel(c), membersDoNotMatch(count))})
+			continue
+		}
 		add(DiagnosisIssue{Kind: IssueConstraint, ConstraintID: &id, TeamID: &teamID, Message: fmt.Sprintf(
 			"The hard constraint %q has %s in this team, but needs %s.",
 			constraintLabel(c), plural(count, "matching member"), boundsLabel(r.min, r.max))})

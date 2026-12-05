@@ -104,10 +104,17 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 	return nil
 }
 
-// copyMatchingSetup copies the general settings, which is the matching config with a new lot seed.
-// Teams change with every run of a course, so teams, constraints, answers, the draft and the
-// publish state stay behind. Skill keys in the card attributes point at the copied skills.
+// copyMatchingSetup copies the general settings, which are the matching config with a new lot seed
+// and the value lists. Teams change with every run of a course, so teams, constraints, answers, the
+// draft and the publish state stay behind. Skill keys in the card attributes point at the copied
+// skills.
 func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID, skillKeys map[string]string) error {
+	if err := qtx.CopyMatchingValueLists(ctx, db.CopyMatchingValueListsParams{
+		TargetCoursePhaseID: targetCoursePhaseID,
+		SourceCoursePhaseID: sourceCoursePhaseID,
+	}); err != nil {
+		return fmt.Errorf("could not copy the value lists: %w", err)
+	}
 	config, err := qtx.GetMatchingConfig(ctx, sourceCoursePhaseID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

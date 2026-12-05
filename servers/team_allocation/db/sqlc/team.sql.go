@@ -13,8 +13,8 @@ import (
 )
 
 const createTeam = `-- name: CreateTeam :exec
-INSERT INTO team (id, name, course_phase_id, min_size, max_size)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO team (id, name, course_phase_id, min_size, max_size, description)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateTeamParams struct {
@@ -23,6 +23,7 @@ type CreateTeamParams struct {
 	CoursePhaseID uuid.UUID   `json:"course_phase_id"`
 	MinSize       pgtype.Int4 `json:"min_size"`
 	MaxSize       pgtype.Int4 `json:"max_size"`
+	Description   string      `json:"description"`
 }
 
 func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) error {
@@ -32,6 +33,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) error {
 		arg.CoursePhaseID,
 		arg.MinSize,
 		arg.MaxSize,
+		arg.Description,
 	)
 	return err
 }
@@ -55,7 +57,7 @@ func (q *Queries) DeleteTeam(ctx context.Context, arg DeleteTeamParams) error {
 }
 
 const getTeamByCoursePhaseAndTeamID = `-- name: GetTeamByCoursePhaseAndTeamID :one
-SELECT id, name, course_phase_id, created_at, min_size, max_size
+SELECT id, name, course_phase_id, created_at, min_size, max_size, description
 FROM team
 WHERE id = $1
   AND course_phase_id = $2
@@ -77,12 +79,13 @@ func (q *Queries) GetTeamByCoursePhaseAndTeamID(ctx context.Context, arg GetTeam
 		&i.CreatedAt,
 		&i.MinSize,
 		&i.MaxSize,
+		&i.Description,
 	)
 	return i, err
 }
 
 const getTeamsByCoursePhase = `-- name: GetTeamsByCoursePhase :many
-SELECT id, name, course_phase_id, created_at, min_size, max_size
+SELECT id, name, course_phase_id, created_at, min_size, max_size, description
 FROM team
 WHERE course_phase_id = $1
 ORDER BY name
@@ -104,6 +107,7 @@ func (q *Queries) GetTeamsByCoursePhase(ctx context.Context, coursePhaseID uuid.
 			&i.CreatedAt,
 			&i.MinSize,
 			&i.MaxSize,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}
@@ -116,7 +120,7 @@ func (q *Queries) GetTeamsByCoursePhase(ctx context.Context, coursePhaseID uuid.
 }
 
 const getTeamsByCoursePhaseForUpdate = `-- name: GetTeamsByCoursePhaseForUpdate :many
-SELECT id, name, course_phase_id, created_at, min_size, max_size
+SELECT id, name, course_phase_id, created_at, min_size, max_size, description
 FROM team
 WHERE course_phase_id = $1
 ORDER BY name
@@ -139,6 +143,7 @@ func (q *Queries) GetTeamsByCoursePhaseForUpdate(ctx context.Context, coursePhas
 			&i.CreatedAt,
 			&i.MinSize,
 			&i.MaxSize,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}
@@ -155,6 +160,7 @@ SELECT t.id,
        t.name,
        t.min_size,
        t.max_size,
+       t.description,
        COALESCE(members.team_members, '[]'::jsonb) AS team_members,
        COALESCE(tutors.team_tutors, '[]'::jsonb)   AS team_tutors
 FROM team t
@@ -191,6 +197,7 @@ type GetTeamsWithMembersRow struct {
 	Name        string      `json:"name"`
 	MinSize     pgtype.Int4 `json:"min_size"`
 	MaxSize     pgtype.Int4 `json:"max_size"`
+	Description string      `json:"description"`
 	TeamMembers []byte      `json:"team_members"`
 	TeamTutors  []byte      `json:"team_tutors"`
 }
@@ -209,6 +216,7 @@ func (q *Queries) GetTeamsWithMembers(ctx context.Context, coursePhaseID uuid.UU
 			&i.Name,
 			&i.MinSize,
 			&i.MaxSize,
+			&i.Description,
 			&i.TeamMembers,
 			&i.TeamTutors,
 		); err != nil {
@@ -227,6 +235,7 @@ SELECT t.id,
        t.name,
        t.min_size,
        t.max_size,
+       t.description,
        COALESCE(members.team_members, '[]'::jsonb) AS team_members,
        COALESCE(tutors.team_tutors, '[]'::jsonb)   AS team_tutors
 FROM team t
@@ -263,6 +272,7 @@ type GetTeamsWithPublishedMembersRow struct {
 	Name        string      `json:"name"`
 	MinSize     pgtype.Int4 `json:"min_size"`
 	MaxSize     pgtype.Int4 `json:"max_size"`
+	Description string      `json:"description"`
 	TeamMembers []byte      `json:"team_members"`
 	TeamTutors  []byte      `json:"team_tutors"`
 }
@@ -282,6 +292,7 @@ func (q *Queries) GetTeamsWithPublishedMembers(ctx context.Context, coursePhaseI
 			&i.Name,
 			&i.MinSize,
 			&i.MaxSize,
+			&i.Description,
 			&i.TeamMembers,
 			&i.TeamTutors,
 		); err != nil {
@@ -315,9 +326,10 @@ func (q *Queries) TeamHasSavedOrPublishedMembers(ctx context.Context, arg TeamHa
 
 const updateTeam = `-- name: UpdateTeam :exec
 UPDATE team
-SET name     = $3,
-    min_size = $4,
-    max_size = $5
+SET name        = $3,
+    min_size    = $4,
+    max_size    = $5,
+    description = COALESCE($6, description)
 WHERE id = $1
   AND course_phase_id = $2
 `
@@ -328,9 +340,11 @@ type UpdateTeamParams struct {
 	Name          string      `json:"name"`
 	MinSize       pgtype.Int4 `json:"min_size"`
 	MaxSize       pgtype.Int4 `json:"max_size"`
+	Description   pgtype.Text `json:"description"`
 }
 
 // ensuring to update only teams in the authenticated course_phase
+// A missing description keeps the current one.
 func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) error {
 	_, err := q.db.Exec(ctx, updateTeam,
 		arg.ID,
@@ -338,6 +352,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) error {
 		arg.Name,
 		arg.MinSize,
 		arg.MaxSize,
+		arg.Description,
 	)
 	return err
 }

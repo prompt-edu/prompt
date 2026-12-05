@@ -94,6 +94,23 @@ func (q *Queries) CopyMatchingConfig(ctx context.Context, arg CopyMatchingConfig
 	return err
 }
 
+const copyMatchingValueLists = `-- name: CopyMatchingValueLists :exec
+INSERT INTO matching_value_list (id, course_phase_id, name, attribute_key, values, created_at)
+SELECT gen_random_uuid(), $1::uuid, name, attribute_key, values, created_at
+FROM matching_value_list
+WHERE course_phase_id = $2::uuid
+`
+
+type CopyMatchingValueListsParams struct {
+	TargetCoursePhaseID uuid.UUID `json:"target_course_phase_id"`
+	SourceCoursePhaseID uuid.UUID `json:"source_course_phase_id"`
+}
+
+func (q *Queries) CopyMatchingValueLists(ctx context.Context, arg CopyMatchingValueListsParams) error {
+	_, err := q.db.Exec(ctx, copyMatchingValueLists, arg.TargetCoursePhaseID, arg.SourceCoursePhaseID)
+	return err
+}
+
 const countPublishedWaitlist = `-- name: CountPublishedWaitlist :one
 SELECT COUNT(*)::int
 FROM published_placement
@@ -110,27 +127,33 @@ func (q *Queries) CountPublishedWaitlist(ctx context.Context, coursePhaseID uuid
 
 const createMatchingConstraint = `-- name: CreateMatchingConstraint :one
 INSERT INTO matching_constraint (id, course_phase_id, team_ids, attribute_key, operator, attribute_value,
-                                 min_count, max_count, hard, weight, origin, active)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10, $11, $12)
-RETURNING id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at
+                                 attribute_values, min_count, max_count, every, hard, weight, origin,
+                                 source, active)
+VALUES ($1, $2, $3, $4, $5, $6,
+        COALESCE($7::text[], '{}'), $8, $9, $10, $11, $12, $13,
+        COALESCE(NULLIF($14::text, ''), 'manual'), $15)
+RETURNING id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at, attribute_values, every, source
 `
 
 type CreateMatchingConstraintParams struct {
-	ID             uuid.UUID   `json:"id"`
-	CoursePhaseID  uuid.UUID   `json:"course_phase_id"`
-	TeamIds        []uuid.UUID `json:"team_ids"`
-	AttributeKey   string      `json:"attribute_key"`
-	Operator       string      `json:"operator"`
-	AttributeValue string      `json:"attribute_value"`
-	MinCount       pgtype.Int4 `json:"min_count"`
-	MaxCount       pgtype.Int4 `json:"max_count"`
-	Hard           bool        `json:"hard"`
-	Weight         int32       `json:"weight"`
-	Origin         string      `json:"origin"`
-	Active         bool        `json:"active"`
+	ID              uuid.UUID   `json:"id"`
+	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
+	TeamIds         []uuid.UUID `json:"team_ids"`
+	AttributeKey    string      `json:"attribute_key"`
+	Operator        string      `json:"operator"`
+	AttributeValue  string      `json:"attribute_value"`
+	AttributeValues []string    `json:"attribute_values"`
+	MinCount        pgtype.Int4 `json:"min_count"`
+	MaxCount        pgtype.Int4 `json:"max_count"`
+	Every           bool        `json:"every"`
+	Hard            bool        `json:"hard"`
+	Weight          int32       `json:"weight"`
+	Origin          string      `json:"origin"`
+	Source          string      `json:"source"`
+	Active          bool        `json:"active"`
 }
 
+// Callers that leave attribute_values or source out get no values and 'manual'.
 func (q *Queries) CreateMatchingConstraint(ctx context.Context, arg CreateMatchingConstraintParams) (MatchingConstraint, error) {
 	row := q.db.QueryRow(ctx, createMatchingConstraint,
 		arg.ID,
@@ -139,11 +162,14 @@ func (q *Queries) CreateMatchingConstraint(ctx context.Context, arg CreateMatchi
 		arg.AttributeKey,
 		arg.Operator,
 		arg.AttributeValue,
+		arg.AttributeValues,
 		arg.MinCount,
 		arg.MaxCount,
+		arg.Every,
 		arg.Hard,
 		arg.Weight,
 		arg.Origin,
+		arg.Source,
 		arg.Active,
 	)
 	var i MatchingConstraint
@@ -160,6 +186,43 @@ func (q *Queries) CreateMatchingConstraint(ctx context.Context, arg CreateMatchi
 		&i.Weight,
 		&i.Origin,
 		&i.Active,
+		&i.CreatedAt,
+		&i.AttributeValues,
+		&i.Every,
+		&i.Source,
+	)
+	return i, err
+}
+
+const createMatchingValueList = `-- name: CreateMatchingValueList :one
+INSERT INTO matching_value_list (id, course_phase_id, name, attribute_key, values)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, course_phase_id, name, attribute_key, values, created_at
+`
+
+type CreateMatchingValueListParams struct {
+	ID            uuid.UUID `json:"id"`
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+	Name          string    `json:"name"`
+	AttributeKey  string    `json:"attribute_key"`
+	Values        []string  `json:"values"`
+}
+
+func (q *Queries) CreateMatchingValueList(ctx context.Context, arg CreateMatchingValueListParams) (MatchingValueList, error) {
+	row := q.db.QueryRow(ctx, createMatchingValueList,
+		arg.ID,
+		arg.CoursePhaseID,
+		arg.Name,
+		arg.AttributeKey,
+		arg.Values,
+	)
+	var i MatchingValueList
+	err := row.Scan(
+		&i.ID,
+		&i.CoursePhaseID,
+		&i.Name,
+		&i.AttributeKey,
+		&i.Values,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -220,6 +283,26 @@ type DeleteMatchingExclusionParams struct {
 func (q *Queries) DeleteMatchingExclusion(ctx context.Context, arg DeleteMatchingExclusionParams) error {
 	_, err := q.db.Exec(ctx, deleteMatchingExclusion, arg.CoursePhaseID, arg.CourseParticipationID, arg.TeamID)
 	return err
+}
+
+const deleteMatchingValueList = `-- name: DeleteMatchingValueList :execrows
+DELETE
+FROM matching_value_list
+WHERE id = $1
+  AND course_phase_id = $2
+`
+
+type DeleteMatchingValueListParams struct {
+	ID            uuid.UUID `json:"id"`
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+}
+
+func (q *Queries) DeleteMatchingValueList(ctx context.Context, arg DeleteMatchingValueListParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMatchingValueList, arg.ID, arg.CoursePhaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deletePublishedPlacementsByPhase = `-- name: DeletePublishedPlacementsByPhase :exec
@@ -343,7 +426,7 @@ func (q *Queries) GetMatchingConfig(ctx context.Context, coursePhaseID uuid.UUID
 }
 
 const getMatchingConstraint = `-- name: GetMatchingConstraint :one
-SELECT id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at
+SELECT id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at, attribute_values, every, source
 FROM matching_constraint
 WHERE id = $1
   AND course_phase_id = $2
@@ -371,6 +454,9 @@ func (q *Queries) GetMatchingConstraint(ctx context.Context, arg GetMatchingCons
 		&i.Origin,
 		&i.Active,
 		&i.CreatedAt,
+		&i.AttributeValues,
+		&i.Every,
+		&i.Source,
 	)
 	return i, err
 }
@@ -514,6 +600,32 @@ func (q *Queries) GetMatchingExclusionsForStudents(ctx context.Context, arg GetM
 		return nil, err
 	}
 	return items, nil
+}
+
+const getMatchingValueList = `-- name: GetMatchingValueList :one
+SELECT id, course_phase_id, name, attribute_key, values, created_at
+FROM matching_value_list
+WHERE id = $1
+  AND course_phase_id = $2
+`
+
+type GetMatchingValueListParams struct {
+	ID            uuid.UUID `json:"id"`
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+}
+
+func (q *Queries) GetMatchingValueList(ctx context.Context, arg GetMatchingValueListParams) (MatchingValueList, error) {
+	row := q.db.QueryRow(ctx, getMatchingValueList, arg.ID, arg.CoursePhaseID)
+	var i MatchingValueList
+	err := row.Scan(
+		&i.ID,
+		&i.CoursePhaseID,
+		&i.Name,
+		&i.AttributeKey,
+		&i.Values,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const getMatchingWorkspace = `-- name: GetMatchingWorkspace :one
@@ -804,8 +916,59 @@ func (q *Queries) InsertWaitlistEntry(ctx context.Context, arg InsertWaitlistEnt
 	return err
 }
 
+const listConstraintsUsingValueList = `-- name: ListConstraintsUsingValueList :many
+SELECT id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at, attribute_values, every, source
+FROM matching_constraint
+WHERE course_phase_id = $1
+  AND operator = 'inList'
+  AND attribute_value = $2::text
+ORDER BY created_at, id
+`
+
+type ListConstraintsUsingValueListParams struct {
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+	ValueListID   string    `json:"value_list_id"`
+}
+
+func (q *Queries) ListConstraintsUsingValueList(ctx context.Context, arg ListConstraintsUsingValueListParams) ([]MatchingConstraint, error) {
+	rows, err := q.db.Query(ctx, listConstraintsUsingValueList, arg.CoursePhaseID, arg.ValueListID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchingConstraint
+	for rows.Next() {
+		var i MatchingConstraint
+		if err := rows.Scan(
+			&i.ID,
+			&i.CoursePhaseID,
+			&i.TeamIds,
+			&i.AttributeKey,
+			&i.Operator,
+			&i.AttributeValue,
+			&i.MinCount,
+			&i.MaxCount,
+			&i.Hard,
+			&i.Weight,
+			&i.Origin,
+			&i.Active,
+			&i.CreatedAt,
+			&i.AttributeValues,
+			&i.Every,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMatchingConstraints = `-- name: ListMatchingConstraints :many
-SELECT id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at
+SELECT id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at, attribute_values, every, source
 FROM matching_constraint
 WHERE course_phase_id = $1
 ORDER BY created_at, id
@@ -833,6 +996,43 @@ func (q *Queries) ListMatchingConstraints(ctx context.Context, coursePhaseID uui
 			&i.Weight,
 			&i.Origin,
 			&i.Active,
+			&i.CreatedAt,
+			&i.AttributeValues,
+			&i.Every,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMatchingValueLists = `-- name: ListMatchingValueLists :many
+SELECT id, course_phase_id, name, attribute_key, values, created_at
+FROM matching_value_list
+WHERE course_phase_id = $1
+ORDER BY lower(name), id
+`
+
+func (q *Queries) ListMatchingValueLists(ctx context.Context, coursePhaseID uuid.UUID) ([]MatchingValueList, error) {
+	rows, err := q.db.Query(ctx, listMatchingValueLists, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchingValueList
+	for rows.Next() {
+		var i MatchingValueList
+		if err := rows.Scan(
+			&i.ID,
+			&i.CoursePhaseID,
+			&i.Name,
+			&i.AttributeKey,
+			&i.Values,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -950,6 +1150,35 @@ type RemoveTeamFromConstraintsParams struct {
 
 func (q *Queries) RemoveTeamFromConstraints(ctx context.Context, arg RemoveTeamFromConstraintsParams) error {
 	_, err := q.db.Exec(ctx, removeTeamFromConstraints, arg.TeamID, arg.CoursePhaseID)
+	return err
+}
+
+const rewriteMatchingAttributeKeys = `-- name: RewriteMatchingAttributeKeys :exec
+WITH rewritten AS (
+    UPDATE matching_constraint
+    SET attribute_key = ($1::text[])[array_position($2::text[], attribute_key)]
+    WHERE matching_constraint.course_phase_id = $3
+      AND attribute_key = ANY ($2::text[])
+)
+UPDATE matching_config
+SET card_attributes = ARRAY(
+        SELECT COALESCE(($1::text[])[array_position($2::text[], card.key)], card.key)
+        FROM unnest(matching_config.card_attributes) WITH ORDINALITY AS card(key, position)
+        ORDER BY card.position)
+WHERE matching_config.course_phase_id = $3
+  AND card_attributes && $2::text[]
+`
+
+type RewriteMatchingAttributeKeysParams struct {
+	NewKeys       []string  `json:"new_keys"`
+	OldKeys       []string  `json:"old_keys"`
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+}
+
+// Points constraints and card attributes that name an application question by its access key at
+// the question's id. One statement, so both change together. old_keys and new_keys are pairs.
+func (q *Queries) RewriteMatchingAttributeKeys(ctx context.Context, arg RewriteMatchingAttributeKeysParams) error {
+	_, err := q.db.Exec(ctx, rewriteMatchingAttributeKeys, arg.NewKeys, arg.OldKeys, arg.CoursePhaseID)
 	return err
 }
 
@@ -1088,32 +1317,36 @@ func (q *Queries) UpdateMatchingConfig(ctx context.Context, arg UpdateMatchingCo
 
 const updateMatchingConstraint = `-- name: UpdateMatchingConstraint :one
 UPDATE matching_constraint
-SET team_ids        = $1,
-    attribute_key   = $2,
-    operator        = $3,
-    attribute_value = $4,
-    min_count       = $5,
-    max_count       = $6,
-    hard            = $7,
-    weight          = $8,
-    active          = $9
-WHERE id = $10
-  AND course_phase_id = $11
-RETURNING id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at
+SET team_ids         = $1,
+    attribute_key    = $2,
+    operator         = $3,
+    attribute_value  = $4,
+    attribute_values = COALESCE($5::text[], '{}'),
+    min_count        = $6,
+    max_count        = $7,
+    every            = $8,
+    hard             = $9,
+    weight           = $10,
+    active           = $11
+WHERE id = $12
+  AND course_phase_id = $13
+RETURNING id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, max_count, hard, weight, origin, active, created_at, attribute_values, every, source
 `
 
 type UpdateMatchingConstraintParams struct {
-	TeamIds        []uuid.UUID `json:"team_ids"`
-	AttributeKey   string      `json:"attribute_key"`
-	Operator       string      `json:"operator"`
-	AttributeValue string      `json:"attribute_value"`
-	MinCount       pgtype.Int4 `json:"min_count"`
-	MaxCount       pgtype.Int4 `json:"max_count"`
-	Hard           bool        `json:"hard"`
-	Weight         int32       `json:"weight"`
-	Active         bool        `json:"active"`
-	ID             uuid.UUID   `json:"id"`
-	CoursePhaseID  uuid.UUID   `json:"course_phase_id"`
+	TeamIds         []uuid.UUID `json:"team_ids"`
+	AttributeKey    string      `json:"attribute_key"`
+	Operator        string      `json:"operator"`
+	AttributeValue  string      `json:"attribute_value"`
+	AttributeValues []string    `json:"attribute_values"`
+	MinCount        pgtype.Int4 `json:"min_count"`
+	MaxCount        pgtype.Int4 `json:"max_count"`
+	Every           bool        `json:"every"`
+	Hard            bool        `json:"hard"`
+	Weight          int32       `json:"weight"`
+	Active          bool        `json:"active"`
+	ID              uuid.UUID   `json:"id"`
+	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
 }
 
 func (q *Queries) UpdateMatchingConstraint(ctx context.Context, arg UpdateMatchingConstraintParams) (MatchingConstraint, error) {
@@ -1122,8 +1355,10 @@ func (q *Queries) UpdateMatchingConstraint(ctx context.Context, arg UpdateMatchi
 		arg.AttributeKey,
 		arg.Operator,
 		arg.AttributeValue,
+		arg.AttributeValues,
 		arg.MinCount,
 		arg.MaxCount,
+		arg.Every,
 		arg.Hard,
 		arg.Weight,
 		arg.Active,
@@ -1144,6 +1379,47 @@ func (q *Queries) UpdateMatchingConstraint(ctx context.Context, arg UpdateMatchi
 		&i.Weight,
 		&i.Origin,
 		&i.Active,
+		&i.CreatedAt,
+		&i.AttributeValues,
+		&i.Every,
+		&i.Source,
+	)
+	return i, err
+}
+
+const updateMatchingValueList = `-- name: UpdateMatchingValueList :one
+UPDATE matching_value_list
+SET name          = $1,
+    attribute_key = $2,
+    values        = $3
+WHERE id = $4
+  AND course_phase_id = $5
+RETURNING id, course_phase_id, name, attribute_key, values, created_at
+`
+
+type UpdateMatchingValueListParams struct {
+	Name          string    `json:"name"`
+	AttributeKey  string    `json:"attribute_key"`
+	Values        []string  `json:"values"`
+	ID            uuid.UUID `json:"id"`
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+}
+
+func (q *Queries) UpdateMatchingValueList(ctx context.Context, arg UpdateMatchingValueListParams) (MatchingValueList, error) {
+	row := q.db.QueryRow(ctx, updateMatchingValueList,
+		arg.Name,
+		arg.AttributeKey,
+		arg.Values,
+		arg.ID,
+		arg.CoursePhaseID,
+	)
+	var i MatchingValueList
+	err := row.Scan(
+		&i.ID,
+		&i.CoursePhaseID,
+		&i.Name,
+		&i.AttributeKey,
+		&i.Values,
 		&i.CreatedAt,
 	)
 	return i, err

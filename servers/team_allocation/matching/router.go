@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -40,6 +41,11 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *MatchingService, auth
 	router.PUT("/constraints/:constraintID", audit.Describe("Updated a matching constraint"), lecturer, service.updateConstraint)
 	router.DELETE("/constraints/:constraintID", audit.Describe("Deleted a matching constraint"), lecturer, service.deleteConstraint)
 
+	router.GET("/value-lists", lecturer, service.listValueLists)
+	router.POST("/value-lists", audit.Describe("Created a matching value list"), lecturer, service.createValueList)
+	router.PUT("/value-lists/:valueListID", audit.Describe("Updated a matching value list"), lecturer, service.updateValueList)
+	router.DELETE("/value-lists/:valueListID", audit.Describe("Deleted a matching value list"), lecturer, service.deleteValueList)
+
 	router.GET("/workspace", lecturer, service.getWorkspace)
 	// Every drag sends ops, so they are not audited one by one. Save and publish are.
 	router.POST("/ops", audit.Skip(), lecturer, service.applyOps)
@@ -69,6 +75,8 @@ func writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, conflictResponse{Error: "The proposal is outdated.", Code: conflictStale})
 	case errors.Is(err, ErrUnsavedChanges):
 		c.JSON(http.StatusConflict, conflictResponse{Error: "Save the draft before publishing.", Code: conflictUnsavedChanges})
+	case errors.Is(err, ErrInUse):
+		c.JSON(http.StatusConflict, conflictResponse{Error: strings.TrimPrefix(err.Error(), ErrInUse.Error()+": "), Code: conflictInUse})
 	case errors.Is(err, ErrRunActive), errors.Is(err, ErrRunNotDone):
 		sdkUtils.HandleError(c, http.StatusConflict, err)
 	case errors.Is(err, ErrCore):
@@ -86,6 +94,7 @@ func writeError(c *gin.Context, err error) {
 const (
 	conflictStale          = "stale"
 	conflictUnsavedChanges = "unsaved_changes"
+	conflictInUse          = "in_use"
 )
 
 type conflictResponse struct {
@@ -303,6 +312,127 @@ func (s *MatchingService) deleteConstraint(c *gin.Context) {
 		return
 	}
 	if err := s.DeleteConstraint(c, coursePhaseID, constraintID); err != nil {
+		writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// listValueLists godoc
+// @Summary List the matching value lists
+// @Description Named lists of values, like countries, that inList constraints refer to.
+// @Tags matching
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Success 200 {array} matchingDTO.ValueList
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
+// @Security ApiKeyAuth
+// @Router /course_phase/{coursePhaseID}/matching/value-lists [get]
+func (s *MatchingService) listValueLists(c *gin.Context) {
+	coursePhaseID, ok := phaseID(c)
+	if !ok {
+		return
+	}
+	lists, err := s.ListValueLists(c, coursePhaseID)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, lists)
+}
+
+// createValueList godoc
+// @Summary Create a matching value list
+// @Description The values are two-letter ISO 3166 country codes. Names are unique per phase, ignoring case.
+// @Tags matching
+// @Accept json
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Param valueList body matchingDTO.ValueListInput true "Value list"
+// @Success 201 {object} matchingDTO.ValueList
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
+// @Security ApiKeyAuth
+// @Router /course_phase/{coursePhaseID}/matching/value-lists [post]
+func (s *MatchingService) createValueList(c *gin.Context) {
+	coursePhaseID, ok := phaseID(c)
+	if !ok {
+		return
+	}
+	var input matchingDTO.ValueListInput
+	if !bind(c, &input) {
+		return
+	}
+	list, err := s.CreateValueList(c, coursePhaseID, input)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, list)
+}
+
+// updateValueList godoc
+// @Summary Update a matching value list
+// @Description New values apply to every constraint that uses the list and make a proposal stale.
+// @Tags matching
+// @Accept json
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Param valueListID path string true "Value list UUID"
+// @Param valueList body matchingDTO.ValueListInput true "Value list"
+// @Success 200 {object} matchingDTO.ValueList
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 404 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
+// @Security ApiKeyAuth
+// @Router /course_phase/{coursePhaseID}/matching/value-lists/{valueListID} [put]
+func (s *MatchingService) updateValueList(c *gin.Context) {
+	coursePhaseID, ok := phaseID(c)
+	if !ok {
+		return
+	}
+	listID, err := uuid.Parse(c.Param("valueListID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+	var input matchingDTO.ValueListInput
+	if !bind(c, &input) {
+		return
+	}
+	list, err := s.UpdateValueList(c, coursePhaseID, listID, input)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, list)
+}
+
+// deleteValueList godoc
+// @Summary Delete a matching value list
+// @Description A list that a constraint uses cannot be deleted: 409 with code in_use and a message naming the projects.
+// @Tags matching
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Param valueListID path string true "Value list UUID"
+// @Success 204
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 404 {object} sdkUtils.ErrorResponse
+// @Failure 409 {object} conflictResponse "code in_use"
+// @Failure 500 {object} sdkUtils.ErrorResponse
+// @Security ApiKeyAuth
+// @Router /course_phase/{coursePhaseID}/matching/value-lists/{valueListID} [delete]
+func (s *MatchingService) deleteValueList(c *gin.Context) {
+	coursePhaseID, ok := phaseID(c)
+	if !ok {
+		return
+	}
+	listID, err := uuid.Parse(c.Param("valueListID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+	if err := s.DeleteValueList(c, coursePhaseID, listID); err != nil {
 		writeError(c, err)
 		return
 	}

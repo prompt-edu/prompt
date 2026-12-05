@@ -246,6 +246,29 @@ func (q *Queries) DeleteConstraintsOnlyForTeam(ctx context.Context, arg DeleteCo
 	return err
 }
 
+const deleteImportedTeamConstraints = `-- name: DeleteImportedTeamConstraints :execrows
+DELETE
+FROM matching_constraint
+WHERE course_phase_id = $1
+  AND origin = 'project'
+  AND source = 'import'
+  AND team_ids = ARRAY [$2::uuid]
+`
+
+type DeleteImportedTeamConstraintsParams struct {
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+	TeamID        uuid.UUID `json:"team_id"`
+}
+
+// A new import replaces what an earlier one set for the project, constraints added by hand stay.
+func (q *Queries) DeleteImportedTeamConstraints(ctx context.Context, arg DeleteImportedTeamConstraintsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteImportedTeamConstraints, arg.CoursePhaseID, arg.TeamID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteMatchingConstraint = `-- name: DeleteMatchingConstraint :execrows
 DELETE
 FROM matching_constraint
@@ -314,27 +337,6 @@ WHERE course_phase_id = $1
 func (q *Queries) DeletePublishedPlacementsByPhase(ctx context.Context, coursePhaseID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deletePublishedPlacementsByPhase, coursePhaseID)
 	return err
-}
-
-const deleteSingleTeamProjectConstraints = `-- name: DeleteSingleTeamProjectConstraints :execrows
-DELETE
-FROM matching_constraint
-WHERE course_phase_id = $1
-  AND origin = 'project'
-  AND team_ids = ARRAY [$2::uuid]
-`
-
-type DeleteSingleTeamProjectConstraintsParams struct {
-	CoursePhaseID uuid.UUID `json:"course_phase_id"`
-	TeamID        uuid.UUID `json:"team_id"`
-}
-
-func (q *Queries) DeleteSingleTeamProjectConstraints(ctx context.Context, arg DeleteSingleTeamProjectConstraintsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSingleTeamProjectConstraints, arg.CoursePhaseID, arg.TeamID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const deleteWaitlistByPhase = `-- name: DeleteWaitlistByPhase :exec

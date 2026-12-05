@@ -27,7 +27,7 @@ const (
 	keyLevel        = "level"
 	keyTeamSize     = "teamSize"
 	SkillKeyPrefix  = "skill:"
-	answerKeyPrefix = "answer:"
+	AnswerKeyPrefix = "answer:"
 )
 
 // staticAttributeKeys are always valid constraint keys, even before any student data exists.
@@ -389,7 +389,7 @@ func (a *attributeCollector) answerAttribute(questionID uuid.UUID, accessKey, ti
 	if questionID != uuid.Nil {
 		ref = questionID.String()
 		if accessKey != "" {
-			oldKey, newKey := answerKeyPrefix+accessKey, answerKeyPrefix+ref
+			oldKey, newKey := AnswerKeyPrefix+accessKey, AnswerKeyPrefix+ref
 			if known, ok := a.renames[oldKey]; ok && known != newKey {
 				newKey = ""
 			}
@@ -402,7 +402,7 @@ func (a *attributeCollector) answerAttribute(questionID uuid.UUID, accessKey, ti
 	if title == "" {
 		title = accessKey
 	}
-	return answerKeyPrefix + ref, title
+	return AnswerKeyPrefix + ref, title
 }
 
 func isTextAnswer(def matchingDTO.AttributeDef) bool {

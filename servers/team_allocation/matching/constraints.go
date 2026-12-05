@@ -153,7 +153,7 @@ func (s *MatchingService) AttributeKeyValidator(ctx context.Context, authHeader 
 			if skills[key] {
 				return nil
 			}
-		case strings.HasPrefix(key, answerKeyPrefix):
+		case strings.HasPrefix(key, AnswerKeyPrefix):
 			if catalog == nil {
 				config, err := s.GetConfig(ctx, coursePhaseID)
 				if err != nil {
@@ -174,6 +174,26 @@ func (s *MatchingService) AttributeKeyValidator(ctx context.Context, authHeader 
 		}
 		return invalid("unknown attribute %q", key)
 	}
+}
+
+// ImportCatalog is what a project import resolves its columns against.
+type ImportCatalog struct {
+	Attributes []matchingDTO.AttributeDef
+	// StudyPrograms maps a lower-case name or short name to the name, nil when core has no list.
+	StudyPrograms map[string]string
+}
+
+// ImportCatalog reads the attribute catalog and core's study programs, both from core.
+func (s *MatchingService) ImportCatalog(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (ImportCatalog, error) {
+	config, err := s.GetConfig(ctx, coursePhaseID)
+	if err != nil {
+		return ImportCatalog{}, err
+	}
+	_, attributes, err := s.loadStudents(ctx, authHeader, coursePhaseID, config)
+	if err != nil {
+		return ImportCatalog{}, err
+	}
+	return ImportCatalog{Attributes: attributes, StudyPrograms: s.studyProgramNames(authHeader)}, nil
 }
 
 func Int4(value *int) pgtype.Int4 {

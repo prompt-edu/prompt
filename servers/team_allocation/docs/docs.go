@@ -2164,7 +2164,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Header name,minSize,maxSize, then optional constraint columns like device=MacBook or ~nationality=German (soft). Cells: n, a-b, a- or -b. Teams are matched by name, case-insensitive; an existing team's single-team project constraints are replaced. Any row error writes nothing.",
+                "description": "The format is documented in docs/user/team_allocation_projects.md: a name column, optional description, min_size and max_size, and constraint columns like gender, ~study_program, question:\u003ctitle\u003e, skill:\u003cname\u003e, skills or country_list, each with an optional \"\u003ccolumn\u003e count\". Projects are matched by name, ignoring case. An import replaces the constraints an earlier import set for a project, constraints added by hand stay. Any row error writes nothing; errors and warnings carry their line.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4082,6 +4082,26 @@ const docTemplate = `{
                 }
             }
         },
+        "teamDTO.TeamImportProject": {
+            "type": "object",
+            "properties": {
+                "constraints": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.ConstraintInput"
+                    }
+                },
+                "exists": {
+                    "type": "boolean"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "teamDTO.TeamImportRequest": {
             "type": "object",
             "properties": {
@@ -4105,8 +4125,20 @@ const docTemplate = `{
                         "$ref": "#/definitions/teamDTO.TeamImportError"
                     }
                 },
+                "projects": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/teamDTO.TeamImportProject"
+                    }
+                },
                 "updated": {
                     "type": "integer"
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/teamDTO.TeamImportError"
+                    }
                 }
             }
         },

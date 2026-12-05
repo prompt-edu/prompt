@@ -54,6 +54,8 @@ A student matches a constraint as follows: `eq` needs one equal value, `neq` nee
 
 The value lists live under `/matching/value-lists` (`GET`, `POST`, `PUT /:valueListID`, `DELETE /:valueListID`) with the roles of the constraint routes. New values of a list that a constraint uses count as a constraint change. Deleting a used list answers 409 with `code: in_use` and a message naming the projects. The workspace carries `valueLists`, because the client mirrors `Matches`.
 
+The CSV import of projects (`POST /team/import`, `?dryRun=true` for the check) follows the format in `docs/user/team_allocation_projects.md`. `team/import.go` resolves every column against the skills, the value lists and, only when a column needs it, `MatchingService.ImportCatalog` (the catalog plus core's study programs). Each constraint goes through `ValidateConstraintInput` like one from the dialog and is stored with `source = import`. A problem with the file is a `lineError` and lands in `errors` or `warnings` with its line; any other error (database, core) fails the request. Values of open attributes (devices, text answers) may be unknown with a warning, values of closed ones must exist. `question:` matches the label or the access key, since core sends titles only once #2459 is in.
+
 ## Engine
 
 `engine.Solve(ctx, Problem, progress)` is deterministic for the same problem and seed. The cost is compared tier by tier, so no weight can trade a hard rule or a seat for preferences:

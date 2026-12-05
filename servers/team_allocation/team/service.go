@@ -18,6 +18,7 @@ import (
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 	log "github.com/sirupsen/logrus"
 )
@@ -36,11 +37,12 @@ var (
 )
 
 // matchingHooks is what teams need from the matching: a team change makes proposals stale and
-// editors refetch, the CSV import checks constraint keys like the constraint routes do, and
-// students see a team only once it is published.
+// editors refetch, the CSV import resolves its columns against the catalog and the value lists,
+// and students see a team only once it is published.
 type matchingHooks interface {
 	TeamsChanged(ctx context.Context, coursePhaseID uuid.UUID, affectsMatching bool) error
-	AttributeKeyValidator(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) func(string) error
+	ImportCatalog(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (matching.ImportCatalog, error)
+	ListValueLists(ctx context.Context, coursePhaseID uuid.UUID) ([]matchingDTO.ValueList, error)
 	IsPublished(ctx context.Context, coursePhaseID uuid.UUID) (bool, error)
 }
 

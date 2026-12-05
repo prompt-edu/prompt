@@ -2,6 +2,7 @@ package teams
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -20,6 +21,8 @@ type TeamServiceTestSuite struct {
 	cleanup     func()
 	queries     *db.Queries
 	teamService *TeamsService
+	matching    *matching.MatchingService
+	core        *fakeCore
 }
 
 func (suite *TeamServiceTestSuite) SetupSuite() {
@@ -30,13 +33,30 @@ func (suite *TeamServiceTestSuite) SetupSuite() {
 	}
 	suite.cleanup = cleanup
 	suite.queries = testDB.Queries
-	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
+	// The matching service reads the core address when it is built
+	suite.core = newFakeCore()
+	previousCore, hadCore := os.LookupEnv("SERVER_CORE_HOST")
+	suite.Require().NoError(os.Setenv("SERVER_CORE_HOST", suite.core.server.URL))
+	suite.matching = matching.NewMatchingService(*testDB.Queries, testDB.Conn)
+	if hadCore {
+		suite.Require().NoError(os.Setenv("SERVER_CORE_HOST", previousCore))
+	} else {
+		suite.Require().NoError(os.Unsetenv("SERVER_CORE_HOST"))
+	}
+	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn, suite.matching)
 }
 
 func (suite *TeamServiceTestSuite) TearDownSuite() {
+	if suite.core != nil {
+		suite.core.server.Close()
+	}
 	if suite.cleanup != nil {
 		suite.cleanup()
 	}
+}
+
+func (suite *TeamServiceTestSuite) SetupTest() {
+	suite.core.setStudyPrograms()
 }
 
 func (suite *TeamServiceTestSuite) TestGetAllTeams() {

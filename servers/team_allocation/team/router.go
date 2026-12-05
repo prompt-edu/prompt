@@ -441,7 +441,7 @@ func (s *TeamsService) getMyTutor(c *gin.Context) {
 
 // importTeams godoc
 // @Summary Import teams from a CSV
-// @Description Header name,minSize,maxSize, then optional constraint columns like device=MacBook or ~nationality=German (soft). Cells: n, a-b, a- or -b. Teams are matched by name, case-insensitive; an existing team's single-team project constraints are replaced. Any row error writes nothing.
+// @Description The format is documented in docs/user/team_allocation_projects.md: a name column, optional description, min_size and max_size, and constraint columns like gender, ~study_program, question:<title>, skill:<name>, skills or country_list, each with an optional "<column> count". Projects are matched by name, ignoring case. An import replaces the constraints an earlier import set for a project, constraints added by hand stay. Any row error writes nothing; errors and warnings carry their line.
 // @Tags team
 // @Accept json
 // @Produce json

@@ -278,11 +278,13 @@ FROM matching_constraint
 WHERE id = $1
   AND course_phase_id = $2;
 
--- name: DeleteSingleTeamProjectConstraints :execrows
+-- name: DeleteImportedTeamConstraints :execrows
+-- A new import replaces what an earlier one set for the project, constraints added by hand stay.
 DELETE
 FROM matching_constraint
 WHERE course_phase_id = @course_phase_id
   AND origin = 'project'
+  AND source = 'import'
   AND team_ids = ARRAY [@team_id::uuid];
 
 -- name: DeleteConstraintsOnlyForTeam :exec

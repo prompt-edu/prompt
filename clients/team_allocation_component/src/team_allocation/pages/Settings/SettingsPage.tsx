@@ -41,7 +41,7 @@ import { ProjectsSection } from './components/ProjectsSection'
 import { AUTOSAVE_DELAY_MS, type SaveState, SaveStatus } from './components/SaveStatus'
 import type { ConfigChange } from './components/SettingsLayout'
 import { SurveySection } from './components/SurveySection'
-import { useKeepContentInPlace } from './hooks/useKeepContentInPlace'
+import { useKeepEditedSettingInPlace } from './hooks/useKeepEditedSettingInPlace'
 
 const MISSING_CONFIGS: Record<string, { title: string; icon: ElementType; description: string }> = {
   surveyTimeframe: {
@@ -155,7 +155,7 @@ export const SettingsPage = () => {
   }
 
   const missingRef = useRef<HTMLDivElement>(null)
-  useKeepContentInPlace(missingRef)
+  useKeepEditedSettingInPlace(missingRef)
 
   const checks = useMemo(() => {
     const workspace = workspaceQuery.data

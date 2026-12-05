@@ -22,7 +22,7 @@ The Team Allocation phase matches students to teams natively. The Go service `se
 
 Routes of the client, in sidebar order: `''` (student page), `/participants`, `/matching` (`/allocations` redirects), `/statistics`, `/settings`.
 
-The Settings page saves the matching config on its own: changes are debounced, checked with `validateMatchingConfig`, and sent one after another by `utils/saveQueue.ts`, so a slow request never overwrites a newer value. The survey timeframe saves the same way. The missing settings banner at the top changes after a save, so `useKeepContentInPlace` scrolls by its change and keeps the edited setting where it was; the browser's scroll anchoring does not catch it in the management console. The Statistics page reads the matching workspace, so its numbers are the draft; the survey part only loads with the survey on.
+The Settings page saves the matching config on its own: changes are debounced, checked with `validateMatchingConfig`, and sent one after another by `utils/saveQueue.ts`, so a slow request never overwrites a newer value. The survey timeframe saves the same way. The missing settings box at the top changes after a save, so `useKeepEditedSettingInPlace` scrolls by the shift and keeps the setting the lecturer last touched where it was; the browser's scroll anchoring does not catch it in the management console. The Statistics page reads the matching workspace, so its numbers are the draft; the survey part only loads with the survey on.
 
 ## Data Model
 

@@ -105,10 +105,12 @@ test.describe('team allocation: settings', () => {
     await settings.goto(COURSE_ID, PHASE_ID, '/settings')
     await settings.expectSettingsLoaded()
 
+    // Cmd+Enter in the description adds the project
     await settings.addProject(ALPHA, {
       description: 'Alpha builds a robot.',
       minSize: 2,
       maxSize: 4,
+      submitWithKeyboard: true,
     })
     await expect(settings.projectRow(ALPHA)).toContainText('Alpha builds a robot.')
     await expect(settings.projectRow(ALPHA)).toContainText('2-4')

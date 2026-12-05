@@ -145,14 +145,21 @@ export class TeamAllocationPage {
       description,
       minSize,
       maxSize,
-    }: { description?: string; minSize?: number; maxSize?: number } = {},
+      submitWithKeyboard,
+    }: {
+      description?: string
+      minSize?: number
+      maxSize?: number
+      submitWithKeyboard?: boolean
+    } = {},
   ) {
     await this.addProjectButton().click()
     const dialog = this.page.getByRole('dialog', { name: 'Add project' })
     await expect(dialog.getByLabel('Minimum size')).toHaveCount(0)
     await dialog.getByLabel('Name', { exact: true }).fill(name)
     if (description) await dialog.getByLabel('Description').fill(description)
-    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    if (submitWithKeyboard) await this.page.keyboard.press('ControlOrMeta+Enter')
+    else await dialog.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(dialog).toBeHidden({ timeout: 15_000 })
     if (minSize === undefined && maxSize === undefined) return
 

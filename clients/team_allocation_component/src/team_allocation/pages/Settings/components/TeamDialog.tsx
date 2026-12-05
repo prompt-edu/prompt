@@ -50,9 +50,16 @@ export const TeamDialog = ({ team, isPending, onSubmit, onClose }: TeamDialogPro
         <form
           id='team-form'
           className='space-y-4'
+          // Cmd+Enter (Ctrl+Enter) submits from any field, also from the description
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault()
+              e.currentTarget.requestSubmit()
+            }
+          }}
           onSubmit={(e) => {
             e.preventDefault()
-            if (!sizeError && values.name.trim())
+            if (!isPending && !sizeError && values.name.trim())
               onSubmit({
                 ...values,
                 name: values.name.trim(),

@@ -10,7 +10,7 @@ Projects are the teams students are matched to. Nothing else in the [Team Alloca
 
 You add projects one by one or import them from a CSV file. With no projects yet, the **Projects** section shows two tiles for that. Afterwards, **Import CSV** and **Add project** sit in the header of the section.
 
-- **Add project** asks for a name and a description. Students read the description when they rank the projects in the survey.
+- **Add project** asks for a name and a description. Students read the description when they rank the projects in the survey. <kbd>Cmd</kbd>+<kbd>Enter</kbd> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on Windows and Linux) adds the project from any field.
 - **Edit project** (the pencil in a row) also sets the minimum and maximum size. A size is a hard bound. A project without a size gets its size from constraints.
 - **Import tutors** appears once there are projects.
 

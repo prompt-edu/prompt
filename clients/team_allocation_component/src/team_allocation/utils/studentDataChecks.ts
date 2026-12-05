@@ -1,12 +1,13 @@
-import type { LevelSource, MatchingStudent } from '../interfaces/matching'
+import type { ConstraintInput, LevelSource, MatchingStudent } from '../interfaces/matching'
 import type { ValidationResult } from '../interfaces/validationResult'
 import { getChecks } from './checksConfig'
 
 export const runStudentDataChecks = (
   students: MatchingStudent[],
   levelSource: LevelSource,
+  constraints: Pick<ConstraintInput, 'attributeKey' | 'active'>[] = [],
 ): ValidationResult[] =>
-  getChecks(levelSource).map(
+  getChecks(levelSource, constraints).map(
     ({ label, isPresent, missingMessage, problemDescription, details, icon }) => {
       const validStudents = students.filter(isPresent)
       const completionRate =

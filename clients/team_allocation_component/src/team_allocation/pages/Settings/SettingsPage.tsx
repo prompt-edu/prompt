@@ -161,9 +161,13 @@ export const SettingsPage = () => {
   const checks = useMemo(() => {
     const workspace = workspaceQuery.data
     return workspace && workspace.students.length > 0
-      ? runStudentDataChecks(workspace.students, workspace.config.levelSource)
+      ? runStudentDataChecks(
+          workspace.students,
+          workspace.config.levelSource,
+          constraintsQuery.data ?? [],
+        )
       : []
-  }, [workspaceQuery.data])
+  }, [workspaceQuery.data, constraintsQuery.data])
 
   const missing: MissingSettingsItem[] = [
     ...(mailingConfigured

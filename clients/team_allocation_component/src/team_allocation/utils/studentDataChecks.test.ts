@@ -75,4 +75,37 @@ describe('runStudentDataChecks', () => {
     expect(devices?.completionRate).toBe(100)
     expect(devices?.isValid).toBe(false)
   })
+
+  it('checks nationality and study program only while an active constraint uses them', () => {
+    const students = [
+      completeStudent(),
+      completeStudent({ nationality: null, studyProgram: 'Other' }),
+    ]
+    expect(runStudentDataChecks(students, 'none').map((check) => check.label)).toEqual(['Devices'])
+
+    const constraints = [
+      { attributeKey: 'nationality', active: true },
+      { attributeKey: 'studyProgram', active: true },
+      { attributeKey: 'gender', active: false },
+    ]
+    const checks = runStudentDataChecks(students, 'none', constraints)
+    expect(checks.map((check) => check.label)).toEqual(['Devices', 'Nationality', 'Study program'])
+    expect(checks[1].problemDescription).toBe('1 of 2 students have a nationality.')
+    expect(checks[2].problemDescription).toBe(
+      '1 of 2 students have a study program from the central list.',
+    )
+
+    const noneOnTheList = runStudentDataChecks(
+      [completeStudent({ studyProgram: 'Other' })],
+      'none',
+      constraints,
+    )[2]
+    expect(noneOnTheList.problemDescription).toBe(
+      'No student has a study program from the central list.',
+    )
+    expect(noneOnTheList.details).toContain('Admin > Study Programs')
+
+    const inactive = constraints.map((c) => ({ ...c, active: false }))
+    expect(runStudentDataChecks(students, 'none', inactive)).toHaveLength(1)
+  })
 })

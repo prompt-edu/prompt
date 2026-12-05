@@ -8,11 +8,13 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 )
 
-// Participant is the subset of a course phase participation the allocation
-// module needs: proof of membership plus the names cached on an allocation.
+// Participant is the subset of a course phase participation this service needs: proof of
+// membership, the names cached on an allocation, and what publishing reads to mail and pass students.
 type Participant struct {
-	FirstName string
-	LastName  string
+	FirstName  string
+	LastName   string
+	Email      string
+	PassStatus string
 }
 
 // participationsResponse mirrors only the fields we read from core's
@@ -21,9 +23,11 @@ type Participant struct {
 type participationsResponse struct {
 	Participations []struct {
 		CourseParticipationID uuid.UUID `json:"courseParticipationID"`
+		PassStatus            string    `json:"passStatus"`
 		Student               struct {
 			FirstName string `json:"firstName"`
 			LastName  string `json:"lastName"`
+			Email     string `json:"email"`
 		} `json:"student"`
 	} `json:"participations"`
 }
@@ -49,8 +53,10 @@ func GetCoursePhaseParticipants(coreURL, authHeader string, coursePhaseID uuid.U
 	participants := make(map[uuid.UUID]Participant, len(response.Participations))
 	for _, participation := range response.Participations {
 		participants[participation.CourseParticipationID] = Participant{
-			FirstName: participation.Student.FirstName,
-			LastName:  participation.Student.LastName,
+			FirstName:  participation.Student.FirstName,
+			LastName:   participation.Student.LastName,
+			Email:      participation.Student.Email,
+			PassStatus: participation.PassStatus,
 		}
 	}
 	return participants, nil

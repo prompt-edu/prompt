@@ -103,11 +103,16 @@ Assign accepted students to specific courses or projects based on what they woul
 
 ### Team Allocation
 
-Form teams automatically based on student skills and what they would like to work on.
+Match students to teams (projects) with a live board, based on their wishes, skills, and the needs of each team. See [Team Allocation](team_allocation.md).
 
 - **Skill** - something a student says they are good at, used to balance teams.
-- **Team Preference** - a student's wish to work with specific peers or on specific projects.
-- **Survey** - the questionnaire students fill out before allocation runs.
+- **Survey** - the optional questionnaire students fill out before the matching.
+- **Team Preference** - the teams a student ranks in the survey.
+- **Constraint** - a rule about the students in a team, such as "at least 2 students with a MacBook". It is hard (must hold) or soft (a violation costs points).
+- **Matching Run** - one calculation of "Distribute Teams" that returns a proposal you can apply to the draft.
+- **Waitlist** - the ordered list of students without a seat, available only when the phase allows it.
+- **Lock** - pins a student to a team so a run never moves them.
+- **Draft, Saved, Published** - the three states of the matching: live work, visible to later phases and tutors, and visible to students.
 - **Tutor** - a teaching assistant who guides one or more teams.
 
 ### Self Team Allocation

@@ -20,6 +20,10 @@ JOIN skill ON skill.id = student_skill_response.skill_id
 WHERE course_participation_id = $1
 AND skill.course_phase_id = $2;
 
+-- Serializes the survey submissions of one student in one phase until the transaction ends.
+-- name: LockSurveySubmission :exec
+SELECT pg_advisory_xact_lock(hashtextextended(CAST(sqlc.arg(course_phase_id) AS uuid)::text || CAST(sqlc.arg(course_participation_id) AS uuid)::text, 0));
+
 -- Deletes all student team preference responses (for overwriting answers).
 -- name: DeleteStudentTeamPreferences :exec
 DELETE FROM student_team_preference_response
@@ -60,7 +64,8 @@ FROM team t
 LEFT JOIN student_team_preference_response r ON r.team_id = t.id
 WHERE t.course_phase_id = $1
 GROUP BY t.id, t.name
-ORDER BY AVG(r.preference) ASC NULLS LAST;
+-- With top_k only some students rank a team, so the number of rankings breaks ties.
+ORDER BY AVG(r.preference) ASC NULLS LAST, COUNT(r.course_participation_id) DESC, t.name;
 
 -- name: GetTeamPreferenceCounts :many
 SELECT

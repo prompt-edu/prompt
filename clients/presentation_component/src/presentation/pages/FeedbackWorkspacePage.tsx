@@ -55,6 +55,7 @@ const SHARED_REFETCH_INTERVAL_MS = 15_000
 
 const FEEDBACK_LOAD_MESSAGES: Record<string, string> = {
   feedback_not_released: 'Your feedback has not been released yet.',
+  team_not_assigned: 'You are not in a team yet.',
   team_not_resolved:
     'This phase is set to team presentations, but no team allocation is connected to it. Please ask your lecturer to finish configuring the phase.',
 }

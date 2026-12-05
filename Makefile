@@ -4,7 +4,7 @@
 	server-core server-assessment server-interview \
 	server-team-allocation server-self-team-allocation server-example \
 	server-certificate server-presentation server-infrastructure-setup server-ai \
-	lint lint-clients lint-servers \
+	lint lint-clients lint-servers typecheck-clients \
 	test test-clients test-core test-assessment test-interview \
 	test-team-allocation test-self-team-allocation test-example \
 	test-certificate test-presentation test-infrastructure-setup test-ai test-ci \
@@ -288,9 +288,17 @@ stack-down: ## Stop this stack's processes, remove its dev and e2e containers an
 
 lint: lint-clients lint-servers ## Lint all code
 
-lint-clients: ## Lint all clients
+lint-clients: typecheck-clients ## Lint and type check all clients
 	cd clients && yarn biome check
 	./scripts/check-remote-styles.sh
+
+# Same check as CI's quality-clients job. Core type-checks the remote code it imports too.
+typecheck-clients: ## Type check every client workspace
+	cd clients && for module in core *_component; do \
+		[ -f "$$module/tsconfig.json" ] || continue; \
+		echo "tsc $$module"; \
+		yarn tsc -p "$$module/tsconfig.json" --noEmit --pretty false || exit 1; \
+	done
 
 lint-servers: ## Run go vet on all servers
 	cd servers/core && go vet ./...

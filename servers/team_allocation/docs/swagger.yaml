@@ -33,6 +33,705 @@ definitions:
     - SkillLevelOk
     - SkillLevelGood
     - SkillLevelVeryGood
+  matching.conflictResponse:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+    type: object
+  matchingDTO.Actor:
+    properties:
+      name:
+        type: string
+      userId:
+        type: string
+    type: object
+  matchingDTO.ApplyResult:
+    properties:
+      kept:
+        items:
+          type: string
+        type: array
+      stats:
+        $ref: '#/definitions/matchingDTO.RunStats'
+      version:
+        type: integer
+    type: object
+  matchingDTO.ApplyRunRequest:
+    properties:
+      force:
+        type: boolean
+      runId:
+        type: string
+    required:
+    - runId
+    type: object
+  matchingDTO.AttributeDef:
+    properties:
+      key:
+        type: string
+      label:
+        type: string
+      source:
+        enum:
+        - profile
+        - application
+        - phase
+        - survey
+        type: string
+      type:
+        enum:
+        - category
+        - multi
+        - level
+        - number
+        - language
+        type: string
+      values:
+        items:
+          $ref: '#/definitions/matchingDTO.AttributeValue'
+        type: array
+    type: object
+  matchingDTO.AttributeValue:
+    properties:
+      count:
+        type: integer
+      label:
+        type: string
+      value:
+        type: string
+    type: object
+  matchingDTO.Constraint:
+    properties:
+      active:
+        type: boolean
+      attributeKey:
+        type: string
+      createdAt:
+        type: string
+      every:
+        description: Every means every member must match. Min and Max are null then.
+        type: boolean
+      hard:
+        type: boolean
+      id:
+        type: string
+      max:
+        type: integer
+      min:
+        type: integer
+      operator:
+        enum:
+        - eq
+        - neq
+        - gte
+        - lte
+        - in
+        - inList
+        type: string
+      origin:
+        description: Origin is read on create only and never changes afterwards.
+        enum:
+        - project
+        - matching
+        type: string
+      source:
+        description: Source is read on create only, like Origin. Empty means manual.
+        enum:
+        - manual
+        - import
+        type: string
+      teamIds:
+        items:
+          type: string
+        type: array
+      value:
+        description: Value is the compared value, or the value list id for inList.
+          Empty for in.
+        type: string
+      values:
+        description: Values are the accepted values of in, empty for every other operator.
+        items:
+          type: string
+        type: array
+      weight:
+        type: integer
+    type: object
+  matchingDTO.ConstraintInput:
+    properties:
+      active:
+        type: boolean
+      attributeKey:
+        type: string
+      every:
+        description: Every means every member must match. Min and Max are null then.
+        type: boolean
+      hard:
+        type: boolean
+      max:
+        type: integer
+      min:
+        type: integer
+      operator:
+        enum:
+        - eq
+        - neq
+        - gte
+        - lte
+        - in
+        - inList
+        type: string
+      origin:
+        description: Origin is read on create only and never changes afterwards.
+        enum:
+        - project
+        - matching
+        type: string
+      source:
+        description: Source is read on create only, like Origin. Empty means manual.
+        enum:
+        - manual
+        - import
+        type: string
+      teamIds:
+        items:
+          type: string
+        type: array
+      value:
+        description: Value is the compared value, or the value list id for inList.
+          Empty for in.
+        type: string
+      values:
+        description: Values are the accepted values of in, empty for every other operator.
+        items:
+          type: string
+        type: array
+      weight:
+        type: integer
+    type: object
+  matchingDTO.Diagnosis:
+    properties:
+      feasible:
+        type: boolean
+      issues:
+        items:
+          $ref: '#/definitions/matchingDTO.DiagnosisIssue'
+        type: array
+    type: object
+  matchingDTO.DiagnosisIssue:
+    properties:
+      constraintId:
+        type: string
+      kind:
+        type: string
+      message:
+        type: string
+      teamId:
+        type: string
+    type: object
+  matchingDTO.Exclusion:
+    properties:
+      courseParticipationId:
+        type: string
+      teamId:
+        type: string
+    type: object
+  matchingDTO.MailTemplate:
+    properties:
+      content:
+        type: string
+      subject:
+        type: string
+    type: object
+  matchingDTO.MatchingConfig:
+    properties:
+      cardAttributes:
+        items:
+          type: string
+        type: array
+      changeMail:
+        $ref: '#/definitions/matchingDTO.MailTemplate'
+      constraintWeight:
+        type: integer
+      levelSource:
+        enum:
+        - assessment
+        - application
+        - none
+        type: string
+      lotSeed:
+        type: integer
+      preferenceMode:
+        enum:
+        - none
+        - top_k
+        - all
+        type: string
+      preferenceWeight:
+        type: integer
+      publishMail:
+        $ref: '#/definitions/matchingDTO.MailTemplate'
+      seatPriority:
+        enum:
+        - level
+        - lot
+        type: string
+      showWaitlistPosition:
+        type: boolean
+      skillsEnabled:
+        type: boolean
+      surveyEnabled:
+        type: boolean
+      timeLimitSeconds:
+        type: integer
+      topK:
+        type: integer
+      updatedAt:
+        type: string
+      waitlistAllowed:
+        type: boolean
+    type: object
+  matchingDTO.MatchingConfigInput:
+    properties:
+      cardAttributes:
+        items:
+          type: string
+        type: array
+      changeMail:
+        $ref: '#/definitions/matchingDTO.MailTemplate'
+      constraintWeight:
+        type: integer
+      levelSource:
+        enum:
+        - assessment
+        - application
+        - none
+        type: string
+      preferenceMode:
+        enum:
+        - none
+        - top_k
+        - all
+        type: string
+      preferenceWeight:
+        type: integer
+      publishMail:
+        $ref: '#/definitions/matchingDTO.MailTemplate'
+      seatPriority:
+        enum:
+        - level
+        - lot
+        type: string
+      showWaitlistPosition:
+        type: boolean
+      skillsEnabled:
+        type: boolean
+      surveyEnabled:
+        type: boolean
+      timeLimitSeconds:
+        type: integer
+      topK:
+        type: integer
+      waitlistAllowed:
+        type: boolean
+    type: object
+  matchingDTO.MatchingStudent:
+    properties:
+      attributes:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        type: object
+      courseParticipationId:
+        type: string
+      email:
+        type: string
+      firstName:
+        type: string
+      gender:
+        type: string
+      lastName:
+        type: string
+      level:
+        type: integer
+      nationality:
+        type: string
+      preferences:
+        items:
+          $ref: '#/definitions/matchingDTO.TeamPreference'
+        type: array
+      semester:
+        type: integer
+      studentId:
+        type: string
+      studyDegree:
+        type: string
+      studyProgram:
+        type: string
+      surveySubmitted:
+        type: boolean
+    type: object
+  matchingDTO.MatchingTeam:
+    properties:
+      id:
+        type: string
+      maxSize:
+        type: integer
+      minSize:
+        type: integer
+      name:
+        type: string
+    type: object
+  matchingDTO.MyPlacement:
+    properties:
+      published:
+        type: boolean
+      status:
+        enum:
+        - team
+        - waitlist
+        - none
+        type: string
+      surveyEnabled:
+        type: boolean
+      team:
+        $ref: '#/definitions/matchingDTO.PlacementTeam'
+      waitlistPosition:
+        description: WaitlistPosition and WaitlistTotal are null when the phase hides
+          waitlist positions.
+        type: integer
+      waitlistTotal:
+        type: integer
+    type: object
+  matchingDTO.Op:
+    properties:
+      courseParticipationId:
+        type: string
+      courseParticipationIds:
+        items:
+          type: string
+        type: array
+      excluded:
+        type: boolean
+      locked:
+        type: boolean
+      position:
+        type: integer
+      scope:
+        enum:
+        - unlocked
+        - saved
+        type: string
+      teamId:
+        type: string
+      type:
+        enum:
+        - move
+        - waitlist
+        - lock
+        - exclude
+        - reset
+        type: string
+    type: object
+  matchingDTO.OpsRequest:
+    properties:
+      ops:
+        items:
+          $ref: '#/definitions/matchingDTO.Op'
+        type: array
+    type: object
+  matchingDTO.OpsResponse:
+    properties:
+      exclusions:
+        items:
+          $ref: '#/definitions/matchingDTO.Exclusion'
+        type: array
+      placements:
+        items:
+          $ref: '#/definitions/matchingDTO.Placement'
+        type: array
+      unpublishedChanges:
+        type: integer
+      unsavedChanges:
+        type: integer
+      version:
+        type: integer
+    type: object
+  matchingDTO.Placement:
+    properties:
+      changeSource:
+        enum:
+        - manual
+        - run
+        - migration
+        type: string
+      changedBy:
+        description: ChangedBy is the name of whoever made the last change by hand,
+          null for runs and the migration.
+        type: string
+      courseParticipationId:
+        type: string
+      locked:
+        type: boolean
+      teamId:
+        type: string
+      waitlistManual:
+        type: boolean
+      waitlistPosition:
+        type: integer
+    type: object
+  matchingDTO.PlacementMember:
+    properties:
+      firstName:
+        type: string
+      lastName:
+        type: string
+    type: object
+  matchingDTO.PlacementTeam:
+    properties:
+      id:
+        type: string
+      members:
+        items:
+          $ref: '#/definitions/matchingDTO.PlacementMember'
+        type: array
+      name:
+        type: string
+    type: object
+  matchingDTO.PublishPreview:
+    properties:
+      changedTeam:
+        type: integer
+      firstPublish:
+        type: boolean
+      mails:
+        description: Mails counts the emails a publish with mails on would send now,
+          failed ones from before included.
+        type: integer
+      newlyPlaced:
+        type: integer
+      removed:
+        type: integer
+      removedButPassed:
+        items:
+          type: string
+        type: array
+      unchanged:
+        type: integer
+      unplaced:
+        type: integer
+      unsavedChanges:
+        type: integer
+      waitlisted:
+        type: integer
+    type: object
+  matchingDTO.PublishRequest:
+    properties:
+      sendMail:
+        type: boolean
+    type: object
+  matchingDTO.PublishResult:
+    properties:
+      mailFailures:
+        type: integer
+      mailed:
+        type: integer
+      passed:
+        type: integer
+      publishedAt:
+        type: string
+    type: object
+  matchingDTO.RunStats:
+    properties:
+      assigned:
+        type: integer
+      hardViolations:
+        type: integer
+      rankHistogram:
+        items:
+          type: integer
+        type: array
+      softPenalty:
+        type: number
+      unassigned:
+        type: integer
+      waitlisted:
+        type: integer
+    type: object
+  matchingDTO.RunStatus:
+    properties:
+      diagnosis:
+        $ref: '#/definitions/matchingDTO.Diagnosis'
+      error:
+        type: string
+      finishedAt:
+        type: string
+      id:
+        type: string
+      progress:
+        type: number
+      proposal:
+        items:
+          $ref: '#/definitions/matchingDTO.Placement'
+        type: array
+      stale:
+        type: boolean
+      startVersion:
+        type: integer
+      startedAt:
+        type: string
+      startedBy:
+        $ref: '#/definitions/matchingDTO.Actor'
+      state:
+        enum:
+        - running
+        - done
+        - failed
+        - cancelled
+        - applied
+        - discarded
+        type: string
+      stats:
+        $ref: '#/definitions/matchingDTO.RunStats'
+      violations:
+        items:
+          $ref: '#/definitions/matchingDTO.Violation'
+        type: array
+    type: object
+  matchingDTO.SaveResult:
+    properties:
+      allocations:
+        type: integer
+      lastSavedAt:
+        type: string
+      savedVersion:
+        type: integer
+      waitlist:
+        type: integer
+    type: object
+  matchingDTO.TeamPreference:
+    properties:
+      rank:
+        type: integer
+      teamId:
+        type: string
+    type: object
+  matchingDTO.ValueList:
+    properties:
+      attributeKey:
+        enum:
+        - nationality
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      values:
+        items:
+          type: string
+        type: array
+    type: object
+  matchingDTO.ValueListInput:
+    properties:
+      attributeKey:
+        enum:
+        - nationality
+        type: string
+      name:
+        type: string
+      values:
+        items:
+          type: string
+        type: array
+    type: object
+  matchingDTO.Violation:
+    properties:
+      constraintId:
+        type: string
+      count:
+        type: integer
+      hard:
+        type: boolean
+      max:
+        type: integer
+      min:
+        type: integer
+      teamId:
+        type: string
+    type: object
+  matchingDTO.WaitlistCloseResult:
+    properties:
+      failed:
+        type: integer
+    type: object
+  matchingDTO.WaitlistEntry:
+    properties:
+      courseParticipationId:
+        type: string
+      manuallyMoved:
+        type: boolean
+      position:
+        type: integer
+    type: object
+  matchingDTO.Workspace:
+    properties:
+      attributes:
+        items:
+          $ref: '#/definitions/matchingDTO.AttributeDef'
+        type: array
+      config:
+        $ref: '#/definitions/matchingDTO.MatchingConfig'
+      constraints:
+        items:
+          $ref: '#/definitions/matchingDTO.Constraint'
+        type: array
+      constraintsChangedAt:
+        type: string
+      exclusions:
+        items:
+          $ref: '#/definitions/matchingDTO.Exclusion'
+        type: array
+      lastPublishedAt:
+        type: string
+      lastRunAt:
+        type: string
+      lastSavedAt:
+        type: string
+      placements:
+        items:
+          $ref: '#/definitions/matchingDTO.Placement'
+        type: array
+      presence:
+        items:
+          $ref: '#/definitions/matchingDTO.Actor'
+        type: array
+      published:
+        type: boolean
+      run:
+        $ref: '#/definitions/matchingDTO.RunStatus'
+      savedVersion:
+        type: integer
+      students:
+        items:
+          $ref: '#/definitions/matchingDTO.MatchingStudent'
+        type: array
+      teams:
+        items:
+          $ref: '#/definitions/matchingDTO.MatchingTeam'
+        type: array
+      unpublishedChanges:
+        type: integer
+      unsavedChanges:
+        type: integer
+      valueLists:
+        items:
+          $ref: '#/definitions/matchingDTO.ValueList'
+        type: array
+      version:
+        type: integer
+    type: object
   promptTypes.Person:
     properties:
       email:
@@ -57,35 +756,6 @@ definitions:
           UniversityLogin is the person's username for university systems and services.
           It is empty when the source does not provide it.
         type: string
-    type: object
-  promptTypes.Team:
-    properties:
-      id:
-        description: |-
-          ID is the unique identifier for the team.
-          The uuid.UUID type ensures type safety and automatic validation during JSON unmarshaling.
-        type: string
-      members:
-        description: |-
-          Members contains the list of students who are part of this team.
-          These are the primary participants who will be working together on team activities.
-        items:
-          $ref: '#/definitions/promptTypes.Person'
-        type: array
-      name:
-        description: |-
-          Name is the display name of the team, used for identification and communication.
-          This could be assigned automatically (e.g., "Team 1") or chosen by team members.
-        type: string
-      tutors:
-        description: |-
-          Tutors contains the list of tutors, coaches, or teaching assistants assigned to guide this team.
-          Tutors provide mentorship, feedback, and academic support to the team members.
-        items:
-          $ref: '#/definitions/promptTypes.Person'
-        type: array
-    required:
-    - name
     type: object
   skillDTO.CreateSkillsRequest:
     properties:
@@ -154,17 +824,38 @@ definitions:
     properties:
       deadline:
         type: string
+      preferenceMode:
+        description: PreferenceMode is none, top_k (rank exactly min(topK, teams)
+          teams) or all (rank every team).
+        enum:
+        - none
+        - top_k
+        - all
+        type: string
       skills:
         items:
           $ref: '#/definitions/skillDTO.Skill'
         type: array
+      skillsEnabled:
+        type: boolean
       teams:
         items:
-          $ref: '#/definitions/promptTypes.Team'
+          $ref: '#/definitions/surveyDTO.SurveyTeam'
         type: array
+      topK:
+        type: integer
     type: object
   surveyDTO.SurveyStatistics:
     properties:
+      preferenceMode:
+        description: |-
+          PreferenceMode and TopK tell how to read the team statistics: with top_k a team nobody ranked
+          has no average, and with none there are no preferences at all.
+        enum:
+        - none
+        - top_k
+        - all
+        type: string
       respondentCount:
         type: integer
       skillDistributionStatistics:
@@ -175,6 +866,17 @@ definitions:
         items:
           $ref: '#/definitions/surveyDTO.TeamPopularityStats'
         type: array
+      topK:
+        type: integer
+    type: object
+  surveyDTO.SurveyTeam:
+    properties:
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
     type: object
   surveyDTO.SurveyTimeframe:
     properties:
@@ -205,6 +907,12 @@ definitions:
     type: object
   teamDTO.CreateTeamsRequest:
     properties:
+      description:
+        type: string
+      maxSize:
+        type: integer
+      minSize:
+        type: integer
       teamNames:
         items:
           type: string
@@ -223,6 +931,87 @@ definitions:
         additionalProperties:
           $ref: '#/definitions/teamDTO.StudentName'
         type: object
+    type: object
+  teamDTO.Team:
+    properties:
+      description:
+        type: string
+      id:
+        description: |-
+          ID is the unique identifier for the team.
+          The uuid.UUID type ensures type safety and automatic validation during JSON unmarshaling.
+        type: string
+      maxSize:
+        type: integer
+      members:
+        description: |-
+          Members contains the list of students who are part of this team.
+          These are the primary participants who will be working together on team activities.
+        items:
+          $ref: '#/definitions/promptTypes.Person'
+        type: array
+      minSize:
+        type: integer
+      name:
+        description: |-
+          Name is the display name of the team, used for identification and communication.
+          This could be assigned automatically (e.g., "Team 1") or chosen by team members.
+        type: string
+      tutors:
+        description: |-
+          Tutors contains the list of tutors, coaches, or teaching assistants assigned to guide this team.
+          Tutors provide mentorship, feedback, and academic support to the team members.
+        items:
+          $ref: '#/definitions/promptTypes.Person'
+        type: array
+    required:
+    - name
+    type: object
+  teamDTO.TeamImportError:
+    properties:
+      line:
+        type: integer
+      message:
+        type: string
+    type: object
+  teamDTO.TeamImportProject:
+    properties:
+      constraints:
+        items:
+          $ref: '#/definitions/matchingDTO.ConstraintInput'
+        type: array
+      exists:
+        type: boolean
+      line:
+        type: integer
+      name:
+        type: string
+    type: object
+  teamDTO.TeamImportRequest:
+    properties:
+      csv:
+        type: string
+    type: object
+  teamDTO.TeamImportResult:
+    properties:
+      constraints:
+        type: integer
+      created:
+        type: integer
+      errors:
+        items:
+          $ref: '#/definitions/teamDTO.TeamImportError'
+        type: array
+      projects:
+        items:
+          $ref: '#/definitions/teamDTO.TeamImportProject'
+        type: array
+      updated:
+        type: integer
+      warnings:
+        items:
+          $ref: '#/definitions/teamDTO.TeamImportError'
+        type: array
     type: object
   teamDTO.Tutor:
     properties:
@@ -250,60 +1039,20 @@ definitions:
     type: object
   teamDTO.UpdateTeamRequest:
     properties:
+      description:
+        type: string
+      maxSize:
+        type: integer
+      minSize:
+        type: integer
       newTeamName:
         type: string
     type: object
-  teaseDTO.Allocation:
+  utils.ErrorResponse:
     properties:
-      projectId:
+      error:
+        example: Something went wrong
         type: string
-      students:
-        items:
-          type: string
-        type: array
-    type: object
-  teaseDTO.TeaseSaveRequest:
-    properties:
-      algorithmType:
-        type: string
-      allocations:
-        items:
-          $ref: '#/definitions/teaseDTO.Allocation'
-        type: array
-      constraints:
-        type: object
-      lockedStudents:
-        type: object
-    type: object
-  teaseDTO.TeaseWorkspace:
-    properties:
-      algorithmType:
-        type: string
-      allocationsDraft:
-        type: object
-      constraints:
-        type: object
-      coursePhaseId:
-        type: string
-      lastExportedAt:
-        type: string
-      lastSavedAt:
-        type: string
-      lockedStudents:
-        type: object
-      updatedBy:
-        type: string
-    type: object
-  teaseDTO.TeaseWorkspaceRequest:
-    properties:
-      algorithmType:
-        type: string
-      allocationsDraft:
-        type: object
-      constraints:
-        type: object
-      lockedStudents:
-        type: object
     type: object
 externalDocs:
   description: PROMPT Documentation
@@ -317,7 +1066,8 @@ info:
 paths:
   /course_phase/{coursePhaseID}/allocation:
     get:
-      description: Get all team allocations for a course phase
+      description: Get all team allocations for a course phase. Students get only
+        their own published one.
       parameters:
       - description: Course Phase UUID
         in: path
@@ -336,21 +1086,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get all allocations
@@ -379,40 +1123,32 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Remove a participant's team allocation
       tags:
       - allocation
     get:
-      description: Get the team allocation for a specific course participation
+      description: 'Get the team allocation for a specific course participation: the
+        saved one, or the published one for students, who may only ask for their own.
+        Without a team, teamAllocation is null.'
       parameters:
       - description: Course Phase UUID
         in: path
@@ -434,27 +1170,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get allocation by course participation ID
@@ -492,44 +1216,833 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "413":
           description: Request Entity Too Large
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "502":
           description: Bad Gateway
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Assign a participant to a team
       tags:
       - allocation
+  /course_phase/{coursePhaseID}/matching/attributes:
+    get:
+      description: The student attributes constraints can use, with the values present
+        in the phase.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/matchingDTO.AttributeDef'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the attribute catalog
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/config:
+    get:
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.MatchingConfig'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the matching configuration
+      tags:
+      - matching
+    put:
+      consumes:
+      - application/json
+      description: Changes that affect the matching make a finished proposal stale.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Matching configuration
+        in: body
+        name: config
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.MatchingConfigInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.MatchingConfig'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Update the matching configuration
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/constraints:
+    get:
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/matchingDTO.Constraint'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: List the matching constraints
+      tags:
+      - matching
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Constraint
+        in: body
+        name: constraint
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.ConstraintInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/matchingDTO.Constraint'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Create a matching constraint
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/constraints/{constraintID}:
+    delete:
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Constraint UUID
+        in: path
+        name: constraintID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Delete a matching constraint
+      tags:
+      - matching
+    put:
+      consumes:
+      - application/json
+      description: The origin of a constraint never changes.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Constraint UUID
+        in: path
+        name: constraintID
+        required: true
+        type: string
+      - description: Constraint
+        in: body
+        name: constraint
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.ConstraintInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.Constraint'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Update a matching constraint
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/events:
+    get:
+      description: 'Server-sent events: hello, ops, workspace, presence, run, saved
+        and published.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: event stream
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Stream matching events
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/me:
+    get:
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.MyPlacement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the caller's published placement
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/ops:
+    post:
+      consumes:
+      - application/json
+      description: Applies the ops in one transaction under one new workspace version.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Ops
+        in: body
+        name: ops
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.OpsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.OpsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Change the matching draft
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/publish:
+    post:
+      consumes:
+      - application/json
+      description: Students see the saved state, students whose placement changed
+        get a mail and students in a team pass the phase.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Publish options
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.PublishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.PublishResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: code unsaved_changes
+          schema:
+            $ref: '#/definitions/matching.conflictResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Publish the saved team allocation
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/publish/preview:
+    get:
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.PublishPreview'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Preview a publish
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/run:
+    delete:
+      description: Cancels a running run, or discards the proposal of a finished one.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.RunStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Cancel or discard the matching run
+      tags:
+      - matching
+    get:
+      description: Returns null when the phase has no run since the service started.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.RunStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the latest matching run
+      tags:
+      - matching
+    post:
+      description: Solves the current draft in the background. Progress and the result
+        arrive as run events.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/matchingDTO.RunStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Start a matching run
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/run/apply:
+    post:
+      consumes:
+      - application/json
+      description: Students changed by hand since the run started keep their place.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Run to apply
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.ApplyRunRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.ApplyResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: code stale, or the run has no proposal
+          schema:
+            $ref: '#/definitions/matching.conflictResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Apply the matching proposal
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/save:
+    post:
+      description: Copies the draft into the allocations and the waitlist. Students
+        do not see it before publishing.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.SaveResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Save the matching draft
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/value-lists:
+    get:
+      description: Named lists of values, like countries, that inList constraints
+        refer to.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/matchingDTO.ValueList'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: List the matching value lists
+      tags:
+      - matching
+    post:
+      consumes:
+      - application/json
+      description: The values are two-letter ISO 3166 country codes. Names are unique
+        per phase, ignoring case.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Value list
+        in: body
+        name: valueList
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.ValueListInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/matchingDTO.ValueList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Create a matching value list
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/value-lists/{valueListID}:
+    delete:
+      description: 'A list that a constraint uses cannot be deleted: 409 with code
+        in_use and a message naming the projects.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Value list UUID
+        in: path
+        name: valueListID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: code in_use
+          schema:
+            $ref: '#/definitions/matching.conflictResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Delete a matching value list
+      tags:
+      - matching
+    put:
+      consumes:
+      - application/json
+      description: New values apply to every constraint that uses the list and make
+        a proposal stale.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Value list UUID
+        in: path
+        name: valueListID
+        required: true
+        type: string
+      - description: Value list
+        in: body
+        name: valueList
+        required: true
+        schema:
+          $ref: '#/definitions/matchingDTO.ValueListInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.ValueList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Update a matching value list
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/waitlist:
+    get:
+      description: The saved waitlist of the phase's participants, ordered by position.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/matchingDTO.WaitlistEntry'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the saved waitlist
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/waitlist/close:
+    post:
+      description: Every student on the saved waitlist gets the pass status "failed".
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.WaitlistCloseResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Close the waitlist
+      tags:
+      - matching
+  /course_phase/{coursePhaseID}/matching/workspace:
+    get:
+      description: Config, teams, constraints, students, the draft, the latest run
+        and who is editing.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/matchingDTO.Workspace'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the matching workspace
+      tags:
+      - matching
   /course_phase/{coursePhaseID}/skill:
     get:
       description: Get all skills for a course phase
@@ -551,15 +2064,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get all skills
@@ -589,15 +2098,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Create new skills
@@ -625,15 +2130,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Delete skill
@@ -668,15 +2169,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Update skill
@@ -701,15 +2198,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get student survey responses
@@ -718,7 +2211,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create or update the authenticated student's survey answers
+      description: Create or update the authenticated student's survey answers. What
+        they must contain follows the phase's preference mode and skills setting.
       parameters:
       - description: Course Phase UUID
         in: path
@@ -739,15 +2233,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Submit survey responses
@@ -755,8 +2249,8 @@ paths:
       - survey
   /course_phase/{coursePhaseID}/survey/form:
     get:
-      description: Get available survey data (teams, skills, and deadline) for a course
-        phase
+      description: Get available survey data (teams, skills, deadline and what to
+        answer) for a course phase. 404 when the survey is off.
       parameters:
       - description: Course Phase UUID
         in: path
@@ -773,15 +2267,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get survey form
@@ -807,15 +2301,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get survey statistics
@@ -840,15 +2330,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get survey timeframe
@@ -878,15 +2364,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Set survey timeframe
@@ -894,7 +2376,9 @@ paths:
       - survey
   /course_phase/{coursePhaseID}/team:
     get:
-      description: Get all teams for a course phase
+      description: |-
+        Get all teams for a course phase
+        Students see only their own team, with the members of the last publish. Everyone else sees every team with the saved members.
       parameters:
       - description: Course Phase UUID
         in: path
@@ -909,27 +2393,21 @@ paths:
           schema:
             additionalProperties:
               items:
-                $ref: '#/definitions/promptTypes.Team'
+                $ref: '#/definitions/teamDTO.Team'
               type: array
             type: object
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get all teams
@@ -938,14 +2416,15 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create one or more new teams for a course phase
+      description: Create one or more new teams for a course phase, optionally all
+        with the same hard size bounds and description
       parameters:
       - description: Course Phase UUID
         in: path
         name: coursePhaseID
         required: true
         type: string
-      - description: Team names to create
+      - description: Team names to create and their sizes
         in: body
         name: request
         required: true
@@ -959,15 +2438,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Create new teams
@@ -975,7 +2454,8 @@ paths:
       - team
   /course_phase/{coursePhaseID}/team/{teamID}:
     delete:
-      description: Delete a team by its ID
+      description: Delete a team by its ID. A team with saved or published members
+        cannot be deleted (409).
       parameters:
       - description: Course Phase UUID
         in: path
@@ -995,22 +2475,27 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Delete team
       tags:
       - team
     get:
-      description: Get a specific team by its ID
+      description: Get a specific team by its ID. Students only get it once the allocation
+        is published.
       parameters:
       - description: Course Phase UUID
         in: path
@@ -1028,25 +2513,23 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/promptTypes.Team'
+            $ref: '#/definitions/teamDTO.Team'
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get team by ID
@@ -1055,7 +2538,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: Update a team name
+      description: Replace a team's name and hard size bounds, and its description
+        when given. A missing size clears it.
       parameters:
       - description: Course Phase UUID
         in: path
@@ -1067,7 +2551,7 @@ paths:
         name: teamID
         required: true
         type: string
-      - description: New team name
+      - description: New team name and sizes
         in: body
         name: request
         required: true
@@ -1081,18 +2565,73 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Update team
+      tags:
+      - team
+  /course_phase/{coursePhaseID}/team/import:
+    post:
+      consumes:
+      - application/json
+      description: 'The format is documented in docs/user/team_allocation_projects.md:
+        a name column, optional description, min_size and max_size, and constraint
+        columns like gender, ~study_program, question:<title>, skill:<name>, skills
+        or country_list, each with an optional "<column> count". Projects are matched
+        by name, ignoring case. An import replaces the constraints an earlier import
+        set for a project, constraints added by hand stay. Any row error writes nothing;
+        errors and warnings carry their line.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Only validate
+        in: query
+        name: dryRun
+        type: boolean
+      - description: CSV content
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/teamDTO.TeamImportRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/teamDTO.TeamImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Import teams from a CSV
       tags:
       - team
   /course_phase/{coursePhaseID}/team/student-names:
@@ -1120,15 +2659,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Add student names to allocations
@@ -1157,21 +2696,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "403":
           description: Forbidden
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: List tutor assignments
@@ -1205,15 +2738,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Import tutors
@@ -1239,170 +2772,28 @@ paths:
         "400":
           description: Bad Request
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/utils.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get the caller's tutor record
       tags:
       - team
-  /tease/course_phase/{coursePhaseID}/save:
-    post:
-      consumes:
-      - application/json
-      description: Save the TEASE workspace and replace the published allocation set
-      parameters:
-      - description: Course Phase UUID
-        in: path
-        name: coursePhaseID
-        required: true
-        type: string
-      - description: TEASE workspace and allocations
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/teaseDTO.TeaseSaveRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/teaseDTO.TeaseWorkspace'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "401":
-          description: Unauthorized
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "413":
-          description: Request Entity Too Large
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - ApiKeyAuth: []
-      summary: Publish TEASE allocations
-      tags:
-      - tease
-  /tease/course_phase/{coursePhaseID}/workspace:
-    get:
-      description: Get the persisted TEASE workspace for a course phase
-      parameters:
-      - description: Course Phase UUID
-        in: path
-        name: coursePhaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/teaseDTO.TeaseWorkspace'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - ApiKeyAuth: []
-      summary: Get TEASE workspace
-      tags:
-      - tease
-    put:
-      consumes:
-      - application/json
-      description: Upsert the TEASE workspace snapshot without publishing allocations
-      parameters:
-      - description: Course Phase UUID
-        in: path
-        name: coursePhaseID
-        required: true
-        type: string
-      - description: TEASE workspace
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/teaseDTO.TeaseWorkspaceRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/teaseDTO.TeaseWorkspace'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "401":
-          description: Unauthorized
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "413":
-          description: Request Entity Too Large
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - ApiKeyAuth: []
-      summary: Save TEASE workspace draft
-      tags:
-      - tease
 securityDefinitions:
   ApiKeyAuth:
     description: 'Bearer token authentication. Use format: Bearer {token}'

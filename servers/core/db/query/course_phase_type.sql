@@ -159,7 +159,7 @@ INSERT INTO
 VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: CreateRequiredApplicationAnswers :exec
-INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification)
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
 VALUES (gen_random_uuid(),
         $1,
         'applicationAnswers',
@@ -224,7 +224,8 @@ VALUES (gen_random_uuid(),
               }
             ]
           }
-        }'::jsonb);
+        }'::jsonb,
+        $2);
 
 -- name: InsertCourseProvidedApplicationAnswers :exec
 INSERT INTO course_phase_type_participation_provided_output_dto (id, course_phase_type_id, dto_name, version_number,
@@ -325,7 +326,7 @@ VALUES (gen_random_uuid(),
         }'::jsonb);
 
 -- name: CreateRequiredDevices :exec
-INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification)
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
 VALUES (gen_random_uuid(),
         $1,
         'devices',
@@ -340,7 +341,18 @@ VALUES (gen_random_uuid(),
               "AppleWatch"
             ]
           }
-        }'::jsonb);
+        }'::jsonb,
+        $2);
+
+-- name: CreateRequiredScore :exec
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
+VALUES (gen_random_uuid(),
+        $1,
+        'score',
+        '{
+          "type": "integer"
+        }'::jsonb,
+        $2);
 
 -- name: InsertProvidedOutputDevices :exec
 INSERT INTO course_phase_type_participation_provided_output_dto (id, course_phase_type_id, dto_name, version_number,
@@ -522,7 +534,7 @@ VALUES (gen_random_uuid(),
         }'::jsonb);
 
 -- name: InsertAssessmentScoreRequiredInput :exec
-INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification)
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
 VALUES (gen_random_uuid(),
         $1,
         'scoreLevel',
@@ -535,4 +547,5 @@ VALUES (gen_random_uuid(),
             "good",
             "veryGood"
           ]
-        }'::jsonb);
+        }'::jsonb,
+        $2);

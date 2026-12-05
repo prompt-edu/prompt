@@ -19,6 +19,7 @@ import (
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -92,7 +93,7 @@ func (suite *TeamRouterTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn)
+	suite.teamService = NewTeamsService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
 	testMiddleware := func(allowedRoles ...string) gin.HandlerFunc {
@@ -221,15 +222,28 @@ func (suite *TeamRouterTestSuite) TestUpdateTeamNameInvalidID() {
 }
 
 func (suite *TeamRouterTestSuite) TestDeleteTeam() {
-	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02"
-	teamID := "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+	coursePhaseID := uuid.New()
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Team Omega"}, coursePhaseID, nil, nil, ""))
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, coursePhaseID, false)
+	suite.Require().NoError(err)
 
-	req, _ := http.NewRequest("DELETE", "/api/course_phase/"+coursePhaseID+"/team/"+teamID, nil)
+	req, _ := http.NewRequest("DELETE", "/api/course_phase/"+coursePhaseID.String()+"/team/"+teams[0].ID.String(), nil)
 	resp := httptest.NewRecorder()
 
 	suite.router.ServeHTTP(resp, req)
 
 	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+}
+
+func (suite *TeamRouterTestSuite) TestDeleteTeamWithSavedMembersConflicts() {
+	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02"
+	req, _ := http.NewRequest("DELETE", "/api/course_phase/"+coursePhaseID+"/team/"+teamBetaID, nil)
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+
+	assert.Equal(suite.T(), http.StatusConflict, resp.Code)
+	assert.JSONEq(suite.T(), `{"error":"team has saved or published members"}`, resp.Body.String())
 }
 
 func (suite *TeamRouterTestSuite) TestDeleteTeamInvalidID() {
@@ -378,7 +392,7 @@ func (suite *TeamRouterTestSuite) TestTutorOfSeveralTeamsSeesEachOfThem() {
 }
 
 func (suite *TeamRouterTestSuite) TestTeamsListATutorUnderEachTeamTheyLead() {
-	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02"))
+	teams, err := suite.teamService.GetAllTeams(suite.suiteCtx, uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02"), false)
 	assert.NoError(suite.T(), err)
 
 	leadTeams := make([]string, 0)
@@ -609,4 +623,62 @@ func (suite *TeamRouterTestSuite) TestGetMyTutorNotFoundForNonTutor() {
 
 		assert.Equal(suite.T(), http.StatusNotFound, resp.Code, "login %q", login)
 	}
+}
+
+func (suite *TeamRouterTestSuite) TestStudentsSeeTheirTeamOnlyOncePublished() {
+	coursePhaseID, teamID, studentID := uuid.New(), uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		_, err := suite.teamService.conn.Exec(suite.suiteCtx, sql, args...)
+		suite.Require().NoError(err)
+	}
+	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'Apollo', $2)`, teamID, coursePhaseID)
+	exec(`INSERT INTO allocations (id, course_participation_id, team_id, course_phase_id, student_first_name, student_last_name)
+		VALUES ($1, $2, $3, $4, 'Saved', 'Member')`, uuid.New(), studentID, teamID, coursePhaseID)
+
+	student := suite.routerWith(roleAuthMiddleware(keycloakTokenVerifier.TokenUser{IsStudentOfCourse: true, CourseParticipationID: studentID}))
+	get := func(router *gin.Engine, path string) *httptest.ResponseRecorder {
+		req, _ := http.NewRequest("GET", "/api/course_phase/"+coursePhaseID.String()+"/team"+path, nil)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		return resp
+	}
+	members := func(resp *httptest.ResponseRecorder) map[string][]string {
+		suite.Require().Equal(http.StatusOK, resp.Code)
+		var body struct {
+			Teams []teamDTO.Team `json:"teams"`
+		}
+		suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &body))
+		names := map[string][]string{}
+		for _, team := range body.Teams {
+			names[team.Name] = []string{}
+			for _, member := range team.Members {
+				names[team.Name] = append(names[team.Name], member.FirstName)
+			}
+		}
+		return names
+	}
+
+	otherTeamID := uuid.New()
+	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'Zeus', $2)`, otherTeamID, coursePhaseID)
+
+	suite.Empty(members(get(student, "")), "nothing is published yet")
+	suite.Equal(http.StatusNotFound, get(student, "/"+teamID.String()).Code)
+	suite.Equal(map[string][]string{"Apollo": {"Saved"}, "Zeus": {}}, members(get(suite.router, "")), "lecturers see the saved state")
+
+	exec(`INSERT INTO matching_workspace (course_phase_id, published) VALUES ($1, TRUE)`, coursePhaseID)
+	exec(`INSERT INTO published_placement (course_phase_id, course_participation_id, team_id, student_first_name, student_last_name)
+		VALUES ($1, $2, $3, 'Published', 'Member'), ($1, $4, $5, 'Other', 'Student')`, coursePhaseID, studentID, teamID, uuid.New(), otherTeamID)
+
+	suite.Equal(map[string][]string{"Apollo": {"Published"}}, members(get(student, "")), "students see their own team only")
+	suite.Equal(http.StatusOK, get(student, "/"+teamID.String()).Code)
+}
+
+func (suite *TeamRouterTestSuite) TestCreateTeamsRejectsAnEmptyName() {
+	body, _ := json.Marshal(teamDTO.CreateTeamsRequest{TeamNames: []string{""}})
+	req, _ := http.NewRequest("POST", "/api/course_phase/"+uuid.NewString()+"/team", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+	assert.Contains(suite.T(), resp.Body.String(), "between 1 and 200 characters")
 }

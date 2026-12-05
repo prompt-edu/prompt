@@ -1,6 +1,7 @@
 package coursePhaseDeletion
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
@@ -10,15 +11,22 @@ import (
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 )
 
-type CoursePhaseDeletionService struct {
-	queries db.Queries
-	conn    *pgxpool.Pool
+// matchingRuns drops the phase's matching run, which the matching keeps in memory.
+type matchingRuns interface {
+	ForgetPhase(coursePhaseID uuid.UUID)
 }
 
-func NewCoursePhaseDeletionService(queries db.Queries, conn *pgxpool.Pool) *CoursePhaseDeletionService {
+type CoursePhaseDeletionService struct {
+	queries  db.Queries
+	conn     *pgxpool.Pool
+	matching matchingRuns
+}
+
+func NewCoursePhaseDeletionService(queries db.Queries, conn *pgxpool.Pool, matching matchingRuns) *CoursePhaseDeletionService {
 	return &CoursePhaseDeletionService{
-		queries: queries,
-		conn:    conn,
+		queries:  queries,
+		conn:     conn,
+		matching: matching,
 	}
 }
 
@@ -51,9 +59,29 @@ func (s *CoursePhaseDeletionService) HandleCoursePhaseDeletion(c *gin.Context, c
 	if err := qtx.DeleteTeaseWorkspaceByCoursePhase(ctx, coursePhaseID); err != nil {
 		return fmt.Errorf("failed to delete tease workspace for course phase %s: %w", coursePhaseID, err)
 	}
+	matchingDeletes := []struct {
+		name   string
+		delete func(ctx context.Context, coursePhaseID uuid.UUID) error
+	}{
+		{"matching config", qtx.DeleteMatchingConfigByCoursePhase},
+		{"matching constraints", qtx.DeleteMatchingConstraintsByCoursePhase},
+		{"matching value lists", qtx.DeleteMatchingValueListsByCoursePhase},
+		{"matching draft", qtx.DeleteMatchingDraftByCoursePhase},
+		{"matching exclusions", qtx.DeleteMatchingExclusionsByCoursePhase},
+		{"matching workspace", qtx.DeleteMatchingWorkspaceByCoursePhase},
+		{"waitlist", qtx.DeleteWaitlistByCoursePhase},
+		{"published placements", qtx.DeletePublishedPlacementsByCoursePhase},
+		{"publish mails", qtx.DeletePublishMailByCoursePhase},
+	}
+	for _, d := range matchingDeletes {
+		if err := d.delete(ctx, coursePhaseID); err != nil {
+			return fmt.Errorf("failed to delete the %s of course phase %s: %w", d.name, coursePhaseID, err)
+		}
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("failed to commit deletion of course phase %s: %w", coursePhaseID, err)
 	}
+	s.matching.ForgetPhase(coursePhaseID)
 	return nil
 }

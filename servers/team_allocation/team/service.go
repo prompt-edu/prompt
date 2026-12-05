@@ -4,16 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt-sdk/tutorscope"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching/matchingDTO"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
 	log "github.com/sirupsen/logrus"
 )
@@ -26,22 +32,51 @@ var (
 	ErrNoTeams             = errors.New("tutor needs at least one team")
 	ErrInvalidTeamForPhase = errors.New("team does not belong to this course phase")
 	ErrTutorNotFound       = errors.New("tutor not found")
+	ErrInvalidTeamSize     = errors.New("team sizes need 0 <= minSize <= maxSize and maxSize >= 1")
+	ErrDescriptionTooLong  = fmt.Errorf("a project description has at most %d characters", MaxDescriptionLength)
+	ErrTeamHasMembers      = errors.New("team has saved or published members")
+	ErrInvalidTeamName     = fmt.Errorf("a project name needs between 1 and %d characters", MaxTeamNameLength)
+	ErrTooManyTeams        = fmt.Errorf("a course phase has at most %d projects", matching.MaxTeamsPerPhase)
 )
 
-type TeamsService struct {
-	queries db.Queries
-	conn    *pgxpool.Pool
+// matchingHooks is what teams need from the matching: a team change makes proposals stale and
+// editors refetch, the CSV import resolves its columns against the catalog and the value lists,
+// and students see a team only once it is published.
+type matchingHooks interface {
+	TeamsChanged(ctx context.Context, coursePhaseID uuid.UUID, affectsMatching bool) error
+	ImportCatalog(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (matching.ImportCatalog, error)
+	ListValueLists(ctx context.Context, coursePhaseID uuid.UUID) ([]matchingDTO.ValueList, error)
+	IsPublished(ctx context.Context, coursePhaseID uuid.UUID) (bool, error)
 }
 
-func NewTeamsService(queries db.Queries, conn *pgxpool.Pool) *TeamsService {
+type TeamsService struct {
+	queries  db.Queries
+	conn     *pgxpool.Pool
+	matching matchingHooks
+}
+
+func NewTeamsService(queries db.Queries, conn *pgxpool.Pool, matching matchingHooks) *TeamsService {
 	return &TeamsService{
-		queries: queries,
-		conn:    conn,
+		queries:  queries,
+		conn:     conn,
+		matching: matching,
 	}
 }
 
-func (s *TeamsService) GetAllTeams(ctx context.Context, coursePhaseID uuid.UUID) ([]promptTypes.Team, error) {
-	dbTeams, err := s.queries.GetTeamsWithMembers(ctx, coursePhaseID)
+// GetAllTeams returns the teams with their saved members, or with the published members for
+// students, who must not see a team before it is published.
+func (s *TeamsService) GetAllTeams(ctx context.Context, coursePhaseID uuid.UUID, published bool) ([]teamDTO.Team, error) {
+	var dbTeams []db.GetTeamsWithMembersRow
+	var err error
+	if published {
+		var rows []db.GetTeamsWithPublishedMembersRow
+		rows, err = s.queries.GetTeamsWithPublishedMembers(ctx, coursePhaseID)
+		for _, row := range rows {
+			dbTeams = append(dbTeams, db.GetTeamsWithMembersRow(row))
+		}
+	} else {
+		dbTeams, err = s.queries.GetTeamsWithMembers(ctx, coursePhaseID)
+	}
 	if err != nil {
 		log.Error("could not get the teams from the database: ", err)
 		return nil, errors.New("could not get the teams from the database")
@@ -54,19 +89,60 @@ func (s *TeamsService) GetAllTeams(ctx context.Context, coursePhaseID uuid.UUID)
 	return dtos, nil
 }
 
-func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID, teamID uuid.UUID) (promptTypes.Team, error) {
+func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID, teamID uuid.UUID) (teamDTO.Team, error) {
 	dbTeam, err := s.queries.GetTeamByCoursePhaseAndTeamID(ctx, db.GetTeamByCoursePhaseAndTeamIDParams{
 		ID:            teamID,
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
 		log.Error("could not get the teams from the database: ", err)
-		return promptTypes.Team{}, fmt.Errorf("could not get the teams from the database: %w", err)
+		return teamDTO.Team{}, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	return teamDTO.GetTeamDTOFromDBModel(dbTeam), nil
 }
 
-func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, coursePhaseID uuid.UUID) error {
+// MaxDescriptionLength bounds a project description, counted in characters.
+const MaxDescriptionLength = 10000
+
+func validateDescription(description string) error {
+	if utf8.RuneCountInString(description) > MaxDescriptionLength {
+		return ErrDescriptionTooLong
+	}
+	return nil
+}
+
+// MaxTeamNameLength bounds a project name, counted in characters.
+const MaxTeamNameLength = 200
+
+func validateTeamName(name string) error {
+	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > MaxTeamNameLength {
+		return ErrInvalidTeamName
+	}
+	return nil
+}
+
+func validateTeamSize(minSize, maxSize *int) error {
+	if (minSize != nil && *minSize < 0) || (maxSize != nil && *maxSize < 1) ||
+		(minSize != nil && maxSize != nil && *minSize > *maxSize) ||
+		// The sizes are stored as INT
+		(minSize != nil && *minSize > math.MaxInt32) || (maxSize != nil && *maxSize > math.MaxInt32) {
+		return ErrInvalidTeamSize
+	}
+	return nil
+}
+
+func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, coursePhaseID uuid.UUID, minSize, maxSize *int, description string) error {
+	if err := validateTeamSize(minSize, maxSize); err != nil {
+		return err
+	}
+	if err := validateDescription(description); err != nil {
+		return err
+	}
+	for _, teamName := range teamNames {
+		if err := validateTeamName(teamName); err != nil {
+			return err
+		}
+	}
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
 		return err
@@ -74,11 +150,22 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 	defer promptSDK.DeferDBRollback(tx, ctx)
 	qtx := s.queries.WithTx(tx)
 
+	existing, err := qtx.GetTeamsByCoursePhaseForUpdate(ctx, coursePhaseID)
+	if err != nil {
+		return fmt.Errorf("could not load the teams: %w", err)
+	}
+	if len(existing)+len(teamNames) > matching.MaxTeamsPerPhase {
+		return ErrTooManyTeams
+	}
+
 	for _, teamName := range teamNames {
 		err := qtx.CreateTeam(ctx, db.CreateTeamParams{
 			ID:            uuid.New(),
 			Name:          teamName,
 			CoursePhaseID: coursePhaseID,
+			MinSize:       matching.Int4(minSize),
+			MaxSize:       matching.Int4(maxSize),
+			Description:   description,
 		})
 		if err != nil {
 			log.Error("error creating the teams ", err)
@@ -90,24 +177,76 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
-	return nil
+	return s.matching.TeamsChanged(ctx, coursePhaseID, len(teamNames) > 0)
 }
 
-func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID, newTeamName string) error {
-	err := s.queries.UpdateTeam(ctx, db.UpdateTeamParams{
+// UpdateTeam replaces the name and the sizes of a team, and its description unless that is nil.
+// Updating a team that does not exist in the phase changes nothing.
+func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID, newTeamName string, minSize, maxSize *int, description *string) error {
+	if err := validateTeamName(newTeamName); err != nil {
+		return err
+	}
+	if err := validateTeamSize(minSize, maxSize); err != nil {
+		return err
+	}
+	if description != nil {
+		if err := validateDescription(*description); err != nil {
+			return err
+		}
+	}
+	previous, err := s.queries.GetTeamByCoursePhaseAndTeamID(ctx, db.GetTeamByCoursePhaseAndTeamIDParams{ID: teamID, CoursePhaseID: coursePhaseID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("could not load the team: %w", err)
+	}
+	err = s.queries.UpdateTeam(ctx, db.UpdateTeamParams{
 		ID:            teamID,
 		CoursePhaseID: coursePhaseID,
 		Name:          newTeamName,
+		MinSize:       matching.Int4(minSize),
+		MaxSize:       matching.Int4(maxSize),
+		Description:   pgtype.Text{String: ptrValue(description), Valid: description != nil},
 	})
 	if err != nil {
 		log.Error("could not update the team: ", err)
 		return errors.New("could not update the team")
 	}
-	return nil
+	sizesChanged := previous.MinSize != matching.Int4(minSize) || previous.MaxSize != matching.Int4(maxSize)
+	return s.matching.TeamsChanged(ctx, coursePhaseID, sizesChanged)
 }
 
+// DeleteTeam removes a team together with everything in the matching that only made sense with
+// it: locks in the team and constraints that applied to it alone. Multi-team constraints lose it.
+// A team with saved or published members cannot be deleted.
 func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID) error {
-	err := s.queries.DeleteTeam(ctx, db.DeleteTeamParams{
+	tx, err := s.conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer promptSDK.DeferDBRollback(tx, ctx)
+	qtx := s.queries.WithTx(tx)
+
+	// Deleting would silently drop saved allocations and change what students see; draft placements
+	// only fall back to the pool.
+	hasMembers, err := qtx.TeamHasSavedOrPublishedMembers(ctx, db.TeamHasSavedOrPublishedMembersParams{TeamID: teamID, CoursePhaseID: coursePhaseID})
+	if err != nil {
+		return fmt.Errorf("could not check the team's members: %w", err)
+	}
+	if hasMembers {
+		return ErrTeamHasMembers
+	}
+	if err := qtx.UnlockMatchingDraftForTeam(ctx, db.UnlockMatchingDraftForTeamParams{CoursePhaseID: coursePhaseID, TeamID: pgtype.UUID{Bytes: teamID, Valid: true}}); err != nil {
+		return fmt.Errorf("could not unlock the team's students: %w", err)
+	}
+	if err := qtx.DeleteConstraintsOnlyForTeam(ctx, db.DeleteConstraintsOnlyForTeamParams{CoursePhaseID: coursePhaseID, TeamID: teamID}); err != nil {
+		return fmt.Errorf("could not delete the team's constraints: %w", err)
+	}
+	if err := qtx.RemoveTeamFromConstraints(ctx, db.RemoveTeamFromConstraintsParams{CoursePhaseID: coursePhaseID, TeamID: teamID}); err != nil {
+		return fmt.Errorf("could not remove the team from constraints: %w", err)
+	}
+	err = qtx.DeleteTeam(ctx, db.DeleteTeamParams{
 		ID:            teamID,
 		CoursePhaseID: coursePhaseID,
 	})
@@ -115,7 +254,10 @@ func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uui
 		log.Error("could not delete the team: ", err)
 		return errors.New("could not delete the team")
 	}
-	return nil
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return s.matching.TeamsChanged(ctx, coursePhaseID, true)
 }
 
 func (s *TeamsService) AddStudentNamesToAllocations(ctx context.Context, coursePhaseID uuid.UUID, req teamDTO.StudentNameUpdateRequest) error {
@@ -283,4 +425,11 @@ func (s *TeamsService) GetTutorByUniversityLogin(ctx context.Context, coursePhas
 		FirstName: tutor.FirstName,
 		LastName:  tutor.LastName,
 	}, nil
+}
+
+func ptrValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }

@@ -155,5 +155,5 @@ func registerServiceRoutes(api, coursePhaseAPI *gin.RouterGroup, service *presen
 		promptSDK.PromptAdmin,
 		promptSDK.CourseLecturer,
 	)
-	promptTypes.RegisterPrivacyModule(api, service.PrivacyExportHandler, service.PrivacyDeletionHandler, []string{})
+	promptTypes.RegisterPrivacyModule(api, service.PrivacyExportHandler, service.PrivacyDeletionHandler, uploadHosts())
 }

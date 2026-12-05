@@ -13,15 +13,21 @@ type surveyTimeframeProvider interface {
 	GetSurveyTimeframe(ctx context.Context, coursePhaseID uuid.UUID) (surveyDTO.SurveyTimeframe, error)
 }
 
-type ConfigService struct {
-	queries db.Queries
-	survey  surveyTimeframeProvider
+type matchingConfigProvider interface {
+	GetConfig(ctx context.Context, coursePhaseID uuid.UUID) (db.MatchingConfig, error)
 }
 
-func NewConfigService(queries db.Queries, survey surveyTimeframeProvider) *ConfigService {
+type ConfigService struct {
+	queries  db.Queries
+	survey   surveyTimeframeProvider
+	matching matchingConfigProvider
+}
+
+func NewConfigService(queries db.Queries, survey surveyTimeframeProvider, matching matchingConfigProvider) *ConfigService {
 	return &ConfigService{
-		queries: queries,
-		survey:  survey,
+		queries:  queries,
+		survey:   survey,
+		matching: matching,
 	}
 }
 
@@ -35,7 +41,13 @@ func (s *ConfigService) HandlePhaseConfig(c *gin.Context) (map[string]bool, erro
 	return s.GetPhaseConfig(c.Request.Context(), coursePhaseID)
 }
 
+// GetPhaseConfig reports what the phase still needs. The survey timeframe and the skills only count
+// when the matching config asks for them; otherwise they are reported as complete.
 func (s *ConfigService) GetPhaseConfig(ctx context.Context, coursePhaseID uuid.UUID) (map[string]bool, error) {
+	config, err := s.matching.GetConfig(ctx, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
 	surveyTimeframe, err := s.survey.GetSurveyTimeframe(ctx, coursePhaseID)
 	if err != nil {
 		return nil, err
@@ -54,8 +66,8 @@ func (s *ConfigService) GetPhaseConfig(ctx context.Context, coursePhaseID uuid.U
 	skillsExist := len(skills) > 0
 
 	return map[string]bool{
-		"surveyTimeframe": surveyTimeframe.TimeframeSet,
+		"surveyTimeframe": !config.SurveyEnabled || surveyTimeframe.TimeframeSet,
 		"teams":           teamsExist,
-		"skills":          skillsExist,
+		"skills":          !config.SurveyEnabled || !config.SkillsEnabled || skillsExist,
 	}, nil
 }

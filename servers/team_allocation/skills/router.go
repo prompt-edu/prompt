@@ -29,8 +29,8 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *SkillsService, authMi
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Success 200 {array} skillDTO.Skill
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/skill [get]
 func (s *SkillsService) getAllSkills(c *gin.Context) {
@@ -58,8 +58,8 @@ func (s *SkillsService) getAllSkills(c *gin.Context) {
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param request body skillDTO.CreateSkillsRequest true "Skill names to create"
 // @Success 201
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/skill [post]
 func (s *SkillsService) createSkills(c *gin.Context) {
@@ -94,8 +94,8 @@ func (s *SkillsService) createSkills(c *gin.Context) {
 // @Param skillID path string true "Skill UUID"
 // @Param request body skillDTO.UpdateSkillRequest true "New skill name"
 // @Success 200
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/skill/{skillID} [put]
 func (s *SkillsService) updateSkill(c *gin.Context) {
@@ -135,8 +135,8 @@ func (s *SkillsService) updateSkill(c *gin.Context) {
 // @Param coursePhaseID path string true "Course Phase UUID"
 // @Param skillID path string true "Skill UUID"
 // @Success 200
-// @Failure 400 {object} map[string]string
-// @Failure 500 {object} map[string]string
+// @Failure 400 {object} sdkUtils.ErrorResponse
+// @Failure 500 {object} sdkUtils.ErrorResponse
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/skill/{skillID} [delete]
 func (s *SkillsService) deleteSkill(c *gin.Context) {

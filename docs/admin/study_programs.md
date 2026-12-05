@@ -28,3 +28,10 @@ administrators.
 
 The names **Other** (free-text programs) and **Unknown** (applications without a study program) are
 reserved for the application statistics and cannot be used as a name or short name.
+
+## Use in Team Allocation
+
+Team Allocation matches study programs against this list, by name or short name and ignoring case.
+A student whose program is not on the list counts as **Other** there too, so project constraints and
+the CSV import of projects only know the programs on this list. See
+[Projects and CSV Import](/user/team_allocation_projects).

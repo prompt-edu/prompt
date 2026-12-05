@@ -2,6 +2,7 @@ package teams
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -217,4 +218,31 @@ func (suite *TeamServiceTestSuite) TestDeleteTeamNonExistent() {
 
 func TestTeamServiceTestSuite(t *testing.T) {
 	suite.Run(t, new(TeamServiceTestSuite))
+}
+
+func (suite *TeamServiceTestSuite) TestTeamNamesAreValidated() {
+	coursePhaseID := uuid.New()
+	for _, name := range []string{"", "  ", strings.Repeat("a", MaxTeamNameLength+1)} {
+		suite.ErrorIs(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"Apollo", name}, coursePhaseID, nil, nil, ""), ErrInvalidTeamName, name)
+	}
+	suite.Empty(suite.teamsByName(coursePhaseID), "a bad name writes nothing")
+
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, []string{strings.Repeat("ä", MaxTeamNameLength)}, coursePhaseID, nil, nil, ""))
+	teamID := suite.teamsByName(coursePhaseID)[strings.Repeat("ä", MaxTeamNameLength)].ID
+	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, teamID, " ", nil, nil, nil), ErrInvalidTeamName)
+	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, teamID, strings.Repeat("a", MaxTeamNameLength+1), nil, nil, nil), ErrInvalidTeamName)
+}
+
+func (suite *TeamServiceTestSuite) TestTeamsPerPhaseAreLimited() {
+	coursePhaseID := uuid.New()
+	names := make([]string, 0, matching.MaxTeamsPerPhase)
+	for i := range matching.MaxTeamsPerPhase {
+		names = append(names, fmt.Sprintf("Team %d", i))
+	}
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, names[:10], coursePhaseID, nil, nil, ""))
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, names[10:], coursePhaseID, nil, nil, ""))
+	err := suite.teamService.CreateNewTeams(suite.suiteCtx, []string{"One too many"}, coursePhaseID, nil, nil, "")
+	suite.ErrorIs(err, ErrTooManyTeams)
+	suite.Contains(err.Error(), "500")
+	suite.Len(suite.teamsByName(coursePhaseID), matching.MaxTeamsPerPhase)
 }

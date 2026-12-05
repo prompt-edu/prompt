@@ -336,6 +336,21 @@ func (q *Queries) InsertStudentTeamPreference(ctx context.Context, arg InsertStu
 	return err
 }
 
+const lockSurveySubmission = `-- name: LockSurveySubmission :exec
+SELECT pg_advisory_xact_lock(hashtextextended(CAST($1 AS uuid)::text || CAST($2 AS uuid)::text, 0))
+`
+
+type LockSurveySubmissionParams struct {
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+}
+
+// Serializes the survey submissions of one student in one phase until the transaction ends.
+func (q *Queries) LockSurveySubmission(ctx context.Context, arg LockSurveySubmissionParams) error {
+	_, err := q.db.Exec(ctx, lockSurveySubmission, arg.CoursePhaseID, arg.CourseParticipationID)
+	return err
+}
+
 const setSurveyTimeframe = `-- name: SetSurveyTimeframe :exec
 INSERT INTO survey_timeframe (course_phase_id, survey_start, survey_deadline)
 VALUES ($1, $2, $3)

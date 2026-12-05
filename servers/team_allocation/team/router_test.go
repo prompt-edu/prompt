@@ -672,3 +672,13 @@ func (suite *TeamRouterTestSuite) TestStudentsSeeTheirTeamOnlyOncePublished() {
 	suite.Equal(map[string][]string{"Apollo": {"Published"}}, members(get(student, "")), "students see their own team only")
 	suite.Equal(http.StatusOK, get(student, "/"+teamID.String()).Code)
 }
+
+func (suite *TeamRouterTestSuite) TestCreateTeamsRejectsAnEmptyName() {
+	body, _ := json.Marshal(teamDTO.CreateTeamsRequest{TeamNames: []string{""}})
+	req, _ := http.NewRequest("POST", "/api/course_phase/"+uuid.NewString()+"/team", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+	assert.Contains(suite.T(), resp.Body.String(), "between 1 and 200 characters")
+}

@@ -2,6 +2,7 @@ package teams
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -464,4 +465,120 @@ func (suite *TeamServiceTestSuite) TestTeamSizesAreValidated() {
 	suite.ErrorIs(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, new(math.MaxInt32+1), nil), ErrInvalidTeamSize)
 	suite.Require().NoError(suite.teamService.UpdateTeam(suite.suiteCtx, coursePhaseID, apollo.ID, "Apollo", nil, nil, nil))
 	suite.Nil(suite.teamsByName(coursePhaseID)["Apollo"].MaxSize, "PUT replaces the sizes")
+}
+
+func TestClip(t *testing.T) {
+	assert.Equal(t, "Apollo", clip("Apollo"))
+	assert.Equal(t, strings.Repeat("ä", maxEchoedLength), clip(strings.Repeat("ä", maxEchoedLength)))
+	assert.Equal(t, strings.Repeat("ä", maxEchoedLength)+"...", clip(strings.Repeat("ä", maxEchoedLength+1)))
+}
+
+func TestReadCSVLimits(t *testing.T) {
+	_, _, err := readCSV("name" + strings.Repeat(",x", maxImportColumns-1) + "\n")
+	assert.NoError(t, err)
+	_, _, err = readCSV("name" + strings.Repeat(",x", maxImportColumns) + "\n")
+	var problem lineError
+	require.ErrorAs(t, err, &problem)
+	assert.Equal(t, "the file has 101 columns, an import takes at most 100", problem.message)
+
+	_, _, err = readCSV("name\n" + strings.Repeat("a\n", matching.MaxTeamsPerPhase))
+	assert.NoError(t, err)
+	_, _, err = readCSV("name\n" + strings.Repeat("a\n", matching.MaxTeamsPerPhase+1))
+	require.ErrorAs(t, err, &problem)
+	assert.Equal(t, matching.MaxTeamsPerPhase+2, problem.line)
+	assert.Contains(t, problem.message, "at most 500")
+}
+
+func (suite *TeamServiceTestSuite) TestImportCapsErrorsAndClipsEchoedText() {
+	coursePhaseID := uuid.New()
+	var content strings.Builder
+	content.WriteString("name,g" + strings.Repeat("_", 2000) + "ender\n")
+	for i := range 300 {
+		fmt.Fprintf(&content, "p%d,x\n", i)
+	}
+	result := suite.importCSV(coursePhaseID, content.String(), true)
+
+	suite.Require().Len(result.Errors, maxImportProblems+1)
+	suite.Equal(101, result.Errors[maxImportProblems-1].Line)
+	suite.Equal(teamDTO.TeamImportError{Line: 101, Message: "only the first 100 errors are shown, further ones are left out"}, result.Errors[maxImportProblems])
+	header := clip("g" + strings.Repeat("_", 2000) + "ender")
+	suite.Equal("column "+header+": \"x\" is not a gender. Use male, female, diverse or prefer_not_to_say", result.Errors[0].Message)
+	suite.Empty(result.Projects)
+}
+
+func (suite *TeamServiceTestSuite) TestImportCapsWarningsButKeepsImporting() {
+	coursePhaseID := uuid.New()
+	var content strings.Builder
+	content.WriteString("name,device\n")
+	for i := range 150 {
+		fmt.Fprintf(&content, "p%d,Typewriter\n", i)
+	}
+	result := suite.importCSV(coursePhaseID, content.String(), true)
+
+	suite.Empty(result.Errors)
+	suite.Require().Len(result.Warnings, maxImportProblems+1)
+	suite.Equal("only the first 100 warnings are shown, further ones are left out", result.Warnings[maxImportProblems].Message)
+	suite.Len(result.Projects, 150, "warnings do not stop the import")
+}
+
+func (suite *TeamServiceTestSuite) TestImportRefusesTooManyProjects() {
+	coursePhaseID := uuid.New()
+	names := make([]string, 0, matching.MaxTeamsPerPhase-1)
+	for i := range matching.MaxTeamsPerPhase - 1 {
+		names = append(names, fmt.Sprintf("Team %d", i))
+	}
+	suite.Require().NoError(suite.teamService.CreateNewTeams(suite.suiteCtx, names, coursePhaseID, nil, nil, ""))
+
+	result := suite.importCSV(coursePhaseID, "name\nTeam 0\nApollo\nHermes\nZeus\n", true)
+	suite.Equal([]teamDTO.TeamImportError{{Line: 4, Message: "a course phase has at most 500 projects, this one would get more"}}, result.Errors)
+
+	result = suite.importCSV(coursePhaseID, "name\nTeam 0\nApollo\n", false)
+	suite.Empty(result.Errors)
+	suite.Len(suite.teamsByName(coursePhaseID), matching.MaxTeamsPerPhase)
+}
+
+func (suite *TeamServiceTestSuite) TestImportRefusesTooManyConstraints() {
+	coursePhaseID := uuid.New()
+	suite.Require().Empty(suite.importCSV(coursePhaseID, "name,gender\nApollo,female\nHermes,\n", false).Errors)
+	hermes := suite.teamsByName(coursePhaseID)["Hermes"]
+	for range matching.MaxConstraintsPerPhase - 1 {
+		_, err := suite.queries.CreateMatchingConstraint(suite.suiteCtx, db.CreateMatchingConstraintParams{
+			ID: uuid.New(), CoursePhaseID: coursePhaseID, TeamIds: []uuid.UUID{hermes.ID}, AttributeKey: "gender",
+			Operator: "eq", AttributeValue: "male", MinCount: matching.Int4(new(1)), Hard: true, Weight: 10,
+			Origin: matchingDTO.OriginProject, Source: matchingDTO.SourceManual, Active: true,
+		})
+		suite.Require().NoError(err)
+	}
+
+	result := suite.importCSV(coursePhaseID, "name,gender\nApollo,male\n", true)
+	suite.Empty(result.Errors, "the constraint an earlier import set is replaced, so it does not count")
+
+	result = suite.importCSV(coursePhaseID, "name,gender\nApollo,male\nZeus,female\n", true)
+	suite.Equal([]teamDTO.TeamImportError{{Line: 3, Message: "a course phase has at most 1000 constraints, this one would get more"}}, result.Errors)
+}
+
+func (suite *TeamServiceTestSuite) TestImportRefusesTooManyValuesInACell() {
+	coursePhaseID := uuid.New()
+	result := suite.importCSV(coursePhaseID, "name,device\nApollo,\""+strings.Repeat("Typewriter,", maxImportItems)+"Abacus\"\n", false)
+	suite.Equal([]teamDTO.TeamImportError{{Line: 2, Message: "column device: a cell lists at most 200 values"}}, result.Errors)
+	suite.Empty(suite.teamsByName(coursePhaseID))
+}
+
+func (suite *TeamServiceTestSuite) TestImportStopsAtTooManyConstraintsInTheFile() {
+	coursePhaseID := uuid.New()
+	suite.createSkill(coursePhaseID, "Python")
+	skills := "\"" + strings.TrimSuffix(strings.Repeat("Python,", maxImportItems), ",") + "\""
+	var content strings.Builder
+	content.WriteString("name,skills\n")
+	for i := range 10 {
+		fmt.Fprintf(&content, "p%d,%s\n", i, skills)
+	}
+	result := suite.importCSV(coursePhaseID, content.String(), true)
+	suite.Equal([]teamDTO.TeamImportError{{Line: 7, Message: "a course phase has at most 1000 constraints, this file has more"}}, result.Errors)
+}
+
+func (suite *TeamServiceTestSuite) TestImportChecksTheProjectNameLength() {
+	coursePhaseID := uuid.New()
+	result := suite.importCSV(coursePhaseID, "name\n"+strings.Repeat("a", MaxTeamNameLength)+"\n"+strings.Repeat("b", MaxTeamNameLength+1)+"\n", true)
+	suite.Equal([]teamDTO.TeamImportError{{Line: 3, Message: "the project name has more than 200 characters"}}, result.Errors)
 }

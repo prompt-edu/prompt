@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -34,6 +35,8 @@ var (
 	ErrInvalidTeamSize     = errors.New("team sizes need 0 <= minSize <= maxSize and maxSize >= 1")
 	ErrDescriptionTooLong  = fmt.Errorf("a project description has at most %d characters", MaxDescriptionLength)
 	ErrTeamHasMembers      = errors.New("team has saved or published members")
+	ErrInvalidTeamName     = fmt.Errorf("a project name needs between 1 and %d characters", MaxTeamNameLength)
+	ErrTooManyTeams        = fmt.Errorf("a course phase has at most %d projects", matching.MaxTeamsPerPhase)
 )
 
 // matchingHooks is what teams need from the matching: a team change makes proposals stale and
@@ -108,6 +111,16 @@ func validateDescription(description string) error {
 	return nil
 }
 
+// MaxTeamNameLength bounds a project name, counted in characters.
+const MaxTeamNameLength = 200
+
+func validateTeamName(name string) error {
+	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > MaxTeamNameLength {
+		return ErrInvalidTeamName
+	}
+	return nil
+}
+
 func validateTeamSize(minSize, maxSize *int) error {
 	if (minSize != nil && *minSize < 0) || (maxSize != nil && *maxSize < 1) ||
 		(minSize != nil && maxSize != nil && *minSize > *maxSize) ||
@@ -125,12 +138,25 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 	if err := validateDescription(description); err != nil {
 		return err
 	}
+	for _, teamName := range teamNames {
+		if err := validateTeamName(teamName); err != nil {
+			return err
+		}
+	}
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 	qtx := s.queries.WithTx(tx)
+
+	existing, err := qtx.GetTeamsByCoursePhaseForUpdate(ctx, coursePhaseID)
+	if err != nil {
+		return fmt.Errorf("could not load the teams: %w", err)
+	}
+	if len(existing)+len(teamNames) > matching.MaxTeamsPerPhase {
+		return ErrTooManyTeams
+	}
 
 	for _, teamName := range teamNames {
 		err := qtx.CreateTeam(ctx, db.CreateTeamParams{
@@ -157,6 +183,9 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 // UpdateTeam replaces the name and the sizes of a team, and its description unless that is nil.
 // Updating a team that does not exist in the phase changes nothing.
 func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID, newTeamName string, minSize, maxSize *int, description *string) error {
+	if err := validateTeamName(newTeamName); err != nil {
+		return err
+	}
 	if err := validateTeamSize(minSize, maxSize); err != nil {
 		return err
 	}

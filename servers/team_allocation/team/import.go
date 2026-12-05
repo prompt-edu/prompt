@@ -35,6 +35,14 @@ const defaultSkillLevel = 4
 // Messages list at most this many valid values.
 const maxListedValues = 12
 
+// The size of the file and of the answer is bounded, whatever the file holds.
+const (
+	maxImportColumns  = 100
+	maxImportItems    = 200 // values in the cells of one column group, as many as an "in" constraint takes
+	maxImportProblems = 100 // errors, and separately warnings
+	maxEchoedLength   = 100 // characters of a header or cell quoted in a message
+)
+
 type columnKind int
 
 const (
@@ -119,30 +127,64 @@ func lineErrorf(line int, format string, args ...any) error {
 	return lineError{line: line, message: fmt.Sprintf(format, args...)}
 }
 
+// clip shortens text from the file before a message quotes it.
+func clip(text string) string {
+	runes := []rune(text)
+	if len(runes) <= maxEchoedLength {
+		return text
+	}
+	return string(runes[:maxEchoedLength]) + "..."
+}
+
 // ImportTeams creates or updates projects from a CSV file. It writes nothing when any row has an
 // error, or on a dry run. A failed lookup in the database or in core is returned as an error.
-func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, content string, dryRun bool) (teamDTO.TeamImportResult, error) {
-	result := teamDTO.TeamImportResult{
+func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, content string, dryRun bool) (result teamDTO.TeamImportResult, err error) {
+	result = teamDTO.TeamImportResult{
 		Errors: []teamDTO.TeamImportError{}, Warnings: []teamDTO.TeamImportError{}, Projects: []teamDTO.TeamImportProject{},
 	}
-	report := func(target *[]teamDTO.TeamImportError, err error) error {
+	var errorsLeftOut, warningsLeftOut bool
+	add := func(target *[]teamDTO.TeamImportError, leftOut *bool, line int, message string) {
+		if len(*target) >= maxImportProblems {
+			*leftOut = true
+			return
+		}
+		*target = append(*target, teamDTO.TeamImportError{Line: line, Message: message})
+	}
+	report := func(err error) error {
 		var problem lineError
 		if !errors.As(err, &problem) {
 			return err
 		}
-		*target = append(*target, teamDTO.TeamImportError{Line: problem.line, Message: problem.message})
+		add(&result.Errors, &errorsLeftOut, problem.line, problem.message)
 		return nil
 	}
 	warn := func(line int, format string, args ...any) {
-		result.Warnings = append(result.Warnings, teamDTO.TeamImportError{Line: line, Message: fmt.Sprintf(format, args...)})
+		add(&result.Warnings, &warningsLeftOut, line, fmt.Sprintf(format, args...))
 	}
+	// The closing entry takes the line of the last one shown, so the list stays in file order. It is
+	// deferred so that every return gets it, which needs the named result.
+	closeLists := func() {
+		for _, list := range []struct {
+			target  *[]teamDTO.TeamImportError
+			leftOut bool
+			what    string
+		}{{&result.Errors, errorsLeftOut, "errors"}, {&result.Warnings, warningsLeftOut, "warnings"}} {
+			if list.leftOut && len(*list.target) > 0 {
+				last := (*list.target)[len(*list.target)-1].Line
+				*list.target = append(*list.target, teamDTO.TeamImportError{
+					Line: last, Message: fmt.Sprintf("only the first %d %s are shown, further ones are left out", maxImportProblems, list.what),
+				})
+			}
+		}
+	}
+	defer closeLists()
 
 	records, lines, err := readCSV(content)
 	if err != nil {
-		return result, report(&result.Errors, err)
+		return result, report(err)
 	}
 	if len(records) == 0 {
-		return result, report(&result.Errors, lineErrorf(1, "the file is empty"))
+		return result, report(lineErrorf(1, "the file is empty"))
 	}
 
 	skills, err := s.queries.GetSkillsByCoursePhase(ctx, coursePhaseID)
@@ -160,7 +202,7 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 		return result, err
 	}
 	for _, problem := range headerErrors {
-		if err := report(&result.Errors, problem); err != nil {
+		if err := report(problem); err != nil {
 			return result, err
 		}
 	}
@@ -186,8 +228,13 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 
 	rows := make([]importRow, 0, len(records)-1)
 	teamIDs := make(map[string]uuid.UUID)
+	teamCount := len(existing)
+	constraintCount := 0
 	for index, record := range records[1:] {
 		line := lines[index+1]
+		if errorsLeftOut {
+			break
+		}
 		if isBlank(record) {
 			continue
 		}
@@ -195,14 +242,26 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 		if err != nil {
 			return result, err
 		}
+		constraintCount += len(row.constraints)
+		if constraintCount > matching.MaxConstraintsPerPhase {
+			if err := report(lineErrorf(line, "a course phase has at most %d constraints, this file has more", matching.MaxConstraintsPerPhase)); err != nil {
+				return result, err
+			}
+			break
+		}
 		if row.name != "" {
 			key := nameKey(row.name)
 			if _, seen := teamIDs[key]; seen {
-				rowErrors = append(rowErrors, lineErrorf(line, "project %q is listed more than once", row.name))
+				rowErrors = append(rowErrors, lineErrorf(line, "project %q is listed more than once", clip(row.name)))
 			} else if team, ok := teamsByName[key]; ok {
 				teamIDs[key] = team.ID
 			} else {
 				teamIDs[key] = uuid.New()
+				teamCount++
+				// Reported once, for the first new project over the limit
+				if teamCount > matching.MaxTeamsPerPhase && (teamCount == matching.MaxTeamsPerPhase+1 || teamCount == len(existing)+1) {
+					rowErrors = append(rowErrors, lineErrorf(line, "a course phase has at most %d projects, this one would get more", matching.MaxTeamsPerPhase))
+				}
 			}
 		}
 		for i := range row.constraints {
@@ -215,7 +274,7 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 			row.constraints[i] = validated
 		}
 		for _, problem := range rowErrors {
-			if err := report(&result.Errors, problem); err != nil {
+			if err := report(problem); err != nil {
 				return result, err
 			}
 		}
@@ -225,6 +284,9 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 	}
 	if len(result.Errors) > 0 {
 		return result, nil
+	}
+	if err := checkConstraintCount(ctx, qtx, coursePhaseID, rows, teamsByName); err != nil {
+		return result, report(err)
 	}
 
 	for _, row := range rows {
@@ -252,6 +314,35 @@ func (s *TeamsService) ImportTeams(ctx context.Context, authHeader string, cours
 		return teamDTO.TeamImportResult{}, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return result, s.matching.TeamsChanged(ctx, coursePhaseID, len(rows) > 0)
+}
+
+// checkConstraintCount refuses an import that would take the phase above the constraint limit. The
+// constraints an earlier import set for a project in the file are replaced, so they do not count.
+func checkConstraintCount(ctx context.Context, qtx *db.Queries, coursePhaseID uuid.UUID, rows []importRow, teamsByName map[string]db.Team) error {
+	constraints, err := qtx.ListMatchingConstraints(ctx, coursePhaseID)
+	if err != nil {
+		return fmt.Errorf("could not load the constraints: %w", err)
+	}
+	replaced := make(map[uuid.UUID]bool, len(rows))
+	for _, row := range rows {
+		if team, ok := teamsByName[nameKey(row.name)]; ok {
+			replaced[team.ID] = true
+		}
+	}
+	count := 0
+	for _, constraint := range constraints {
+		if constraint.Origin != matchingDTO.OriginProject || constraint.Source != matchingDTO.SourceImport ||
+			len(constraint.TeamIds) != 1 || !replaced[constraint.TeamIds[0]] {
+			count++
+		}
+	}
+	for _, row := range rows {
+		count += len(row.constraints)
+		if count > matching.MaxConstraintsPerPhase {
+			return lineErrorf(row.line, "a course phase has at most %d constraints, this one would get more", matching.MaxConstraintsPerPhase)
+		}
+	}
+	return nil
 }
 
 func nameKey(name string) string {
@@ -349,6 +440,13 @@ func readCSV(content string) ([][]string, []int, error) {
 			return nil, nil, lineErrorf(line, "the file cannot be read: %v", err)
 		}
 		line, _ := reader.FieldPos(0)
+		if len(record) > maxImportColumns {
+			return nil, nil, lineErrorf(line, "the file has %d columns, an import takes at most %d", len(record), maxImportColumns)
+		}
+		// One more than the limit, for the header
+		if len(records) > matching.MaxTeamsPerPhase {
+			return nil, nil, lineErrorf(line, "the file has more than %d projects, a course phase has at most %d", matching.MaxTeamsPerPhase, matching.MaxTeamsPerPhase)
+		}
 		records = append(records, record)
 		lines = append(lines, line)
 	}
@@ -403,6 +501,7 @@ func parseLayout(header []string, ic *importContext, warn func(int, string, ...a
 		if raw == "" {
 			continue
 		}
+		shown := clip(raw)
 		base, soft := strings.CutPrefix(raw, "~")
 		base = strings.TrimSpace(base)
 		isCount := false
@@ -415,9 +514,9 @@ func parseLayout(header []string, ic *importContext, warn func(int, string, ...a
 		if target, ok := projectColumns[compact(base)]; ok {
 			switch {
 			case soft || isCount:
-				problems = append(problems, lineErrorf(1, "column %s: %s takes no ~ and no count column", raw, base))
+				problems = append(problems, lineErrorf(1, "column %s: %s takes no ~ and no count column", shown, clip(base)))
 			case *target >= 0:
-				problems = append(problems, lineErrorf(1, "column %s appears twice", raw))
+				problems = append(problems, lineErrorf(1, "column %s appears twice", shown))
 			default:
 				*target = index
 			}
@@ -425,9 +524,9 @@ func parseLayout(header []string, ic *importContext, warn func(int, string, ...a
 		}
 		if isCount {
 			if _, seen := counts[key]; seen {
-				problems = append(problems, lineErrorf(1, "column %s appears twice", raw))
+				problems = append(problems, lineErrorf(1, "column %s appears twice", shown))
 			}
-			counts[key], countHeaders[key] = index, raw
+			counts[key], countHeaders[key] = index, shown
 			continue
 		}
 		if group, ok := groups[key]; ok {
@@ -444,7 +543,7 @@ func parseLayout(header []string, ic *importContext, warn func(int, string, ...a
 			continue
 		}
 		if group == nil {
-			warn(1, "column %s is not part of the format and is ignored", raw)
+			warn(1, "column %s is not part of the format and is ignored", shown)
 			continue
 		}
 		group.cells = []int{index}
@@ -472,7 +571,7 @@ func parseLayout(header []string, ic *importContext, warn func(int, string, ...a
 
 // newGroup resolves a constraint header. It returns nil for a column that is not part of the format.
 func newGroup(raw, base string, soft bool, ic *importContext) (*importGroup, error) {
-	group := &importGroup{header: raw, soft: soft, count: -1}
+	group := &importGroup{header: clip(raw), soft: soft, count: -1}
 	lower := normalize(base)
 	switch compact(base) {
 	case "countrylist":
@@ -505,7 +604,7 @@ func newGroup(raw, base string, soft bool, ic *importContext) (*importGroup, err
 		for _, skill := range ic.skills {
 			names = append(names, skill.Name)
 		}
-		return nil, lineErrorf(1, "column %s: the survey has no skill %q%s", raw, strings.TrimSpace(base[len("skill:"):]), validList("skills", names))
+		return nil, lineErrorf(1, "column %s: the survey has no skill %q%s", group.header, clip(strings.TrimSpace(base[len("skill:"):])), validList("skills", names))
 	}
 	if title, ok := strings.CutPrefix(lower, "question:"); ok {
 		title = strings.TrimSpace(title)
@@ -523,14 +622,14 @@ func newGroup(raw, base string, soft bool, ic *importContext) (*importGroup, err
 		}
 		switch len(matches) {
 		case 0:
-			return nil, lineErrorf(1, "column %s: no student of this phase answered a question with this title yet. Import it once the students are in the phase", raw)
+			return nil, lineErrorf(1, "column %s: no student of this phase answered a question with this title yet. Import it once the students are in the phase", group.header)
 		case 1:
 			group.attribute = matches[0]
 			// Answers come from the students, a language scale has fixed steps
 			group.open = matches[0].Type != "language"
 			return group, nil
 		default:
-			return nil, lineErrorf(1, "column %s: several questions have this title", raw)
+			return nil, lineErrorf(1, "column %s: several questions have this title", group.header)
 		}
 	}
 	return nil, nil
@@ -559,6 +658,8 @@ func parseRow(record []string, line int, layout importLayout, ic *importContext,
 	var problems []error
 	if row.name == "" {
 		problems = append(problems, lineErrorf(line, "the project name is missing"))
+	} else if validateTeamName(row.name) != nil {
+		problems = append(problems, lineErrorf(line, "the project name has more than %d characters", MaxTeamNameLength))
 	}
 	if layout.description >= 0 {
 		description := cell(layout.description)
@@ -613,7 +714,7 @@ func optionalInt(value string) (*int, error) {
 	// 32 bits, because the number ends up in an INT column
 	parsed, err := strconv.ParseInt(value, 10, 32)
 	if err != nil {
-		return nil, fmt.Errorf("%q is not a whole number", value)
+		return nil, fmt.Errorf("%q is not a whole number", clip(value))
 	}
 	number := int(parsed)
 	return &number, nil
@@ -629,13 +730,13 @@ type importCount struct {
 var (
 	countRange = regexp.MustCompile(`^(\d+)\s*-\s*(\d+)$`)
 	countWords = map[string]importCount{
-		"":                  {min: new(1)},
-		"no preference":     {skip: true},
-		"none":              {max: new(0)},
-		"0":                 {max: new(0)},
-		"all":               {every: true},
+		"":                   {min: new(1)},
+		"no preference":      {skip: true},
+		"none":               {max: new(0)},
+		"0":                  {max: new(0)},
+		"all":                {every: true},
 		"all of the members": {every: true},
-		"every member":      {every: true},
+		"every member":       {every: true},
 	}
 )
 
@@ -649,7 +750,7 @@ func parseCount(cell string) (importCount, error) {
 	number := func(text string) (*int, error) {
 		n, err := optionalInt(strings.TrimSpace(text))
 		if err != nil || n == nil || *n < 0 {
-			return nil, fmt.Errorf("%q is not a count. Use 2, 1-3, 2+, -3, none, all or no preference", cell)
+			return nil, fmt.Errorf("%q is not a count. Use 2, 1-3, 2+, -3, none, all or no preference", clip(cell))
 		}
 		return n, nil
 	}
@@ -657,7 +758,7 @@ func parseCount(cell string) (importCount, error) {
 		low, _ := number(match[1])
 		high, _ := number(match[2])
 		if *low > *high {
-			return importCount{}, fmt.Errorf("%q counts from more to fewer", cell)
+			return importCount{}, fmt.Errorf("%q counts from more to fewer", clip(cell))
 		}
 		return importCount{min: low, max: high}, nil
 	}
@@ -703,6 +804,13 @@ func (g *importGroup) newConstraint(key string, count importCount) matchingDTO.C
 func (g *importGroup) constraints(cells []string, countCell string, line int, ic *importContext, warn func(int, string, ...any)) ([]matchingDTO.ConstraintInput, error) {
 	fail := func(format string, args ...any) error {
 		return lineErrorf(line, "column %s: %s", g.header, fmt.Sprintf(format, args...))
+	}
+	items := 0
+	for _, cell := range cells {
+		items += len(splitList(cell))
+	}
+	if items > maxImportItems {
+		return nil, fail("a cell lists at most %d values", maxImportItems)
 	}
 	if g.kind == kindCountryList {
 		return g.countryListConstraint(strings.Join(cells, ","), ic.lists, fail)
@@ -785,24 +893,24 @@ func (g *importGroup) orderedValue(value, operator string, line int, warn func(i
 	case "level":
 		step, ok := levelStep(value)
 		if !ok {
-			return "", fmt.Errorf("%q is not a level. Use Very bad, Bad, OK, Good, Very good or 1 to 5", value)
+			return "", fmt.Errorf("%q is not a level. Use Very bad, Bad, OK, Good, Very good or 1 to 5", clip(value))
 		}
 		return strconv.Itoa(step), nil
 	case "number":
 		number, err := optionalInt(value)
 		if err != nil || number == nil {
-			return "", fmt.Errorf("%q is not a whole number", value)
+			return "", fmt.Errorf("%q is not a whole number", clip(value))
 		}
 		return strconv.Itoa(*number), nil
 	}
 	step, ok := matching.LanguageThreshold(g.attribute, value)
 	if !ok {
-		return "", fmt.Errorf("%q is not a language level. Use A1 to C2 or Native", value)
+		return "", fmt.Errorf("%q is not a language level. Use A1 to C2 or Native", clip(value))
 	}
 	for _, option := range g.attribute.Values {
 		if option.Value == strconv.Itoa(step) && normalize(option.Label) != normalize(value) {
 			meaning := map[string]string{"gte": "%s or better", "lte": "at most %s", "eq": "exactly %s"}[operator]
-			warn(line, "column %s: %s counts as %s, the question asks for %s", g.header, value, fmt.Sprintf(meaning, option.Label), option.Label)
+			warn(line, "column %s: %s counts as %s, the question asks for %s", g.header, clip(value), fmt.Sprintf(meaning, option.Label), option.Label)
 		}
 	}
 	return strconv.Itoa(step), nil
@@ -818,17 +926,17 @@ func (g *importGroup) categoryValue(item string, line int, ic *importContext, wa
 		if value, ok := genderValues[normalize(item)]; ok {
 			return value, nil
 		}
-		return "", fmt.Errorf("%q is not a gender. Use male, female, diverse or prefer_not_to_say", item)
+		return "", fmt.Errorf("%q is not a gender. Use male, female, diverse or prefer_not_to_say", clip(item))
 	case "studyDegree":
 		if value := normalize(item); value == "bachelor" || value == "master" {
 			return value, nil
 		}
-		return "", fmt.Errorf("%q is not a study degree. Use bachelor or master", item)
+		return "", fmt.Errorf("%q is not a study degree. Use bachelor or master", clip(item))
 	case "nationality":
 		if code, ok := countryCode(item); ok {
 			return code, nil
 		}
-		return "", fmt.Errorf("%q is not a country. Use an ISO code like DE or the English name", item)
+		return "", fmt.Errorf("%q is not a country. Use an ISO code like DE or the English name", clip(item))
 	case "studyProgram":
 		catalog, err := ic.loadCatalog()
 		if err != nil {
@@ -849,7 +957,7 @@ func (g *importGroup) categoryValue(item string, line int, ic *importContext, wa
 				names = append(names, name)
 			}
 		}
-		return "", fmt.Errorf("%q is not on the study program list%s, or Other", item, validList("names", names))
+		return "", fmt.Errorf("%q is not on the study program list%s, or Other", clip(item), validList("names", names))
 	}
 	for _, option := range g.attribute.Values {
 		if normalize(option.Value) == normalize(item) || normalize(option.Label) == normalize(item) {
@@ -862,14 +970,14 @@ func (g *importGroup) categoryValue(item string, line int, ic *importContext, wa
 		value = normalize(item)
 	}
 	if g.open {
-		warn(line, "column %s: no student has %q yet", g.header, item)
+		warn(line, "column %s: no student has %q yet", g.header, clip(item))
 		return value, nil
 	}
 	labels := make([]string, 0, len(g.attribute.Values))
 	for _, option := range g.attribute.Values {
 		labels = append(labels, option.Label)
 	}
-	return "", fmt.Errorf("%q is not a value of %s%s", item, g.attribute.Label, validList("values", labels))
+	return "", fmt.Errorf("%q is not a value of %s%s", clip(item), g.attribute.Label, validList("values", labels))
 }
 
 func (g *importGroup) countryListConstraint(cell string, lists []matchingDTO.ValueList, fail func(string, ...any) error) ([]matchingDTO.ConstraintInput, error) {
@@ -894,7 +1002,7 @@ func (g *importGroup) countryListConstraint(cell string, lists []matchingDTO.Val
 		for _, list := range lists {
 			names = append(names, list.Name)
 		}
-		return nil, fail("there is no country list %q%s", cell, validList("lists", names))
+		return nil, fail("there is no country list %q%s", clip(cell), validList("lists", names))
 	}
 	constraint := g.newConstraint("nationality", importCount{max: new(0)})
 	constraint.Operator, constraint.Value = "inList", chosen.ID.String()
@@ -909,7 +1017,7 @@ func (g *importGroup) skillConstraint(item string, count importCount, line int, 
 	match := skillItem.FindStringSubmatch(item)
 	name, levelText := strings.TrimSpace(match[1]), strings.TrimSpace(match[2])
 	if name == "" {
-		return matchingDTO.ConstraintInput{}, fail("%q names no skill", item)
+		return matchingDTO.ConstraintInput{}, fail("%q names no skill", clip(item))
 	}
 	for _, skill := range ic.skills {
 		if normalize(skill.Name) != normalize(name) {
@@ -919,7 +1027,7 @@ func (g *importGroup) skillConstraint(item string, count importCount, line int, 
 		if levelText != "" {
 			step, ok := levelStep(levelText)
 			if !ok {
-				return matchingDTO.ConstraintInput{}, fail("%q is not a level. Use Very bad, Bad, OK, Good, Very good or 1 to 5", levelText)
+				return matchingDTO.ConstraintInput{}, fail("%q is not a level. Use Very bad, Bad, OK, Good, Very good or 1 to 5", clip(levelText))
 			}
 			level = step
 		}
@@ -950,10 +1058,10 @@ func (g *importGroup) skillConstraint(item string, count importCount, line int, 
 		for _, skill := range ic.skills {
 			names = append(names, skill.Name)
 		}
-		return matchingDTO.ConstraintInput{}, fail("%q is neither a survey skill nor an answer of the application%s", name, validList("skills", names))
+		return matchingDTO.ConstraintInput{}, fail("%q is neither a survey skill nor an answer of the application%s", clip(name), validList("skills", names))
 	case 1:
 		if levelText != "" {
-			warn(line, "column %s: %s is an answer of %q, which has no level, so (%s) is ignored", g.header, name, answers[0].question, levelText)
+			warn(line, "column %s: %s is an answer of %q, which has no level, so (%s) is ignored", g.header, clip(name), answers[0].question, clip(levelText))
 		}
 		constraint := g.newConstraint(answers[0].key, count)
 		constraint.Operator, constraint.Value = "eq", answers[0].value
@@ -963,7 +1071,7 @@ func (g *importGroup) skillConstraint(item string, count importCount, line int, 
 		for _, a := range answers {
 			questions = append(questions, fmt.Sprintf("%q", a.question))
 		}
-		return matchingDTO.ConstraintInput{}, fail("%s is an answer of several questions (%s). Use a question: column instead", name, strings.Join(questions, ", "))
+		return matchingDTO.ConstraintInput{}, fail("%s is an answer of several questions (%s). Use a question: column instead", clip(name), strings.Join(questions, ", "))
 	}
 }
 

@@ -44,6 +44,8 @@ func TestValidateSubmissionPerPreferenceMode(t *testing.T) {
 			{TeamID: teams[0].ID, Preference: 1}, {TeamID: teams[0].ID, Preference: 2}}, SkillResponses: ratings}, false},
 		{"rank out of range", config("top_k", 2, true), surveyDTO.StudentSurveyResponse{TeamPreferences: []surveyDTO.StudentTeamPreferenceResponse{
 			{TeamID: teams[0].ID, Preference: 1}, {TeamID: teams[1].ID, Preference: 3}}, SkillResponses: ratings}, false},
+		{"unknown skill level", config("none", 3, true), surveyDTO.StudentSurveyResponse{SkillResponses: []surveyDTO.StudentSkillResponse{
+			{SkillID: skills[0].ID, SkillLevel: "god mode"}}}, false},
 		{"unknown team", config("top_k", 1, true), surveyDTO.StudentSurveyResponse{TeamPreferences: []surveyDTO.StudentTeamPreferenceResponse{
 			{TeamID: uuid.New(), Preference: 1}}, SkillResponses: ratings}, false},
 	}

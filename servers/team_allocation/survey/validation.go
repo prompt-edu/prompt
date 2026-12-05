@@ -58,6 +58,11 @@ func validateSkillResponses(skillsEnabled bool, skills []db.Skill, responses []s
 		if seen[response.SkillID] {
 			return fmt.Errorf("duplicate rating found for skill %s", response.SkillID)
 		}
+		switch response.SkillLevel {
+		case db.SkillLevelVeryBad, db.SkillLevelBad, db.SkillLevelOk, db.SkillLevelGood, db.SkillLevelVeryGood:
+		default:
+			return fmt.Errorf("invalid skill level %q for skill %s", response.SkillLevel, response.SkillID)
+		}
 		seen[response.SkillID] = true
 	}
 	for _, skill := range skills {

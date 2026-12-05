@@ -152,7 +152,13 @@ func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 
 	err = s.SubmitSurveyResponses(c, courseParticipationID.(uuid.UUID), coursePhaseID, submission)
 	if err != nil {
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		if err.Error() == "survey has not started yet" || err.Error() == "survey deadline has passed" {
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		} else if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "survey timeframe not configured"})
+		} else {
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		}
 		return
 	}
 	c.Status(http.StatusOK)
@@ -188,6 +194,10 @@ func (s *SurveyService) setSurveyTimeframe(c *gin.Context) {
 	}
 
 	err = s.SetSurveyTimeframe(c, coursePhaseID, req.SurveyStart, req.SurveyDeadline)
+	if err != nil && err.Error() == "survey start must be before survey deadline" {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
 	if err != nil {
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return

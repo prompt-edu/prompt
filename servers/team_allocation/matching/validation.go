@@ -15,6 +15,13 @@ import (
 
 const maxOpsPerRequest = 500
 
+// A run's memory grows with the square of the team count, and the engine's construction has no
+// deadline, so both counts are bounded per course phase.
+const (
+	MaxTeamsPerPhase       = 500
+	MaxConstraintsPerPhase = 1000
+)
+
 const (
 	maxInValues            = 200
 	maxInValueLength       = 200
@@ -211,6 +218,15 @@ func validateValueList(input matchingDTO.ValueListInput) (matchingDTO.ValueListI
 func validateOps(ops []matchingDTO.Op) error {
 	if len(ops) == 0 || len(ops) > maxOpsPerRequest {
 		return invalid("a request needs between 1 and %d ops", maxOpsPerRequest)
+	}
+	for i, op := range ops {
+		seen := make(map[uuid.UUID]bool, len(op.CourseParticipationIDs))
+		for _, id := range op.CourseParticipationIDs {
+			if seen[id] {
+				return invalid("op %d lists student %s more than once", i+1, id)
+			}
+			seen[id] = true
+		}
 	}
 	return nil
 }

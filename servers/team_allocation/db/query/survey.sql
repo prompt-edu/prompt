@@ -20,6 +20,10 @@ JOIN skill ON skill.id = student_skill_response.skill_id
 WHERE course_participation_id = $1
 AND skill.course_phase_id = $2;
 
+-- Serializes the survey submissions of one student in one phase until the transaction ends.
+-- name: LockSurveySubmission :exec
+SELECT pg_advisory_xact_lock(hashtextextended(CAST(sqlc.arg(course_phase_id) AS uuid)::text || CAST(sqlc.arg(course_participation_id) AS uuid)::text, 0));
+
 -- Deletes all student team preference responses (for overwriting answers).
 -- name: DeleteStudentTeamPreferences :exec
 DELETE FROM student_team_preference_response

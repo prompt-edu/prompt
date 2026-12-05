@@ -187,7 +187,7 @@ func (s *TeamsService) createTeams(c *gin.Context) {
 	}
 
 	err = s.CreateNewTeams(c, request.TeamNames, coursePhaseID, request.MinSize, request.MaxSize, request.Description)
-	if errors.Is(err, ErrInvalidTeamSize) || errors.Is(err, ErrDescriptionTooLong) {
+	if errors.Is(err, ErrInvalidTeamSize) || errors.Is(err, ErrDescriptionTooLong) || errors.Is(err, ErrInvalidTeamName) || errors.Is(err, ErrTooManyTeams) {
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -235,7 +235,7 @@ func (s *TeamsService) updateTeam(c *gin.Context) {
 	}
 
 	err = s.UpdateTeam(c, coursePhaseID, teamID, request.NewTeamName, request.MinSize, request.MaxSize, request.Description)
-	if errors.Is(err, ErrInvalidTeamSize) || errors.Is(err, ErrDescriptionTooLong) {
+	if errors.Is(err, ErrInvalidTeamSize) || errors.Is(err, ErrDescriptionTooLong) || errors.Is(err, ErrInvalidTeamName) {
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}

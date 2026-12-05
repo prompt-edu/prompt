@@ -931,3 +931,29 @@ func (suite *MatchingServiceTestSuite) TestTeamsChangedMakesProposalsStale() {
 	suite.Require().NoError(err)
 	suite.Equal(pgtype.Timestamptz{}, workspace.ConstraintsChangedAt, "a rename changes nothing for a run")
 }
+
+func (suite *MatchingServiceTestSuite) TestConstraintsPerPhaseAreLimited() {
+	p := suite.newPhase(1, 0)
+	min := 1
+	input := matchingDTO.ConstraintInput{
+		TeamIDs: []uuid.UUID{p.teams[0]}, AttributeKey: "gender", Operator: "eq", Value: "female",
+		Min: &min, Hard: true, Weight: 10, Origin: matchingDTO.OriginProject, Active: true,
+	}
+	_, err := suite.service.CreateConstraint(suite.ctx, testAuthHeader, p.id, input)
+	suite.Require().NoError(err)
+	suite.exec(`INSERT INTO matching_constraint (id, course_phase_id, team_ids, attribute_key, operator, attribute_value, min_count, hard, weight, origin, source, active)
+		SELECT gen_random_uuid(), $1, ARRAY[$2::uuid], 'gender', 'eq', 'male', 1, TRUE, 10, 'project', 'manual', TRUE FROM generate_series(1, $3::int)`,
+		p.id, p.teams[0], MaxConstraintsPerPhase-1)
+
+	_, err = suite.service.CreateConstraint(suite.ctx, testAuthHeader, p.id, input)
+	suite.ErrorIs(err, ErrInvalidInput)
+	suite.Contains(err.Error(), "at most 1000 constraints")
+}
+
+func (suite *MatchingServiceTestSuite) TestStartRunRefusesMoreTeamsThanTheLimit() {
+	p := suite.newPhase(MaxTeamsPerPhase+1, 1)
+	_, err := suite.service.StartRun(suite.ctx, testAuthHeader, p.id, testActor)
+	suite.ErrorIs(err, ErrInvalidInput)
+	suite.Contains(err.Error(), "at most 500 teams")
+	suite.Nil(suite.service.runs.runs[p.id], "no run starts")
+}

@@ -2,6 +2,9 @@ package survey
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +13,7 @@ import (
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
+	"github.com/prompt-edu/prompt/servers/team_allocation/survey/surveyDTO"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -91,6 +95,49 @@ func (suite *SurveyServiceTestSuite) TestSetSurveyTimeframePreservesInstantForNo
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), start.Equal(timeframe.SurveyStart))
 	assert.True(suite.T(), deadline.Equal(timeframe.SurveyDeadline))
+}
+
+func (suite *SurveyServiceTestSuite) TestParallelSubmissionsKeepOneRanking() {
+	coursePhaseID := uuid.New()
+	studentID := uuid.New()
+	teamIDs := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
+	for i, teamID := range teamIDs {
+		_, err := suite.surveyService.conn.Exec(suite.suiteCtx,
+			`INSERT INTO team (id, name, course_phase_id) VALUES ($1, $2, $3)`, teamID, fmt.Sprintf("Team %d", i), coursePhaseID)
+		suite.Require().NoError(err)
+	}
+	suite.Require().NoError(suite.surveyService.SetSurveyTimeframe(suite.suiteCtx, coursePhaseID, time.Now().Add(-time.Hour), time.Now().Add(time.Hour)))
+
+	// Disjoint team sets never collide on the primary key, so only the lock keeps them apart.
+	submissions := []surveyDTO.StudentSurveyResponse{
+		{TeamPreferences: []surveyDTO.StudentTeamPreferenceResponse{{TeamID: teamIDs[0], Preference: 1}, {TeamID: teamIDs[1], Preference: 2}}},
+		{TeamPreferences: []surveyDTO.StudentTeamPreferenceResponse{{TeamID: teamIDs[2], Preference: 1}, {TeamID: teamIDs[3], Preference: 2}}},
+	}
+
+	for round := 0; round < 5; round++ {
+		var wg sync.WaitGroup
+		for i := 0; i < 10; i++ {
+			wg.Add(1)
+			go func(submission surveyDTO.StudentSurveyResponse) {
+				defer wg.Done()
+				assert.NoError(suite.T(), suite.surveyService.SubmitSurveyResponses(suite.suiteCtx, studentID, coursePhaseID, submission))
+			}(submissions[i%2])
+		}
+		wg.Wait()
+
+		stored, err := suite.surveyService.GetStudentSurveyResponses(suite.suiteCtx, studentID, coursePhaseID)
+		suite.Require().NoError(err)
+		matches := func(submission surveyDTO.StudentSurveyResponse) bool {
+			return assert.ObjectsAreEqual(submission.TeamPreferences, sortedByPreference(stored.TeamPreferences))
+		}
+		suite.Truef(matches(submissions[0]) || matches(submissions[1]), "round %d stored %v", round, stored.TeamPreferences)
+	}
+}
+
+func sortedByPreference(preferences []surveyDTO.StudentTeamPreferenceResponse) []surveyDTO.StudentTeamPreferenceResponse {
+	sorted := slices.Clone(preferences)
+	slices.SortFunc(sorted, func(a, b surveyDTO.StudentTeamPreferenceResponse) int { return int(a.Preference - b.Preference) })
+	return sorted
 }
 
 func TestSurveyServiceTestSuite(t *testing.T) {

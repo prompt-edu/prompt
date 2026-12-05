@@ -66,12 +66,16 @@ Existing projects are found by name, ignoring case.
 - The first line is the header, then one line per project. Empty lines are skipped.
 - Headers ignore case and surrounding spaces. An unknown column gives a warning and is ignored.
 - An empty cell means nothing for this project: no description, no bound, or no constraint.
+- A file has at most 100 columns.
+- A cell lists at most 200 values.
+- A phase has at most 500 projects, counting the existing ones, and at most 1,000 constraints.
+- PROMPT shows the first 100 errors and the first 100 warnings, and says so when it leaves out more.
 
 ### Project Columns
 
 | Column | Required | Content |
 | --- | --- | --- |
-| `name` | yes | The project name, unique within the file. An existing project with the same name is updated. |
+| `name` | yes | The project name, unique within the file, up to 200 characters. An existing project with the same name is updated. |
 | `description` | no | Free text, line breaks allowed, up to 10,000 characters. |
 | `min_size` | no | A whole number, 0 or more. |
 | `max_size` | no | A whole number, 1 or more, not below `min_size`. |

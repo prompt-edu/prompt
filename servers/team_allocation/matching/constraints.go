@@ -36,6 +36,13 @@ func (s *MatchingService) CreateConstraint(ctx context.Context, authHeader strin
 	if err != nil {
 		return matchingDTO.Constraint{}, err
 	}
+	existing, err := s.queries.ListMatchingConstraints(ctx, coursePhaseID)
+	if err != nil {
+		return matchingDTO.Constraint{}, fmt.Errorf("could not load the constraints: %w", err)
+	}
+	if len(existing) >= MaxConstraintsPerPhase {
+		return matchingDTO.Constraint{}, invalid("a course phase has at most %d constraints", MaxConstraintsPerPhase)
+	}
 	row, err := s.queries.CreateMatchingConstraint(ctx, db.CreateMatchingConstraintParams{
 		ID:              uuid.New(),
 		CoursePhaseID:   coursePhaseID,

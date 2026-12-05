@@ -420,6 +420,9 @@ func (s *MatchingService) buildProblem(ctx context.Context, authHeader string, c
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, err
 	}
+	if len(teams) > MaxTeamsPerPhase {
+		return engine.Problem{}, db.MatchingWorkspace{}, invalid("a matching run takes at most %d teams, this course phase has %d", MaxTeamsPerPhase, len(teams))
+	}
 	constraints, err := s.queries.ListMatchingConstraints(ctx, coursePhaseID)
 	if err != nil {
 		return engine.Problem{}, db.MatchingWorkspace{}, fmt.Errorf("could not load the constraints: %w", err)

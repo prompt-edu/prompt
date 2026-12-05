@@ -117,7 +117,7 @@ func (s *SurveyService) SubmitSurveyResponses(ctx context.Context, coursePartici
 	timeframe, err := s.queries.GetSurveyTimeframe(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("could not get survey timeframe: ", err)
-		return errors.New("could not get survey timeframe")
+		return fmt.Errorf("could not get survey timeframe: %w", err)
 	}
 	if time.Now().Before(timeframe.SurveyStart.Time) {
 		return errors.New("survey has not started yet")
@@ -133,6 +133,14 @@ func (s *SurveyService) SubmitSurveyResponses(ctx context.Context, coursePartici
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 	qtx := s.queries.WithTx(tx)
+
+	// Without it, parallel submissions with disjoint teams both commit and the student keeps both rankings.
+	if err := qtx.LockSurveySubmission(ctx, db.LockSurveySubmissionParams{
+		CoursePhaseID:         coursePhaseID,
+		CourseParticipationID: courseParticipationID,
+	}); err != nil {
+		return err
+	}
 
 	// Delete any existing responses for this student.
 	if err := qtx.DeleteStudentTeamPreferences(ctx, db.DeleteStudentTeamPreferencesParams{

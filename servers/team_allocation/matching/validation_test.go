@@ -206,4 +206,8 @@ func TestValidateOps(t *testing.T) {
 	assert.NoError(t, validateOps(make([]matchingDTO.Op, maxOpsPerRequest)))
 	assert.ErrorIs(t, validateOps(nil), ErrInvalidInput)
 	assert.ErrorIs(t, validateOps(make([]matchingDTO.Op, maxOpsPerRequest+1)), ErrInvalidInput)
+
+	id := uuid.New()
+	assert.NoError(t, validateOps([]matchingDTO.Op{{Type: "move", CourseParticipationIDs: []uuid.UUID{id, uuid.New()}}, {Type: "lock", CourseParticipationIDs: []uuid.UUID{id}}}))
+	assert.ErrorIs(t, validateOps([]matchingDTO.Op{{Type: "move", CourseParticipationIDs: []uuid.UUID{id, uuid.New(), id}}}), ErrInvalidInput)
 }

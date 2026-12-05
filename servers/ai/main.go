@@ -120,7 +120,7 @@ func setupRouter(router *gin.Engine, conn *pgxpool.Pool, cfg config) {
 	coursePhaseAPI := api.Group("/course_phase/:coursePhaseID")
 	gateway.RegisterRoutes(coursePhaseAPI, gateway.New(cfg.providerURL, cfg.allowedModels, cfg.coreURL, callService), cfg.serviceKeys)
 	calls.RegisterRoutes(coursePhaseAPI, callService, serviceAuth.Middleware(cfg.serviceKeys, ai.ServiceHeader, ai.ServiceTokenHeader))
-	promptTypes.RegisterPrivacyModule(api, privacyService.Export, privacyService.Delete, []string{})
+	promptTypes.RegisterPrivacyModule(api, privacyService.Export, privacyService.Delete, uploadHosts())
 	promptTypes.RegisterInfoEndpoint(api, promptTypes.ServiceInfo{
 		ServiceName: "ai",
 		Version:     cfg.serverVersion,

@@ -106,7 +106,7 @@ States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `dis
 
 - **Copy** (`copy/service.go`): the general settings only, so config (with a new `lot_seed`, skill keys in the card attributes remapped) and skills. Teams change with every course, so neither teams nor constraints are copied, not even those for every project. Also not copied: survey timeframe, answers, draft, allocations, waitlist, and the publish state.
 - **Privacy export and deletion**: `matching_draft`, `matching_exclusion`, `waitlist`, `published_placement`, and `publish_mail` rows of the subject. The export contains the subject's own draft placement too, because it is their data, but not `changed_by`, which names a lecturer. The legacy `tease_workspace` names students only inside its JSON, so the export lists where the TEASE drafts put the subject (`tease_draft.json`) and the deletion removes the subject's ids from `allocations_draft` and `locked_students`.
-- **Export upload**: the export uploads only to the host core presigns for, `S3_PUBLIC_ENDPOINT` or else `S3_ENDPOINT`. Without either, the service logs a warning and accepts any host.
+- **Export upload**: the export uploads only to the hosts of `S3_PUBLIC_ENDPOINT` and `S3_ENDPOINT`, which core presigns for. Without either, the service logs a warning and accepts any host. Every service with a privacy export does the same (`uploadHosts.go`).
 - **Phase deletion**: deletes the rows of every new table for the phase.
 - **Runs in memory**: privacy and phase deletion also drop the matching runs held in memory, and a run keeps the student attributes only while it can still be applied.
 

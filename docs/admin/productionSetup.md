@@ -245,7 +245,7 @@ PROMPT now stores uploaded files in an S3-compatible bucket (SeaweedFS S3 gatewa
   Public endpoint used in presigned URLs that clients access.  
   Example (production): `https://s3.<your-domain>`  
   Example (local): `http://localhost:8334`.  
-  The Team Allocation server reads `S3_PUBLIC_ENDPOINT` (or `S3_ENDPOINT` when it is empty) too, and uploads privacy exports only to that host. Without either, it logs a warning and accepts any upload host.
+  Every course phase server with a privacy export reads `S3_PUBLIC_ENDPOINT` and `S3_ENDPOINT` too, and uploads privacy exports only to their hosts, which core presigns the upload for. Without either, a server logs a warning and accepts any upload host.
 
 - **`S3_ACCESS_KEY`** / **`S3_SECRET_KEY`**  
   Credentials for the S3 API. Used by both the core server and the SeaweedFS S3 gateway. The access key acts as an identifier (e.g., `prompt-s3-user`), while the secret key should be a strong random value.

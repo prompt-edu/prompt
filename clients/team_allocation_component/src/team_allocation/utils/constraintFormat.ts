@@ -3,6 +3,7 @@ import type {
   ConstraintInput,
   ConstraintOperator,
   MatchingTeam,
+  ValueList,
 } from '../interfaces/matching'
 import { levelLabel } from './level'
 
@@ -14,6 +15,8 @@ export const OPERATOR_LABELS: Record<ConstraintOperator, string> = {
   neq: 'is not',
   gte: 'at least',
   lte: 'at most',
+  in: 'is one of',
+  inList: 'is in list',
 }
 
 // For a key the catalog no longer has, for example a deleted skill, so the lecturer can change it
@@ -29,6 +32,7 @@ export const attributeValueLabel = (attribute: AttributeDef | undefined, value: 
   (attribute?.type === 'level' ? levelLabel(Number(value)) : value)
 
 export const formatBounds = (min: number | null, max: number | null): string => {
+  if (max === 0) return 'none'
   if (min !== null && max !== null) return min === max ? `exactly ${min}` : `${min}-${max}`
   if (min !== null) return `min ${min}`
   if (max !== null) return `max ${max}`
@@ -40,30 +44,67 @@ export const formatTeamSize = (team: Pick<MatchingTeam, 'minSize' | 'maxSize'>):
     ? 'No size'
     : formatBounds(team.minSize, team.maxSize)
 
-type ConstraintRule = Pick<ConstraintInput, 'attributeKey' | 'operator' | 'value'>
+type ConstraintRule = Pick<ConstraintInput, 'attributeKey' | 'operator' | 'value' | 'values'>
+
+// "Study program is one of Informatics, Games", "Nationality is in list Embargo". The list name
+// comes from the caller, which knows the phase's lists.
+export const conditionText = (
+  label: string,
+  attribute: AttributeDef | undefined,
+  rule: Pick<ConstraintInput, 'operator' | 'value' | 'values'>,
+  listName: string | undefined,
+): string => {
+  if (rule.operator === 'inList')
+    return `${label} ${OPERATOR_LABELS.inList} ${listName ?? 'a deleted list'}`
+  if (rule.operator === 'in' && rule.values.length === 1)
+    return `${label} ${OPERATOR_LABELS.eq} ${attributeValueLabel(attribute, rule.values[0])}`
+  const value =
+    rule.operator === 'in'
+      ? rule.values.map((v) => attributeValueLabel(attribute, v)).join(', ')
+      : attributeValueLabel(attribute, rule.value)
+  return `${label} ${OPERATOR_LABELS[rule.operator]} ${value}`
+}
 
 export const formatConstraint = (
   constraint: ConstraintRule,
   attributes: AttributeDef[],
+  valueLists: ValueList[] = [],
 ): string => {
   if (constraint.attributeKey === TEAM_SIZE_KEY) return 'Team size'
   const attribute = attributes.find((a) => a.key === constraint.attributeKey)
-  return `${attribute?.label ?? unknownAttributeLabel(constraint.attributeKey)} ${OPERATOR_LABELS[constraint.operator]} ${attributeValueLabel(attribute, constraint.value)}`
+  return conditionText(
+    attribute?.label ?? unknownAttributeLabel(constraint.attributeKey),
+    attribute,
+    constraint,
+    valueLists.find((list) => list.id === constraint.value)?.name,
+  )
 }
 
 export const formatConstraintChip = (
-  constraint: ConstraintRule & Pick<ConstraintInput, 'min' | 'max' | 'hard'>,
+  constraint: ConstraintRule & Pick<ConstraintInput, 'min' | 'max' | 'every' | 'hard'>,
   attributes: AttributeDef[],
-): string =>
-  `${formatConstraint(constraint, attributes)}: ${formatBounds(constraint.min, constraint.max)}${constraint.hard ? '' : ' (soft)'}`
+  valueLists: ValueList[] = [],
+): string => {
+  const condition = formatConstraint(constraint, attributes, valueLists)
+  const soft = constraint.hard ? '' : ' (soft)'
+  return constraint.every
+    ? `Every member: ${condition}${soft}`
+    : `${condition}: ${formatBounds(constraint.min, constraint.max)}${soft}`
+}
 
 const isCount = (n: number | null): boolean => n === null || (Number.isInteger(n) && n >= 0)
 
 // Mirrors the service's checks, so the form can explain a problem before sending it
 export const validateConstraintInput = (input: ConstraintInput): string | null => {
   if (!input.attributeKey) return 'Choose an attribute.'
-  if (input.attributeKey !== TEAM_SIZE_KEY && !input.value.trim()) return 'Choose a value.'
-  if (input.min === null && input.max === null) return 'Set a minimum, a maximum or both.'
+  if (input.operator === 'in' && input.values.length === 0) return 'Choose at least one value.'
+  if (input.operator === 'inList' && !input.value) return 'Choose a list.'
+  if (input.attributeKey !== TEAM_SIZE_KEY && input.operator !== 'in' && !input.value.trim())
+    return 'Choose a value.'
+  if (input.every) {
+    if (input.attributeKey === TEAM_SIZE_KEY) return 'The team size has no "every member".'
+    if (input.min !== null || input.max !== null) return 'Every member needs no minimum or maximum.'
+  } else if (input.min === null && input.max === null) return 'Set a minimum, a maximum or both.'
   if (!isCount(input.min) || !isCount(input.max)) return 'Counts must be whole numbers from 0.'
   if (input.min !== null && input.max !== null && input.min > input.max)
     return 'The minimum must not be larger than the maximum.'

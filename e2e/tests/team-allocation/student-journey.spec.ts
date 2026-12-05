@@ -32,13 +32,18 @@ test.use({ role: 'student' })
 test.describe('team allocation: student survey', () => {
   const PHASE_ID = TEAM_ALLOCATION_STUDENT_PHASE_ID
   const TEAMS = ['E2E Survey Ada', 'E2E Survey Grace', 'E2E Survey Linus']
+  // Long enough to be cut after two lines, so the student opens it with Show more
+  const ADA_DESCRIPTION = `Ada builds a compiler for a small teaching language. ${'The team writes the parser, the type checker and the code generator. '.repeat(3)}`
   let teams: Team[]
 
   test.beforeAll(async () => {
     await asLecturer(async (api) => {
       await deleteTeamsByName(api, PHASE_ID, TEAMS)
       teams = []
-      for (const name of TEAMS) teams.push(await createTeam(api, PHASE_ID, name))
+      for (const name of TEAMS) {
+        const description = name === TEAMS[0] ? ADA_DESCRIPTION : undefined
+        teams.push(await createTeam(api, PHASE_ID, name, { description }))
+      }
       await updateMatchingConfig(api, PHASE_ID, {
         surveyEnabled: true,
         preferenceMode: 'top_k',
@@ -54,6 +59,12 @@ test.describe('team allocation: student survey', () => {
     await phase.goto(COURSE_ID, PHASE_ID)
     await phase.expectStudentPageLoaded()
     await phase.expectRankBadges(['1', '2', '-'])
+    await expect(page.getByText(/^Ada builds a compiler/)).toBeVisible()
+    await page.getByRole('button', { name: 'Show more' }).click()
+    await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
     await phase.moveFirstTeamDown()
     await phase.expectRankBadges(['1', '2', '-'])
     await phase.submitSurvey()

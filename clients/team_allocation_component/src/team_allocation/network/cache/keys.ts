@@ -16,6 +16,7 @@ export const teamAllocationKeys = {
     config: (phaseId: Id) => ['team_allocation_matching_config', phaseId] as const,
     attributes: (phaseId: Id) => ['team_allocation_matching_attributes', phaseId] as const,
     constraints: (phaseId: Id) => ['team_allocation_matching_constraints', phaseId] as const,
+    valueLists: (phaseId: Id) => ['team_allocation_matching_value_lists', phaseId] as const,
     workspace: (phaseId: Id) => ['team_allocation_matching_workspace', phaseId] as const,
     run: (phaseId: Id) => ['team_allocation_matching_run', phaseId] as const,
     publishPreview: (phaseId: Id) => ['team_allocation_matching_publish_preview', phaseId] as const,

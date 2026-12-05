@@ -1,7 +1,7 @@
 import type { Workspace } from '../../../interfaces/matching'
 import { plural } from '../../../utils/plural'
 import type { Board, TeamState } from './board'
-import { type AttributeIndex, ruleLabel, studentMatches } from './constraints'
+import { type AttributeIndex, ruleLabel, studentMatches, toRule } from './constraints'
 
 export interface PrecheckIssue {
   message: string
@@ -19,7 +19,7 @@ export interface Precheck {
 
 /** A quick look at seats and hard rules before a run. The server diagnoses in full. */
 export const precheck = (
-  workspace: Pick<Workspace, 'students' | 'constraints' | 'config'>,
+  workspace: Pick<Workspace, 'students' | 'constraints' | 'valueLists' | 'config'>,
   board: Board,
   teams: Map<string, TeamState>,
   attributes: AttributeIndex,
@@ -67,10 +67,11 @@ export const precheck = (
     if (!constraint.active || !constraint.hard || !constraint.min) continue
     const teamCount = constraint.teamIds.length || teams.size
     const needed = teamCount * constraint.min
-    const available = workspace.students.filter((s) => studentMatches(s, constraint)).length
+    const rule = toRule(constraint, workspace.valueLists)
+    const available = workspace.students.filter((s) => studentMatches(s, rule)).length
     if (available < needed) {
       issues.push({
-        message: `"${ruleLabel(constraint, attributes)}" needs ${plural(needed, 'matching student')} in ${plural(teamCount, 'project')}, but the course has only ${available}.`,
+        message: `"${ruleLabel(rule, attributes)}" needs ${plural(needed, 'matching student')} in ${plural(teamCount, 'project')}, but the course has only ${available}.`,
         tone: 'warning',
       })
     }

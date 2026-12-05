@@ -118,9 +118,9 @@ export async function createTeam(
   api: APIRequestContext,
   phaseId: string,
   name: string,
-  size: { minSize?: number; maxSize?: number } = {},
+  fields: { minSize?: number; maxSize?: number; description?: string } = {},
 ): Promise<Team> {
-  const res = await api.post(phaseUrl(phaseId, 'team'), { data: { teamNames: [name], ...size } })
+  const res = await api.post(phaseUrl(phaseId, 'team'), { data: { teamNames: [name], ...fields } })
   if (res.status() !== 201) {
     throw new Error(`create team failed: ${res.status()} ${await res.text()}`)
   }

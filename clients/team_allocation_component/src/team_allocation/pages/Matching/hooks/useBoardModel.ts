@@ -43,19 +43,27 @@ const sameItems = <T>(a: T[], b: T[]) => a.length === b.length && a.every((x, i)
  * move re-renders only the columns it touches, which keeps 150 teams and 1000 students smooth.
  */
 export const useBoardModel = (workspace: Workspace): BoardModel => {
-  const previous = useRef<{ model: BoardModel; constraints: Workspace['constraints'] } | null>(null)
-  const { students, teams, placements, exclusions, constraints } = workspace
+  const previous = useRef<{
+    model: BoardModel
+    constraints: Workspace['constraints']
+    valueLists: Workspace['valueLists']
+  } | null>(null)
+  const { students, teams, placements, exclusions, constraints, valueLists } = workspace
 
   return useMemo(() => {
     const board = buildBoard({ students, teams, placements, exclusions })
-    const before = previous.current?.constraints === constraints ? previous.current.model : null
+    // A changed list changes the rules too, so it counts as a constraint change
+    const before =
+      previous.current?.constraints === constraints && previous.current.valueLists === valueLists
+        ? previous.current.model
+        : null
 
     for (const [teamId, members] of board.membersByTeam) {
       const old = previous.current?.model.board.membersByTeam.get(teamId)
       if (old && sameItems(old, members)) board.membersByTeam.set(teamId, old)
     }
 
-    const fresh = evaluateBoard(teams, constraints, board)
+    const fresh = evaluateBoard(teams, constraints, board, valueLists)
     const teamStates = new Map<string, TeamState>()
     for (const [teamId, state] of fresh) {
       const old = before?.teams.get(teamId)
@@ -90,7 +98,7 @@ export const useBoardModel = (workspace: Workspace): BoardModel => {
     views.set(WAITLIST, toViews(WAITLIST, board.waitlist))
 
     const model = { board, teams: teamStates, views, summary: summarize(board, teamStates) }
-    previous.current = { model, constraints }
+    previous.current = { model, constraints, valueLists }
     return model
-  }, [students, teams, placements, exclusions, constraints])
+  }, [students, teams, placements, exclusions, constraints, valueLists])
 }

@@ -3,6 +3,7 @@ import {
   attributeIndex,
   boundsLabel,
   countLabel,
+  countsToward,
   evaluateTeam,
   isNeededHere,
   memberRuleStatus,
@@ -10,6 +11,7 @@ import {
   ruleLabel,
   rulesForTeam,
   studentMatches,
+  toRule,
 } from './constraints'
 import { constraint, student, team } from './testWorkspace'
 
@@ -18,12 +20,106 @@ const rule = (extra: Partial<Rule>): Rule => ({
   attributeKey: 'device',
   operator: 'eq',
   value: 'MacBook',
+  values: [],
+  listName: null,
+  every: false,
   min: null,
   max: null,
   hard: true,
   weight: 50,
   origin: 'matching',
   ...extra,
+})
+
+describe('one of, lists and every member', () => {
+  const germany = student('de', { nationality: ['DE'], german: ['4'] })
+  const france = student('fr', { nationality: ['FR'], german: ['2'] })
+  const unknown = student('x', { nationality: [], german: [] })
+  const embargo = {
+    id: 'list-1',
+    name: 'Embargo',
+    attributeKey: 'nationality' as const,
+    values: ['FR', 'IT'],
+  }
+
+  it('matches in on any of the values', () => {
+    const inRule = rule({ attributeKey: 'nationality', operator: 'in', values: ['DE', 'AT'] })
+    expect(studentMatches(germany, inRule)).toBe(true)
+    expect(studentMatches(france, inRule)).toBe(false)
+    expect(studentMatches(unknown, inRule)).toBe(false)
+  })
+
+  it('resolves an inList constraint to the values of its list, a deleted list to none', () => {
+    const fromList = toRule(
+      constraint('c', {
+        attributeKey: 'nationality',
+        operator: 'inList',
+        value: 'list-1',
+        min: null,
+        max: 0,
+      }),
+      [embargo],
+    )
+    expect(fromList).toMatchObject({ values: ['FR', 'IT'], listName: 'Embargo', max: 0 })
+    expect(studentMatches(france, fromList)).toBe(true)
+    expect(studentMatches(germany, fromList)).toBe(false)
+    // A student without a nationality is not on the list, so a project may take them
+    expect(studentMatches(unknown, fromList)).toBe(false)
+
+    const deleted = toRule(constraint('c', { operator: 'inList', value: 'gone' }), [embargo])
+    expect(deleted).toMatchObject({ values: [], listName: null })
+  })
+
+  it('counts the members that do not match an every rule, a missing value included', () => {
+    const every = toRule(
+      constraint('c', { attributeKey: 'german', operator: 'gte', value: '3', every: true, min: 2 }),
+    )
+    expect(every).toMatchObject({ min: null, max: 0, every: true })
+    expect(countsToward(germany, every)).toBe(false)
+    expect(countsToward(france, every)).toBe(true)
+    expect(countsToward(unknown, every)).toBe(true)
+
+    const evaluation = evaluateTeam([every], [germany, france, unknown])
+    expect(evaluation.results[0]).toMatchObject({ count: 2, state: 'violated' })
+    expect(evaluation.hardOpen).toBe(0)
+    expect(evaluation.softOpen).toBe(1)
+    expect(countLabel(evaluation.results[0])).toBe('2 not')
+    expect(memberRuleStatus(germany, evaluation.results[0]).text).toBe('2 do not match')
+    expect(evaluateTeam([every], [germany]).results[0].state).toBe('ok')
+  })
+
+  it('labels the new rules', () => {
+    const attributes = attributeIndex([
+      {
+        key: 'nationality',
+        label: 'Nationality',
+        type: 'category',
+        source: 'profile',
+        values: [
+          { value: 'DE', label: 'Germany', count: 1 },
+          { value: 'AT', label: 'Austria', count: 1 },
+        ],
+      },
+    ])
+    expect(
+      ruleLabel(
+        rule({ attributeKey: 'nationality', operator: 'in', values: ['DE', 'AT'] }),
+        attributes,
+      ),
+    ).toBe('Nationality is one of Germany, Austria')
+    expect(
+      ruleLabel(
+        rule({ attributeKey: 'nationality', operator: 'inList', value: 'l', listName: 'Embargo' }),
+        attributes,
+      ),
+    ).toBe('Nationality is in list Embargo')
+    expect(
+      ruleLabel(
+        rule({ attributeKey: 'nationality', operator: 'eq', value: 'DE', every: true }),
+        attributes,
+      ),
+    ).toBe('Every member: Nationality is Germany')
+  })
 })
 
 describe('studentMatches', () => {

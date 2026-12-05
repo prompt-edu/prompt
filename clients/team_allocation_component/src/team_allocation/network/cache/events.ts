@@ -74,6 +74,13 @@ export const teamAllocationCache = {
       teamAllocationKeys.matching.workspace(phaseId),
     ]),
 
+  // A list change reaches every constraint that names the list
+  valueListsChanged: (queryClient: QueryClient, phaseId: Id): void =>
+    invalidate(queryClient, [
+      teamAllocationKeys.matching.valueLists(phaseId),
+      teamAllocationKeys.matching.workspace(phaseId),
+    ]),
+
   // Save writes the allocations later phases read
   matchingSaved: (queryClient: QueryClient, phaseId: Id): void =>
     invalidate(queryClient, [

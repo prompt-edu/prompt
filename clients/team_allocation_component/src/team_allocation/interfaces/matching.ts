@@ -1,8 +1,8 @@
 export type PreferenceMode = 'none' | 'top_k' | 'all'
 export type SeatPriority = 'level' | 'lot'
 export type LevelSource = 'assessment' | 'application' | 'none'
-export type ConstraintOperator = 'eq' | 'neq' | 'gte' | 'lte'
-export type AttributeType = 'category' | 'multi' | 'level' | 'number'
+export type ConstraintOperator = 'eq' | 'neq' | 'gte' | 'lte' | 'in' | 'inList'
+export type AttributeType = 'category' | 'multi' | 'level' | 'number' | 'language'
 export type AttributeSource = 'profile' | 'application' | 'phase' | 'survey'
 
 export interface MailTemplate {
@@ -48,14 +48,26 @@ export interface ConstraintInput {
   teamIds: string[] // empty = every team
   attributeKey: string
   operator: ConstraintOperator
-  value: string
+  value: string // the value list id for inList, empty for in
+  values: string[] // the accepted values of in
   min: number | null
   max: number | null
+  every: boolean // every member must match, min and max are null then
   hard: boolean
   weight: number
   origin: 'project' | 'matching' // create only
+  source?: 'manual' | 'import' // create only, missing means manual
   active: boolean
 }
+export interface ValueListInput {
+  name: string
+  attributeKey: 'nationality'
+  values: string[]
+}
+export interface ValueList extends ValueListInput {
+  id: string
+}
+
 export interface Constraint extends ConstraintInput {
   id: string
   createdAt: string
@@ -168,6 +180,7 @@ export interface Workspace {
   config: MatchingConfig
   teams: MatchingTeam[]
   constraints: Constraint[]
+  valueLists: ValueList[]
   attributes: AttributeDef[]
   students: MatchingStudent[]
   placements: Placement[] // one per student with a draft row

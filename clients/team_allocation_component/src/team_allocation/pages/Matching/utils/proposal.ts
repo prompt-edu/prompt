@@ -37,7 +37,7 @@ export interface ProposalComparison {
 
 type CompareInput = Pick<
   Workspace,
-  'students' | 'teams' | 'placements' | 'exclusions' | 'constraints'
+  'students' | 'teams' | 'placements' | 'exclusions' | 'constraints' | 'valueLists'
 >
 
 export const compareProposal = (
@@ -54,8 +54,14 @@ export const compareProposal = (
       ),
   ).length
   return {
-    before: summarize(current, evaluateBoard(workspace.teams, workspace.constraints, current)),
-    after: summarize(proposed, evaluateBoard(workspace.teams, workspace.constraints, proposed)),
+    before: summarize(
+      current,
+      evaluateBoard(workspace.teams, workspace.constraints, current, workspace.valueLists),
+    ),
+    after: summarize(
+      proposed,
+      evaluateBoard(workspace.teams, workspace.constraints, proposed, workspace.valueLists),
+    ),
     beforeRanks: rankHistogram(current),
     afterRanks: rankHistogram(proposed),
     moved,

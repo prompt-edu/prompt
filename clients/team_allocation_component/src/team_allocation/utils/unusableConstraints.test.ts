@@ -9,6 +9,8 @@ const constraint = (
   teamIds: [],
   attributeKey,
   operator: 'gte',
+  values: [],
+  every: false,
   value: '4',
   min: 1,
   max: null,

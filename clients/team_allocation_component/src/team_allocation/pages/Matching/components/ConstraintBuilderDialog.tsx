@@ -4,7 +4,13 @@ import { useSaveConstraint } from '../../../network/matching/useMatching'
 import { plural } from '../../../utils/plural'
 import { isNotFound } from '../../../utils/serverError'
 import { useMatchingData, useMatchingSettings } from '../MatchingContext'
-import { isSatisfied, studentMatches, TEAM_SIZE_KEY } from '../utils/constraints'
+import {
+  countsToward,
+  isSatisfied,
+  studentMatches,
+  TEAM_SIZE_KEY,
+  toRule,
+} from '../utils/constraints'
 import { useMatchingUiStore } from '../zustand/useMatchingUiStore'
 import { toInput } from './ConstraintSummaryDialog'
 
@@ -24,12 +30,13 @@ export const ConstraintBuilderDialog = ({
   const back = () => set({ dialog: { type: 'constraints' } })
 
   const facts = (input: ConstraintInput) => {
+    const rule = toRule(input, workspace.valueLists)
     const teamIds = input.teamIds.length ? input.teamIds : workspace.teams.map((t) => t.id)
     const states = teamIds.flatMap((id) => model.teams.get(id) ?? [])
     const met = states.filter((s) =>
-      isSatisfied(input, s.members.filter((m) => studentMatches(m, input)).length),
+      isSatisfied(rule, s.members.filter((m) => countsToward(m, rule)).length),
     ).length
-    const matching = workspace.students.filter((s) => studentMatches(s, input)).length
+    const matching = workspace.students.filter((s) => studentMatches(s, rule)).length
     return [
       input.attributeKey !== TEAM_SIZE_KEY &&
         `${matching} of ${plural(workspace.students.length, 'student')} match.`,
@@ -49,8 +56,10 @@ export const ConstraintBuilderDialog = ({
               attributeKey: '',
               operator: 'eq',
               value: '',
+              values: [],
               min: 1,
               max: null,
+              every: false,
               hard: false,
               weight: 50,
               origin: 'matching',

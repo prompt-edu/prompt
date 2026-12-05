@@ -3,15 +3,16 @@ import type {
   MatchingStudent,
   MatchingTeam,
   Placement,
+  ValueList,
   Workspace,
 } from '../../../interfaces/matching'
 import {
   type AttributeIndex,
+  countsToward,
   evaluateTeam,
   type Rule,
   ruleShortLabel,
   rulesForTeam,
-  studentMatches,
   TEAM_SIZE_KEY,
   type TeamEvaluation,
 } from './constraints'
@@ -128,11 +129,12 @@ export const evaluateBoard = (
   teams: MatchingTeam[],
   constraints: Constraint[],
   board: Board,
+  valueLists: ValueList[] = [],
 ): Map<string, TeamState> =>
   new Map(
     teams.map((team) => {
       const members = board.membersByTeam.get(team.id) ?? []
-      const rules = rulesForTeam(team, constraints)
+      const rules = rulesForTeam(team, constraints, valueLists)
       return [team.id, { team, members, rules, evaluation: evaluateTeam(rules, members) }]
     }),
   )
@@ -242,7 +244,7 @@ export const suggestTeams = (
     )
     .map(({ team, members, evaluation }) => {
       const matching = evaluation.results.filter(
-        (r) => r.rule.attributeKey !== TEAM_SIZE_KEY && studentMatches(student, r.rule),
+        (r) => r.rule.attributeKey !== TEAM_SIZE_KEY && countsToward(student, r.rule),
       )
       const fills = matching
         .filter((r) => r.state === 'open')

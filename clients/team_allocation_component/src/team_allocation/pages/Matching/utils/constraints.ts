@@ -1,10 +1,13 @@
 import type {
   AttributeDef,
   Constraint,
+  ConstraintInput,
   ConstraintOperator,
   MatchingStudent,
   MatchingTeam,
+  ValueList,
 } from '../../../interfaces/matching'
+import { conditionText } from '../../../utils/constraintFormat'
 
 export const TEAM_SIZE_KEY = 'teamSize'
 
@@ -14,12 +17,19 @@ export interface Rule {
   attributeKey: string
   operator: ConstraintOperator
   value: string
+  /** The values of in, or the list's values for inList. */
+  values: string[]
+  listName: string | null
+  /** Counts the members that do not match, with min null and max 0. */
+  every: boolean
   min: number | null
   max: number | null
   hard: boolean
   weight: number
   origin: 'project' | 'matching'
 }
+
+type MatchRule = Pick<Rule, 'attributeKey' | 'operator' | 'value' | 'values' | 'every'>
 
 /** open: fewer matching members than the minimum, violated: more than the maximum. */
 export type RuleState = 'ok' | 'open' | 'violated'
@@ -50,18 +60,22 @@ const asNumber = (raw: string | undefined): number | null => {
   return Number.isFinite(value) ? value : null
 }
 
-/** Contract section 3: whether a student counts for a constraint. */
+/** Mirrors engine.Matches: whether a student matches the rule's condition. */
 export const studentMatches = (
   student: Pick<MatchingStudent, 'attributes'>,
-  rule: Pick<Rule, 'attributeKey' | 'operator' | 'value'>,
+  rule: MatchRule,
 ): boolean => {
   if (rule.attributeKey === TEAM_SIZE_KEY) return true
   const values = student.attributes[rule.attributeKey] ?? []
+  if (rule.every && values.length === 0) return false
   switch (rule.operator) {
     case 'eq':
       return values.includes(rule.value)
     case 'neq':
       return !values.includes(rule.value)
+    case 'in':
+    case 'inList':
+      return values.some((value) => rule.values.includes(value))
     case 'gte':
     case 'lte': {
       const actual = asNumber(values[0])
@@ -72,20 +86,39 @@ export const studentMatches = (
   }
 }
 
+/** Whether a student counts toward the bounds: an every rule counts the members that do not match. */
+export const countsToward = (
+  student: Pick<MatchingStudent, 'attributes'>,
+  rule: MatchRule,
+): boolean => studentMatches(student, rule) !== rule.every
+
 export const isSatisfied = (rule: Pick<Rule, 'min' | 'max'>, count: number): boolean =>
   (rule.min === null || count >= rule.min) && (rule.max === null || count <= rule.max)
 
-const toRule = (constraint: Constraint): Rule => ({
-  id: constraint.id,
-  attributeKey: constraint.attributeKey,
-  operator: constraint.operator,
-  value: constraint.value,
-  min: constraint.min,
-  max: constraint.max,
-  hard: constraint.hard,
-  weight: constraint.weight,
-  origin: constraint.origin,
-})
+/** Resolves the list of an inList constraint, like the service does before a run. */
+export const toRule = (
+  constraint: ConstraintInput & { id?: string },
+  valueLists: ValueList[] = [],
+): Rule => {
+  const list =
+    constraint.operator === 'inList'
+      ? valueLists.find((candidate) => candidate.id === constraint.value)
+      : undefined
+  return {
+    id: constraint.id ?? null,
+    attributeKey: constraint.attributeKey,
+    operator: constraint.operator,
+    value: constraint.value,
+    values: constraint.operator === 'inList' ? (list?.values ?? []) : constraint.values,
+    listName: list?.name ?? null,
+    every: constraint.every,
+    min: constraint.every ? null : constraint.min,
+    max: constraint.every ? 0 : constraint.max,
+    hard: constraint.hard,
+    weight: constraint.weight,
+    origin: constraint.origin,
+  }
+}
 
 /** The team's own size as an implicit hard constraint, or null when it has none. */
 export const teamSizeRule = (team: MatchingTeam): Rule | null =>
@@ -96,6 +129,9 @@ export const teamSizeRule = (team: MatchingTeam): Rule | null =>
         attributeKey: TEAM_SIZE_KEY,
         operator: 'eq',
         value: '',
+        values: [],
+        listName: null,
+        every: false,
         min: team.minSize,
         max: team.maxSize,
         hard: true,
@@ -106,9 +142,13 @@ export const teamSizeRule = (team: MatchingTeam): Rule | null =>
 export const appliesTo = (constraint: Constraint, teamId: string): boolean =>
   constraint.active && (constraint.teamIds.length === 0 || constraint.teamIds.includes(teamId))
 
-export const rulesForTeam = (team: MatchingTeam, constraints: Constraint[]): Rule[] => {
+export const rulesForTeam = (
+  team: MatchingTeam,
+  constraints: Constraint[],
+  valueLists: ValueList[] = [],
+): Rule[] => {
   const size = teamSizeRule(team)
-  const rules = constraints.filter((c) => appliesTo(c, team.id)).map(toRule)
+  const rules = constraints.filter((c) => appliesTo(c, team.id)).map((c) => toRule(c, valueLists))
   return size ? [size, ...rules] : rules
 }
 
@@ -121,7 +161,7 @@ export const evaluateTeam = (
   let minSize: number | null = null
   let maxSize: number | null = null
   const results = rules.map((rule): RuleResult => {
-    const count = members.filter((member) => studentMatches(member, rule)).length
+    const count = members.filter((member) => countsToward(member, rule)).length
     const state: RuleState =
       rule.min !== null && count < rule.min
         ? 'open'
@@ -167,38 +207,42 @@ export const attributeIndex = (attributes: AttributeDef[]): AttributeIndex =>
 export const valueLabel = (attributes: AttributeIndex, key: string, value: string): string =>
   attributes.get(key)?.values.find((v) => v.value === value)?.label ?? value
 
-const OPERATOR_TEXT: Record<ConstraintOperator, string> = {
-  eq: 'is',
-  neq: 'is not',
-  gte: 'at least',
-  lte: 'at most',
-}
+type LabelRule = Pick<Rule, 'attributeKey' | 'operator' | 'value' | 'values' | 'listName' | 'every'>
 
-export const ruleLabel = (
-  rule: Pick<Rule, 'attributeKey' | 'operator' | 'value'>,
-  attributes: AttributeIndex,
-): string => {
+export const ruleLabel = (rule: LabelRule, attributes: AttributeIndex): string => {
   if (rule.attributeKey === TEAM_SIZE_KEY) return 'Team size'
-  const attribute = attributes.get(rule.attributeKey)?.label ?? rule.attributeKey
-  return `${attribute} ${OPERATOR_TEXT[rule.operator]} ${valueLabel(attributes, rule.attributeKey, rule.value)}`
+  const attribute = attributes.get(rule.attributeKey)
+  const condition = conditionText(
+    attribute?.label ?? rule.attributeKey,
+    attribute,
+    rule,
+    rule.listName ?? undefined,
+  )
+  return rule.every ? `Every member: ${condition}` : condition
 }
 
-export const ruleShortLabel = (
-  rule: Pick<Rule, 'attributeKey' | 'operator' | 'value'>,
-  attributes: AttributeIndex,
-): string => {
-  if (rule.attributeKey === TEAM_SIZE_KEY) return 'Size'
-  const value = valueLabel(attributes, rule.attributeKey, rule.value)
+const shortCondition = (rule: LabelRule, attributes: AttributeIndex): string => {
+  const label = (value: string) => valueLabel(attributes, rule.attributeKey, value)
   switch (rule.operator) {
     case 'eq':
-      return value
+      return label(rule.value)
     case 'neq':
-      return `not ${value}`
+      return `not ${label(rule.value)}`
     case 'gte':
-      return `${value}+`
+      return `${label(rule.value)}+`
     case 'lte':
-      return `up to ${value}`
+      return `up to ${label(rule.value)}`
+    case 'in':
+      return rule.values.map(label).join('/')
+    case 'inList':
+      return rule.listName ?? 'deleted list'
   }
+}
+
+export const ruleShortLabel = (rule: LabelRule, attributes: AttributeIndex): string => {
+  if (rule.attributeKey === TEAM_SIZE_KEY) return 'Size'
+  const condition = shortCondition(rule, attributes)
+  return rule.every ? `all ${condition}` : condition
 }
 
 export const boundsLabel = (rule: Pick<Rule, 'min' | 'max'>): string => {
@@ -210,9 +254,11 @@ export const boundsLabel = (rule: Pick<Rule, 'min' | 'max'>): string => {
   return 'no bounds'
 }
 
-/** "1/2" for a missing minimum, "4/max 3" for an exceeded maximum. */
+/** "1/2" for a missing minimum, "4/max 3" for an exceeded maximum, "2 not" for an every rule. */
 export const countLabel = (result: RuleResult): string =>
-  `${result.count}/${result.state === 'open' ? result.rule.min : `max ${result.rule.max}`}`
+  result.rule.every
+    ? `${result.count} not`
+    : `${result.count}/${result.state === 'open' ? result.rule.min : `max ${result.rule.max}`}`
 
 /** "Female 1/2" for a missing minimum, "MacBook 4/max 3" for an exceeded maximum. */
 export const openChipLabel = (result: RuleResult, attributes: AttributeIndex): string =>
@@ -224,6 +270,11 @@ export const memberRuleStatus = (
   result: RuleResult,
 ): { tone: 'ok' | 'info' | 'soft' | 'hard'; text: string } => {
   const { rule, count, state } = result
+  if (rule.every) {
+    if (state === 'violated')
+      return { tone: rule.hard ? 'hard' : 'soft', text: `${count} do not match` }
+    return { tone: 'ok', text: 'every member matches' }
+  }
   if (state === 'open')
     return { tone: rule.hard ? 'hard' : 'soft', text: `${count} of min ${rule.min}` }
   if (state === 'violated') {

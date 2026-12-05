@@ -1,4 +1,4 @@
-import type { AttributeDef, ConstraintInput } from '../interfaces/matching'
+import type { AttributeDef, ConstraintInput, ValueList } from '../interfaces/matching'
 import { formatConstraint, TEAM_SIZE_KEY, validateConstraintInput } from './constraintFormat'
 
 const countText = (min: number | null, max: number | null): string => {
@@ -15,12 +15,15 @@ export const constraintSentence = (
   input: ConstraintInput,
   attributes: AttributeDef[],
   subject: string,
+  valueLists: ValueList[] = [],
 ): string | null => {
   // The weight does not change the sentence
   if (validateConstraintInput({ ...input, hard: true })) return null
+  const condition = formatConstraint(input, attributes, valueLists)
+  if (input.every)
+    return `${subject} ${input.hard ? 'must' : 'should'} have only members where ${condition}.`
   const largest = input.max ?? input.min
   const students = largest === 1 ? 'student' : 'students'
-  const where =
-    input.attributeKey === TEAM_SIZE_KEY ? '' : ` where ${formatConstraint(input, attributes)}`
+  const where = input.attributeKey === TEAM_SIZE_KEY ? '' : ` where ${condition}`
   return `${subject} ${input.hard ? 'must' : 'should'} have ${countText(input.min, input.max)} ${students}${where}.`
 }

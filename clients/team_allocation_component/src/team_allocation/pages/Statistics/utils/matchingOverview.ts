@@ -21,9 +21,12 @@ export const totalSeats = (teams: MatchingTeam[]): number | null =>
 
 /** Counts and project states of the draft on the matching board. */
 export const matchingOverview = (
-  workspace: Pick<Workspace, 'students' | 'teams' | 'placements' | 'exclusions' | 'constraints'>,
+  workspace: Pick<
+    Workspace,
+    'students' | 'teams' | 'placements' | 'exclusions' | 'constraints' | 'valueLists'
+  >,
 ): MatchingOverview => {
   const board = buildBoard(workspace)
-  const teams = evaluateBoard(workspace.teams, workspace.constraints, board)
+  const teams = evaluateBoard(workspace.teams, workspace.constraints, board, workspace.valueLists)
   return { summary: summarize(board, teams), teams, seats: totalSeats(workspace.teams) }
 }

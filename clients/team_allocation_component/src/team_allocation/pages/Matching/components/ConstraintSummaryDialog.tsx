@@ -34,6 +34,7 @@ import {
   countLabel,
   type RuleResult,
   ruleLabel,
+  toRule,
 } from '../utils/constraints'
 import { precheck } from '../utils/precheck'
 import { useMatchingUiStore } from '../zustand/useMatchingUiStore'
@@ -49,8 +50,10 @@ export const toInput = (constraint: Constraint): ConstraintInput => ({
   attributeKey: constraint.attributeKey,
   operator: constraint.operator,
   value: constraint.value,
+  values: constraint.values,
   min: constraint.min,
   max: constraint.max,
+  every: constraint.every,
   hard: constraint.hard,
   weight: constraint.weight,
   origin: constraint.origin,
@@ -141,7 +144,9 @@ export const ConstraintSummaryDialog = () => {
   const q = query.trim().toLowerCase()
   // Hard ones first, otherwise in the order they were added
   const rows = workspace.constraints
-    .filter((c) => !q || ruleLabel(c, attributes).toLowerCase().includes(q))
+    .filter(
+      (c) => !q || ruleLabel(toRule(c, workspace.valueLists), attributes).toLowerCase().includes(q),
+    )
     .sort((a, b) => Number(b.hard) - Number(a.hard))
 
   const appliesToLabel = (teamIds: string[]): ReactNode => {
@@ -233,7 +238,7 @@ export const ConstraintSummaryDialog = () => {
                 </TableRow>
               )}
               {rows.map((constraint) => {
-                const label = ruleLabel(constraint, attributes)
+                const label = ruleLabel(toRule(constraint, workspace.valueLists), attributes)
                 return (
                   <TableRow key={constraint.id}>
                     <TableCell

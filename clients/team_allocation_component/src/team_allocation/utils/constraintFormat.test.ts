@@ -34,6 +34,8 @@ const input = (overrides: Partial<ConstraintInput> = {}): ConstraintInput => ({
   teamIds: ['team-1'],
   attributeKey: 'device',
   operator: 'eq',
+  values: [],
+  every: false,
   value: 'MacBook',
   min: 2,
   max: null,
@@ -92,6 +94,79 @@ describe('formatConstraint', () => {
     expect(formatConstraintChip(input({ hard: false, max: 3 }), ATTRIBUTES)).toBe(
       'Device is MacBook: 2-3 (soft)',
     )
+  })
+})
+
+describe('one of, lists and every member', () => {
+  const lists = [
+    { id: 'l1', name: 'Embargo', attributeKey: 'nationality' as const, values: ['FR'] },
+  ]
+
+  it('reads a one-value list like is, and longer ones as one of', () => {
+    expect(
+      formatConstraint(
+        input({ attributeKey: 'gender', operator: 'in', values: ['female'] }),
+        ATTRIBUTES,
+      ),
+    ).toBe('Gender is Female')
+    expect(
+      formatConstraint(
+        input({ attributeKey: 'device', operator: 'in', values: ['MacBook', 'iPad'] }),
+        ATTRIBUTES,
+      ),
+    ).toBe('Device is one of MacBook, iPad')
+  })
+
+  it('names the list of an inList constraint and says none for a maximum of 0', () => {
+    const fromList = input({
+      attributeKey: 'nationality',
+      operator: 'inList',
+      value: 'l1',
+      min: null,
+      max: 0,
+    })
+    expect(formatConstraintChip(fromList, ATTRIBUTES, lists)).toBe(
+      'Unknown attribute (nationality) is in list Embargo: none',
+    )
+    expect(formatConstraint({ ...fromList, value: 'gone' }, ATTRIBUTES, lists)).toContain(
+      'a deleted list',
+    )
+  })
+
+  it('shows every member instead of bounds', () => {
+    expect(
+      formatConstraintChip(
+        input({
+          attributeKey: 'level',
+          operator: 'gte',
+          value: '4',
+          every: true,
+          min: null,
+          max: null,
+          hard: false,
+        }),
+        ATTRIBUTES,
+      ),
+    ).toBe('Every member: Level at least Good (soft)')
+  })
+
+  it('checks the values, the list and the bounds of every', () => {
+    expect(validateConstraintInput(input({ operator: 'in', value: '', values: [] }))).toBe(
+      'Choose at least one value.',
+    )
+    expect(
+      validateConstraintInput(input({ operator: 'in', value: '', values: ['MacBook'] })),
+    ).toBeNull()
+    expect(validateConstraintInput(input({ operator: 'inList', value: '' }))).toBe('Choose a list.')
+    expect(validateConstraintInput(input({ every: true }))).toBe(
+      'Every member needs no minimum or maximum.',
+    )
+    expect(validateConstraintInput(input({ every: true, min: null, max: null }))).toBeNull()
+    expect(
+      validateConstraintInput(
+        input({ attributeKey: TEAM_SIZE_KEY, every: true, min: null, max: null }),
+      ),
+    ).toBe('The team size has no "every member".')
   })
 })
 

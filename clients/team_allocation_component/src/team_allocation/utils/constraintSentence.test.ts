@@ -18,6 +18,8 @@ const input = (overrides: Partial<ConstraintInput> = {}): ConstraintInput => ({
   teamIds: [],
   attributeKey: 'gender',
   operator: 'eq',
+  values: [],
+  every: false,
   value: 'female',
   min: 1,
   max: null,
@@ -56,6 +58,12 @@ describe('constraintSentence', () => {
     expect(sentence({ attributeKey: 'level', operator: 'gte', value: '4' })).toContain(
       'where Level at least',
     )
+  })
+
+  it('reads every member as a rule for all members', () => {
+    expect(
+      constraintSentence(input({ every: true, min: null, max: null }), ATTRIBUTES, 'Team Kepler'),
+    ).toBe('Team Kepler must have only members where Gender is Female.')
   })
 
   it('is null while the rule is incomplete or invalid', () => {

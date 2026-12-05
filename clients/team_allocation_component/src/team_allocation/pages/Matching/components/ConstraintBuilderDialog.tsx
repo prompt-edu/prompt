@@ -48,6 +48,7 @@ export const ConstraintBuilderDialog = ({
 
   return (
     <ConstraintDialog
+      valueLists={workspace.valueLists}
       initial={
         existing
           ? toInput(existing)

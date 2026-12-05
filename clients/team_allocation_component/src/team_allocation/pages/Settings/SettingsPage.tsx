@@ -35,6 +35,7 @@ import { createSaveQueue } from '../../utils/saveQueue'
 import { serverErrorMessage } from '../../utils/serverError'
 import { runStudentDataChecks } from '../../utils/studentDataChecks'
 import { unusableConstraintCounts } from '../../utils/unusableConstraints'
+import { CountryListsSection } from './components/CountryListsSection'
 import { MailSettingsSection } from './components/MailSettingsSection'
 import { MatchingSection } from './components/MatchingSection'
 import { ProjectsSection } from './components/ProjectsSection'
@@ -207,6 +208,7 @@ export const SettingsPage = () => {
           return (
             <>
               <ProjectsSection phaseId={phaseId} attributes={attributesQuery.data ?? []} />
+              <CountryListsSection phaseId={phaseId} />
               <SurveySection
                 config={current}
                 onChange={updateConfig}

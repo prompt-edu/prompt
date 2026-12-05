@@ -23,7 +23,12 @@ import {
 import { FileUp, Pencil, Plus, Users2, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ConstraintDialog } from '../../../components/ConstraintDialog'
-import type { AttributeDef, Constraint, ConstraintInput } from '../../../interfaces/matching'
+import type {
+  AttributeDef,
+  Constraint,
+  ConstraintInput,
+  ValueList,
+} from '../../../interfaces/matching'
 import type { TeamWithSize } from '../../../interfaces/team'
 import { teamAllocationCache, teamAllocationKeys } from '../../../network/cache'
 import { createTeams } from '../../../network/mutations/createTeams'
@@ -34,6 +39,7 @@ import { updateTeam } from '../../../network/mutations/updateTeam'
 import { getAllTeams } from '../../../network/queries/getAllTeams'
 import { getConstraints } from '../../../network/queries/getConstraints'
 import { getMatchingWorkspace } from '../../../network/queries/getMatchingWorkspace'
+import { getValueLists } from '../../../network/queries/getValueLists'
 import { formatConstraintChip, formatTeamSize } from '../../../utils/constraintFormat'
 import { serverErrorMessage } from '../../../utils/serverError'
 import { CsvImportDialog } from './CsvImportDialog'
@@ -109,6 +115,11 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
     queryKey: teamAllocationKeys.matching.workspace(phaseId),
     queryFn: () => getMatchingWorkspace(phaseId),
   })
+  const valueListsQuery = useQuery<ValueList[]>({
+    queryKey: teamAllocationKeys.matching.valueLists(phaseId),
+    queryFn: () => getValueLists(phaseId),
+  })
+  const valueLists = valueListsQuery.data ?? []
 
   // Once the matching was saved, sizes and project constraints are rules lecturers relied on
   const savedOnce = workspaceQuery.data?.savedVersion != null
@@ -193,7 +204,7 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
             className='hover:underline'
             onClick={() => setConstraintEdit({ id: constraint.id, input: toInput(constraint) })}
           >
-            {formatConstraintChip(constraint, attributes)}
+            {formatConstraintChip(constraint, attributes, valueLists)}
           </button>
           <button
             type='button'
@@ -369,6 +380,7 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
           isNew={!constraintEdit.id}
           scope={constraintScope(constraintEdit.input.teamIds)}
           attributes={attributes}
+          valueLists={valueLists}
           isPending={constraintMutation.isPending}
           onSubmit={(input) =>
             confirmIfSaved(() => constraintMutation.mutate({ id: constraintEdit.id, input }))

@@ -171,10 +171,25 @@ describe('one of, lists and every member', () => {
 })
 
 describe('operatorsFor', () => {
-  it('offers comparisons only for ordered attributes', () => {
+  it('offers comparisons for ordered attributes and one of for the others', () => {
     expect(operatorsFor(ATTRIBUTES[1])).toEqual(['eq', 'neq', 'gte', 'lte'])
-    expect(operatorsFor(ATTRIBUTES[0])).toEqual(['eq', 'neq'])
-    expect(operatorsFor(undefined)).toEqual(['eq', 'neq'])
+    expect(operatorsFor({ ...ATTRIBUTES[1], type: 'language' })).toEqual([
+      'eq',
+      'neq',
+      'gte',
+      'lte',
+    ])
+    expect(operatorsFor(ATTRIBUTES[0])).toEqual(['eq', 'neq', 'in'])
+    expect(operatorsFor(undefined)).toEqual(['eq', 'neq', 'in'])
+  })
+
+  it('offers country lists for the nationality only', () => {
+    expect(operatorsFor({ ...ATTRIBUTES[2], key: 'nationality' })).toEqual([
+      'eq',
+      'neq',
+      'in',
+      'inList',
+    ])
   })
 })
 

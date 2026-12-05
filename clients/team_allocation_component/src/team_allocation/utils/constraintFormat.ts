@@ -22,10 +22,16 @@ export const OPERATOR_LABELS: Record<ConstraintOperator, string> = {
 // For a key the catalog no longer has, for example a deleted skill, so the lecturer can change it
 export const unknownAttributeLabel = (key: string): string => `Unknown attribute (${key})`
 
-export const operatorsFor = (attribute: AttributeDef | undefined): ConstraintOperator[] =>
-  attribute?.type === 'level' || attribute?.type === 'number'
-    ? ['eq', 'neq', 'gte', 'lte']
-    : ['eq', 'neq']
+// Country lists hold nationalities, so only the nationality offers them
+export const LIST_ATTRIBUTE_KEY = 'nationality'
+
+export const isOrdered = (attribute: AttributeDef | undefined): boolean =>
+  attribute?.type === 'level' || attribute?.type === 'number' || attribute?.type === 'language'
+
+export const operatorsFor = (attribute: AttributeDef | undefined): ConstraintOperator[] => {
+  if (isOrdered(attribute)) return ['eq', 'neq', 'gte', 'lte']
+  return attribute?.key === LIST_ATTRIBUTE_KEY ? ['eq', 'neq', 'in', 'inList'] : ['eq', 'neq', 'in']
+}
 
 export const attributeValueLabel = (attribute: AttributeDef | undefined, value: string): string =>
   attribute?.values.find((v) => v.value === value)?.label ??

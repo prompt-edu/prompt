@@ -60,8 +60,8 @@ test.describe('team allocation: student survey', () => {
     await phase.expectStudentPageLoaded()
     await phase.expectRankBadges(['1', '2', '-'])
     await expect(page.getByText(/^Ada builds a compiler/)).toBeVisible()
-    await page.getByRole('button', { name: 'Show more' }).click()
-    await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute(
+    await page.getByRole('button', { name: 'Show more', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Show less', exact: true })).toHaveAttribute(
       'aria-expanded',
       'true',
     )

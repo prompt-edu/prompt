@@ -130,7 +130,7 @@ func (s *MatchingService) valueListInUse(ctx context.Context, coursePhaseID uuid
 		}
 	}
 	slices.Sort(projects)
-	return fmt.Errorf("%w: The list %q is used by constraints of %s. Remove them first.", ErrInUse, name, strings.Join(projects, ", "))
+	return fmt.Errorf("%w: Remove the constraints of %s that use the list %q first", ErrInUse, strings.Join(projects, ", "), name)
 }
 
 func valueListWriteError(err error, name string) error {

@@ -73,7 +73,7 @@ func (suite *MatchingServiceTestSuite) TestValueListsAndTheConstraintsUsingThem(
 	var body conflictResponse
 	suite.Require().NoError(json.Unmarshal(recorder.Body.Bytes(), &body))
 	suite.Equal(conflictInUse, body.Code)
-	suite.Equal(`The list "Sanctions" is used by constraints of B. Remove them first.`, body.Error)
+	suite.Equal(`Remove the constraints of B that use the list "Sanctions" first`, body.Error)
 
 	suite.Require().NoError(suite.service.DeleteConstraint(suite.ctx, p.id, constraint.ID))
 	suite.Require().NoError(suite.service.DeleteValueList(suite.ctx, p.id, embargo.ID))

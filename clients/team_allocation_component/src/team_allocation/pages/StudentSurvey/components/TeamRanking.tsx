@@ -1,5 +1,4 @@
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
-import type { Team } from '@tumaet/prompt-shared-state'
 import {
   Badge,
   Card,
@@ -9,10 +8,15 @@ import {
   CardTitle,
 } from '@tumaet/prompt-ui-components'
 import { ClipboardList, GripVertical } from 'lucide-react'
+import { useState } from 'react'
+import type { SurveyTeam } from '../../../interfaces/surveyForm'
+
+// shortcut: guesses from the text whether two lines cut it off, measure the element if it misfires
+const isLong = (text: string) => text.length > 140 || text.split('\n').length > 2
 
 interface TeamRankingProps {
   teamRanking: string[]
-  teams: Team[]
+  teams: SurveyTeam[]
   // Only the first teams of the order count, the rest are not ranked
   rankedCount: number
   setTeamRanking: (teamRanking: string[]) => void
@@ -27,6 +31,13 @@ export const TeamRanking = ({
   disabled,
 }: TeamRankingProps) => {
   const ranksEveryTeam = rankedCount >= teams.length
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggle = (teamID: string) =>
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (!next.delete(teamID)) next.add(teamID)
+      return next
+    })
 
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return
@@ -74,17 +85,40 @@ export const TeamRanking = ({
                             snapshot.isDragging ? 'bg-accent/10' : 'hover:bg-accent/5'
                           } ${index >= rankedCount ? 'text-muted-foreground border-dashed' : ''}`}
                         >
-                          <div className='flex items-center gap-3'>
+                          <div className='flex min-w-0 items-start gap-3'>
                             <Badge
                               variant='outline'
                               className='w-8 h-8 rounded-full flex items-center justify-center p-0'
                             >
                               {index < rankedCount ? index + 1 : '-'}
                             </Badge>
-                            <span className='font-medium ml-2'>{team.name}</span>
+                            <div className='ml-2 min-w-0 space-y-1'>
+                              <span className='font-medium'>{team.name}</span>
+                              {team.description && (
+                                <>
+                                  <p
+                                    className={`whitespace-pre-line text-sm text-muted-foreground ${
+                                      expanded.has(team.id) ? '' : 'line-clamp-2'
+                                    }`}
+                                  >
+                                    {team.description}
+                                  </p>
+                                  {isLong(team.description) && (
+                                    <button
+                                      type='button'
+                                      className='text-sm text-primary hover:underline'
+                                      aria-expanded={expanded.has(team.id)}
+                                      onClick={() => toggle(team.id)}
+                                    >
+                                      {expanded.has(team.id) ? 'Show less' : 'Show more'}
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
                           </div>
                           <GripVertical
-                            className='h-5 w-5 text-muted-foreground cursor-grab'
+                            className='h-5 w-5 shrink-0 text-muted-foreground cursor-grab'
                             aria-label='Drag handle'
                           />
                         </div>

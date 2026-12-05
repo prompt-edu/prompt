@@ -20,8 +20,8 @@ import {
   TableRow,
   useToast,
 } from '@tumaet/prompt-ui-components'
-import { Pencil, Plus, Users2, X } from 'lucide-react'
-import { useState } from 'react'
+import { FileUp, Pencil, Plus, Users2, X } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { ConstraintDialog } from '../../../components/ConstraintDialog'
 import type { AttributeDef, Constraint, ConstraintInput } from '../../../interfaces/matching'
 import type { TeamWithSize } from '../../../interfaces/team'
@@ -62,6 +62,25 @@ interface ConstraintEdit {
   input: ConstraintInput
 }
 
+interface StartTileProps {
+  icon: ReactNode
+  title: string
+  description: string
+  onClick: () => void
+}
+
+const StartTile = ({ icon, title, description, onClick }: StartTileProps) => (
+  <button
+    type='button'
+    onClick={onClick}
+    className='flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  >
+    {icon}
+    <span className='font-medium'>{title}</span>
+    <span className='text-sm text-muted-foreground'>{description}</span>
+  </button>
+)
+
 interface ProjectsSectionProps {
   phaseId: string
   attributes: AttributeDef[]
@@ -72,6 +91,7 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
   const { toast } = useToast()
 
   const [teamEdit, setTeamEdit] = useState<TeamWithSize | 'new' | null>(null)
+  const [csvOpen, setCsvOpen] = useState(false)
   const [constraintEdit, setConstraintEdit] = useState<ConstraintEdit | null>(null)
   const [pendingChange, setPendingChange] = useState<(() => void) | null>(null)
 
@@ -103,8 +123,15 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
   const teamMutation = useMutation({
     mutationFn: (values: TeamFormValues & { id?: string }) =>
       values.id
-        ? updateTeam(phaseId, values.id, values.name, values.minSize, values.maxSize)
-        : createTeams(phaseId, [values.name], values.minSize, values.maxSize),
+        ? updateTeam(
+            phaseId,
+            values.id,
+            values.name,
+            values.minSize,
+            values.maxSize,
+            values.description,
+          )
+        : createTeams(phaseId, [values.name], values.minSize, values.maxSize, values.description),
     onSuccess: () => {
       teamAllocationCache.teamsChanged(queryClient, phaseId)
       setTeamEdit(null)
@@ -185,14 +212,19 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
       title='Projects'
       description='The teams students are matched to. A size set here is a hard bound. Project constraints say what a team needs, apply in every matching run and can only be changed here.'
       action={
-        <div className='flex flex-wrap gap-2'>
-          <CsvImportDialog phaseId={phaseId} attributes={attributes} savedOnce={savedOnce} />
-          <TutorImportDialog />
-          <Button size='sm' onClick={() => setTeamEdit('new')}>
-            <Plus className='h-4 w-4 mr-2' />
-            Add project
-          </Button>
-        </div>
+        teams.length > 0 && (
+          <div className='flex flex-wrap gap-2'>
+            <Button variant='outline' size='sm' onClick={() => setCsvOpen(true)}>
+              <FileUp />
+              Import CSV
+            </Button>
+            <TutorImportDialog />
+            <Button variant='outline' size='sm' onClick={() => setTeamEdit('new')}>
+              <Plus />
+              Add project
+            </Button>
+          </div>
+        )
       }
     >
       <QueryGate
@@ -201,84 +233,104 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
           <ErrorPage onRetry={refetch} description='Could not fetch the projects' />
         )}
       >
-        <div className='flex flex-wrap items-center gap-2 text-sm'>
-          <span className='font-medium'>Every project:</span>
-          {everyTeamConstraints.length > 0 ? (
-            renderChips(everyTeamConstraints)
-          ) : (
-            <span className='text-muted-foreground'>No shared constraints</span>
-          )}
-          <Button
-            variant='ghost'
-            size='sm'
-            onClick={() => setConstraintEdit({ input: newConstraint([]) })}
-          >
-            <Plus className='h-4 w-4 mr-1' />
-            Constraint
-          </Button>
-        </div>
-
         {teams.length === 0 ? (
-          <p className='py-6 text-center text-muted-foreground'>
-            No projects yet. Add them one by one or import a CSV file.
-          </p>
-        ) : (
-          <div className='rounded-md border'>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Size</TableHead>
-                  <TableHead>Constraints</TableHead>
-                  <TableHead className='w-32' />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {teams.map((team) => (
-                  <TableRow key={team.id}>
-                    <TableCell className='font-medium'>{team.name}</TableCell>
-                    <TableCell className='whitespace-nowrap text-muted-foreground'>
-                      {formatTeamSize({
-                        minSize: team.minSize ?? null,
-                        maxSize: team.maxSize ?? null,
-                      })}
-                    </TableCell>
-                    <TableCell>
-                      {renderChips(projectConstraints.filter((c) => c.teamIds.includes(team.id)))}
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex justify-end gap-1'>
-                        <Button
-                          variant='ghost'
-                          size='sm'
-                          aria-label={`Add a constraint to ${team.name}`}
-                          onClick={() => setConstraintEdit({ input: newConstraint([team.id]) })}
-                        >
-                          <Plus className='h-4 w-4' />
-                        </Button>
-                        <Button
-                          variant='ghost'
-                          size='sm'
-                          aria-label={`Edit ${team.name}`}
-                          onClick={() => setTeamEdit(team)}
-                        >
-                          <Pencil className='h-4 w-4' />
-                        </Button>
-                        <DeleteDialog
-                          entityName='project'
-                          name={team.name}
-                          disabled={
-                            deleteTeamMutation.isPending && deleteTeamMutation.variables === team.id
-                          }
-                          onDelete={() => deleteTeamMutation.mutate(team.id)}
-                        />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          <div className='grid gap-4 sm:grid-cols-2'>
+            <StartTile
+              icon={<Plus className='h-6 w-6 text-primary' />}
+              title='Add a project'
+              description='Name and description first, sizes and constraints later.'
+              onClick={() => setTeamEdit('new')}
+            />
+            <StartTile
+              icon={<FileUp className='h-6 w-6 text-primary' />}
+              title='Import from CSV'
+              description='One row per project, with description, sizes and constraints if you like.'
+              onClick={() => setCsvOpen(true)}
+            />
           </div>
+        ) : (
+          <>
+            <div className='flex flex-wrap items-center gap-2 text-sm'>
+              <span className='font-medium'>Every project:</span>
+              {everyTeamConstraints.length > 0 ? (
+                renderChips(everyTeamConstraints)
+              ) : (
+                <span className='text-muted-foreground'>No shared constraints</span>
+              )}
+              <Button
+                variant='ghost'
+                size='sm'
+                onClick={() => setConstraintEdit({ input: newConstraint([]) })}
+              >
+                <Plus className='h-4 w-4 mr-1' />
+                Constraint
+              </Button>
+            </div>
+            <div className='rounded-md border'>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Size</TableHead>
+                    <TableHead>Constraints</TableHead>
+                    <TableHead className='w-32' />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {teams.map((team) => (
+                    <TableRow key={team.id}>
+                      <TableCell className='max-w-md'>
+                        <div className='font-medium'>{team.name}</div>
+                        {team.description && (
+                          <p className='line-clamp-2 whitespace-pre-line text-sm text-muted-foreground'>
+                            {team.description}
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap text-muted-foreground'>
+                        {formatTeamSize({
+                          minSize: team.minSize ?? null,
+                          maxSize: team.maxSize ?? null,
+                        })}
+                      </TableCell>
+                      <TableCell>
+                        {renderChips(projectConstraints.filter((c) => c.teamIds.includes(team.id)))}
+                      </TableCell>
+                      <TableCell>
+                        <div className='flex justify-end gap-1'>
+                          <Button
+                            variant='ghost'
+                            size='sm'
+                            aria-label={`Add a constraint to ${team.name}`}
+                            onClick={() => setConstraintEdit({ input: newConstraint([team.id]) })}
+                          >
+                            <Plus className='h-4 w-4' />
+                          </Button>
+                          <Button
+                            variant='ghost'
+                            size='sm'
+                            aria-label={`Edit ${team.name}`}
+                            onClick={() => setTeamEdit(team)}
+                          >
+                            <Pencil className='h-4 w-4' />
+                          </Button>
+                          <DeleteDialog
+                            entityName='project'
+                            name={team.name}
+                            disabled={
+                              deleteTeamMutation.isPending &&
+                              deleteTeamMutation.variables === team.id
+                            }
+                            onDelete={() => deleteTeamMutation.mutate(team.id)}
+                          />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
       </QueryGate>
 
@@ -289,6 +341,7 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
               ? undefined
               : {
                   name: teamEdit.name,
+                  description: teamEdit.description ?? '',
                   minSize: teamEdit.minSize ?? null,
                   maxSize: teamEdit.maxSize ?? null,
                 }
@@ -296,6 +349,15 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
           isPending={teamMutation.isPending}
           onSubmit={submitTeam}
           onClose={() => setTeamEdit(null)}
+        />
+      )}
+
+      {csvOpen && (
+        <CsvImportDialog
+          phaseId={phaseId}
+          attributes={attributes}
+          savedOnce={savedOnce}
+          onClose={() => setCsvOpen(false)}
         />
       )}
 

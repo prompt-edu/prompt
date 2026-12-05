@@ -5,11 +5,12 @@ export const createTeams = async (
   teamNames: string[],
   minSize: number | null = null,
   maxSize: number | null = null,
+  description = '',
 ): Promise<void> => {
   try {
     await teamAllocationAxiosInstance.post(
       `/team-allocation/api/course_phase/${coursePhaseID}/team`,
-      { teamNames, minSize, maxSize },
+      { teamNames, minSize, maxSize, description },
     )
   } catch (err) {
     console.error(err)

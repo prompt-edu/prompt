@@ -103,9 +103,9 @@ export function TutorImportDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
-          <UserPlus className='mr-2 h-4 w-4' />
-          Import Tutors
+        <Button variant='outline' size='sm'>
+          <UserPlus />
+          Import tutors
         </Button>
       </DialogTrigger>
       <DialogContent className='max-w-[525px] [&>*]:min-w-0'>

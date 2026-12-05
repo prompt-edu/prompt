@@ -206,6 +206,7 @@ export const SettingsPage = () => {
           const unusable = unusableConstraintCounts(constraintsQuery.data ?? [], current)
           return (
             <>
+              <ProjectsSection phaseId={phaseId} attributes={attributesQuery.data ?? []} />
               <SurveySection
                 config={current}
                 onChange={updateConfig}
@@ -220,7 +221,6 @@ export const SettingsPage = () => {
                 attributes={attributesQuery.data ?? []}
                 unusableLevelConstraints={unusable.level}
               />
-              <ProjectsSection phaseId={phaseId} attributes={attributesQuery.data ?? []} />
               <MailSettingsSection config={current} onChange={updateConfig} />
             </>
           )

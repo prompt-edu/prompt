@@ -1,7 +1,6 @@
-import type { Team } from '@tumaet/prompt-shared-state'
 import { describe, expect, it } from 'vitest'
 import { SkillLevel } from '../interfaces/skillResponse'
-import type { SurveyForm } from '../interfaces/surveyForm'
+import type { SurveyForm, SurveyTeam } from '../interfaces/surveyForm'
 import {
   buildSurveyResponse,
   hasSubmittedSurvey,
@@ -12,8 +11,8 @@ import {
   savedRankingFits,
 } from './surveyRules'
 
-const teams = (...ids: string[]): Team[] =>
-  ids.map((id) => ({ id, name: id, members: [], tutors: [] }))
+const teams = (...ids: string[]): SurveyTeam[] =>
+  ids.map((id) => ({ id, name: id, description: '' }))
 
 const form = (overrides: Partial<SurveyForm> = {}): SurveyForm => ({
   teams: teams('a', 'b', 'c', 'd'),

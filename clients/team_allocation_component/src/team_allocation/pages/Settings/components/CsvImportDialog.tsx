@@ -10,14 +10,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   Input,
   Label,
   openFileDownload,
   Textarea,
   useToast,
 } from '@tumaet/prompt-ui-components'
-import { AlertCircle, CheckCircle2, Download, FileUp, Loader2 } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Download, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import type { AttributeDef } from '../../../interfaces/matching'
 import type { TeamImportResult } from '../../../interfaces/team'
@@ -31,6 +30,7 @@ interface CsvImportDialogProps {
   attributes: AttributeDef[]
   // The matching was saved before, so the import changes rules a lecturer already relied on
   savedOnce: boolean
+  onClose: () => void
 }
 
 const downloadExample = (attributes: AttributeDef[]) => {
@@ -40,19 +40,18 @@ const downloadExample = (attributes: AttributeDef[]) => {
   )
 }
 
-export const CsvImportDialog = ({ phaseId, attributes, savedOnce }: CsvImportDialogProps) => {
+// Mount it only while open, so every opening starts empty
+export const CsvImportDialog = ({
+  phaseId,
+  attributes,
+  savedOnce,
+  onClose,
+}: CsvImportDialogProps) => {
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const [open, setOpen] = useState(false)
   const [csv, setCsv] = useState('')
   // The dry run of exactly this text, so the import only runs after a clean preview
   const [preview, setPreview] = useState<{ csv: string; result: TeamImportResult } | null>(null)
-
-  const close = () => {
-    setOpen(false)
-    setCsv('')
-    setPreview(null)
-  }
 
   const dryRun = useMutation({
     mutationFn: (text: string) => importTeams(phaseId, text, true),
@@ -77,7 +76,7 @@ export const CsvImportDialog = ({ phaseId, attributes, savedOnce }: CsvImportDia
         title: 'Projects imported',
         description: `${imported.created} created, ${imported.updated} updated, ${imported.constraints} constraints.`,
       })
-      close()
+      onClose()
     },
     onError: (error) =>
       toast({
@@ -91,13 +90,7 @@ export const CsvImportDialog = ({ phaseId, attributes, savedOnce }: CsvImportDia
   const canImport = result !== null && result.errors.length === 0
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-      <DialogTrigger asChild>
-        <Button variant='outline' size='sm'>
-          <FileUp className='h-4 w-4 mr-2' />
-          Import CSV
-        </Button>
-      </DialogTrigger>
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className='sm:max-w-2xl max-h-[90vh] overflow-y-auto'>
         <DialogHeader>
           <DialogTitle>Import projects from CSV</DialogTitle>
@@ -172,7 +165,7 @@ export const CsvImportDialog = ({ phaseId, attributes, savedOnce }: CsvImportDia
         )}
 
         <DialogFooter>
-          <Button variant='outline' onClick={close}>
+          <Button variant='outline' onClick={onClose}>
             Cancel
           </Button>
           {canImport ? (

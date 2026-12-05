@@ -369,6 +369,7 @@ export const ProjectsSection = ({ phaseId, attributes }: ProjectsSectionProps) =
         <CsvImportDialog
           phaseId={phaseId}
           attributes={attributes}
+          valueLists={valueLists}
           savedOnce={savedOnce}
           onClose={() => setCsvOpen(false)}
         />

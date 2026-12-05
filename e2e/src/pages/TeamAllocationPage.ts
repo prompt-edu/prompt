@@ -126,10 +126,11 @@ export class TeamAllocationPage {
     })
   }
 
+  // Only a project row has this button, a country list row may name the project too
   projectRow(name: string): Locator {
-    return this.page
-      .getByRole('row')
-      .filter({ has: this.page.getByRole('cell').getByText(name, { exact: true }) })
+    return this.page.getByRole('row').filter({
+      has: this.page.getByRole('button', { name: `Add a constraint to ${name}`, exact: true }),
+    })
   }
 
   // The header button once there are projects, the start tile before
@@ -189,10 +190,47 @@ export class TeamAllocationPage {
     await expect(this.csvDialog()).toBeVisible()
   }
 
-  async checkCsv(csv: string) {
+  // Choosing a file checks it right away
+  async uploadCsv(csv: string) {
+    await this.csvDialog()
+      .getByLabel('CSV file')
+      .setInputFiles({ name: 'projects.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  }
+
+  async importCsv(csv: string) {
     const dialog = this.csvDialog()
-    await dialog.getByLabel('CSV', { exact: true }).fill(csv)
-    await dialog.getByRole('button', { name: 'Check file' }).click()
+    await this.uploadCsv(csv)
+    await expect(dialog.getByText('Ready to import')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+    await expect(dialog).toBeHidden({ timeout: 15_000 })
+  }
+
+  csvPreviewProject(name: string): Locator {
+    return this.csvDialog()
+      .getByRole('list', { name: 'Projects in the file' })
+      .getByRole('listitem')
+      .filter({ hasText: name })
+  }
+
+  countryListRow(name: string): Locator {
+    return this.page
+      .getByRole('row')
+      .filter({ has: this.page.getByRole('cell', { name, exact: true }) })
+  }
+
+  async addCountryList(name: string, countries: string[]) {
+    await this.page.getByRole('button', { name: 'Add list' }).click()
+    const dialog = this.page.getByRole('dialog', { name: 'Add country list' })
+    await dialog.getByLabel('Name').fill(name)
+    await dialog.getByLabel('Countries').click()
+    for (const country of countries) {
+      await this.page.getByPlaceholder('Search...').fill(country)
+      await this.page.getByRole('option', { name: country, exact: true }).click()
+    }
+    // Closes the country picker, not the dialog
+    await this.page.keyboard.press('Escape')
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(dialog).toBeHidden()
   }
 
   // Participants page

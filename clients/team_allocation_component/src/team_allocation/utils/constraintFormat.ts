@@ -33,9 +33,47 @@ export const operatorsFor = (attribute: AttributeDef | undefined): ConstraintOpe
   return attribute?.key === LIST_ATTRIBUTE_KEY ? ['eq', 'neq', 'in', 'inList'] : ['eq', 'neq', 'in']
 }
 
-export const attributeValueLabel = (attribute: AttributeDef | undefined, value: string): string =>
-  attribute?.values.find((v) => v.value === value)?.label ??
-  (attribute?.type === 'level' ? levelLabel(Number(value)) : value)
+// The catalog only lists what students have, so these name a value or key no student has yet,
+// for example in a constraint from a CSV import
+const BUILT_IN_VALUE_LABELS: Record<string, Record<string, string>> = {
+  gender: {
+    male: 'Male',
+    female: 'Female',
+    diverse: 'Diverse',
+    prefer_not_to_say: 'Prefer not to say',
+  },
+  studyDegree: { bachelor: 'Bachelor', master: 'Master' },
+}
+
+const BUILT_IN_ATTRIBUTES: Pick<AttributeDef, 'key' | 'label' | 'type' | 'source'>[] = [
+  { key: 'gender', label: 'Gender', type: 'category', source: 'profile' },
+  { key: 'nationality', label: 'Nationality', type: 'category', source: 'profile' },
+  { key: 'studyProgram', label: 'Study program', type: 'category', source: 'profile' },
+  { key: 'studyDegree', label: 'Study degree', type: 'category', source: 'profile' },
+  { key: 'semester', label: 'Semester', type: 'number', source: 'profile' },
+  { key: 'device', label: 'Devices', type: 'multi', source: 'phase' },
+  { key: 'level', label: 'Level', type: 'level', source: 'phase' },
+]
+
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+
+// Nationalities are ISO codes, "DE" reads as Germany
+const countryName = (code: string): string | undefined => {
+  try {
+    return regionNames.of(code)
+  } catch {
+    return undefined
+  }
+}
+
+export const attributeValueLabel = (attribute: AttributeDef | undefined, value: string): string => {
+  if (attribute?.key === LIST_ATTRIBUTE_KEY) return countryName(value) ?? value
+  return (
+    attribute?.values.find((v) => v.value === value)?.label ??
+    (attribute && BUILT_IN_VALUE_LABELS[attribute.key]?.[value]) ??
+    (attribute?.type === 'level' ? levelLabel(Number(value)) : value)
+  )
+}
 
 export const formatBounds = (min: number | null, max: number | null): string => {
   if (max === 0) return 'none'
@@ -77,7 +115,10 @@ export const formatConstraint = (
   valueLists: ValueList[] = [],
 ): string => {
   if (constraint.attributeKey === TEAM_SIZE_KEY) return 'Team size'
-  const attribute = attributes.find((a) => a.key === constraint.attributeKey)
+  const builtIn = BUILT_IN_ATTRIBUTES.find((a) => a.key === constraint.attributeKey)
+  const attribute =
+    attributes.find((a) => a.key === constraint.attributeKey) ??
+    (builtIn && { ...builtIn, values: [] })
   return conditionText(
     attribute?.label ?? unknownAttributeLabel(constraint.attributeKey),
     attribute,

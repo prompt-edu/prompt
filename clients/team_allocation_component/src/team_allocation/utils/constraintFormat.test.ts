@@ -89,6 +89,24 @@ describe('formatConstraint', () => {
     expect(attributeValueLabel(undefined, 'x')).toBe('x')
   })
 
+  it('names built-in attributes and their values while no student has them', () => {
+    expect(formatConstraint(input({ attributeKey: 'device', value: 'iPad' }), [])).toBe(
+      'Devices is iPad',
+    )
+    expect(formatConstraint(input({ attributeKey: 'gender', value: 'diverse' }), ATTRIBUTES)).toBe(
+      'Gender is Diverse',
+    )
+    expect(
+      formatConstraint(
+        input({ attributeKey: 'nationality', operator: 'in', value: '', values: ['DE', 'FR'] }),
+        [],
+      ),
+    ).toBe('Nationality is one of Germany, France')
+    expect(
+      formatConstraint(input({ attributeKey: 'level', operator: 'gte', value: '4' }), []),
+    ).toBe('Level at least Good')
+  })
+
   it('adds the bounds and marks soft constraints on a chip', () => {
     expect(formatConstraintChip(input(), ATTRIBUTES)).toBe('Device is MacBook: min 2')
     expect(formatConstraintChip(input({ hard: false, max: 3 }), ATTRIBUTES)).toBe(
@@ -126,7 +144,7 @@ describe('one of, lists and every member', () => {
       max: 0,
     })
     expect(formatConstraintChip(fromList, ATTRIBUTES, lists)).toBe(
-      'Unknown attribute (nationality) is in list Embargo: none',
+      'Nationality is in list Embargo: none',
     )
     expect(formatConstraint({ ...fromList, value: 'gone' }, ATTRIBUTES, lists)).toContain(
       'a deleted list',

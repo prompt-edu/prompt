@@ -139,6 +139,21 @@ export async function deleteTeamsByName(
   }
 }
 
+export async function deleteValueListsByName(
+  api: APIRequestContext,
+  phaseId: string,
+  names: string[],
+): Promise<void> {
+  const res = await ok(await api.get(phaseUrl(phaseId, 'matching/value-lists')), 'list value lists')
+  const lists = (await res.json()) as { id: string; name: string }[]
+  for (const list of lists.filter((l) => names.includes(l.name))) {
+    await ok(
+      await api.delete(phaseUrl(phaseId, `matching/value-lists/${list.id}`)),
+      `delete value list ${list.name}`,
+    )
+  }
+}
+
 export async function getAllocations(
   api: APIRequestContext,
   phaseId: string,

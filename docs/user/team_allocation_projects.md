@@ -39,13 +39,20 @@ A country list names countries a project must not take members from. Create list
 - A student without a nationality counts as not on the list.
 - Copying the course copies the lists.
 
+## Data Checks
+
+Settings shows how many students have the data the matching needs. Nationality and study program appear there once an active constraint uses them:
+
+- **Nationality:** students without one never count as on a country list.
+- **Study program:** students whose program is not on the central list count as **Other**. Add the missing programs under **Admin > Study Programs**.
+
 ## CSV Import
 
 **Import CSV** creates or updates many projects at once.
 
-1. Choose a CSV file. **Download example** gives a file with the attributes of your phase, so the real question titles and skills.
-2. **Check file** tests every row and shows what the import would do, with errors and warnings per line.
-3. **Import** writes everything in one go. When any row has an error, nothing is written.
+1. Choose a CSV file. **Download example** gives a file with the attributes of your phase, so the real question titles, skills, and country lists.
+2. PROMPT checks the file right away and shows each project with the constraints it gets, and errors and warnings per line. After fixing the file, choose it again.
+3. **Import** writes everything in one go. It stays disabled while any row has an error.
 
 Existing projects are found by name, ignoring case.
 
@@ -78,14 +85,14 @@ A constraint column names an attribute. Its cell says which members count. An op
 | Header | Attribute | Values in the cell |
 | --- | --- | --- |
 | `gender` | Gender | `male`, `female`, `diverse`, `prefer_not_to_say` |
-| `nationality` | Nationality | ISO code (`DE`) or English country name |
+| `nationality` | Nationality | ISO code (`DE`, `UK` for `GB`) or English country name |
 | `study_program` | Study program | Name or short name from the central list, or `Other` |
 | `study_degree` | Study degree | `bachelor`, `master` |
 | `semester` | Semester | A number |
 | `device` | Devices from the intro course | A device name, for example `MacBook` |
 | `level` | Level of the phase | `Very bad` to `Very good`, or `1` to `5` |
 | `skill:<skill name>` | Survey skill | `Very bad` to `Very good`, or `1` to `5` |
-| `question:<question title>` | Exported application question | One answer option, for language questions a step `A1` to `C2` or `Native` |
+| `question:<question title>` | Exported application question, by its title or its access key | One answer option, for language questions a step `A1` to `C2` or `Native` |
 
 **Values in the cell**
 
@@ -94,6 +101,8 @@ A constraint column names an attribute. Its cell says which members count. An op
   - `<= B1` means "at most".
   - `= B2` means "exactly".
 - Values ignore case. A value the attribute does not have is an error, and the message lists the valid values.
+  - Answers to text questions and devices come from the students, so a value no student has yet is only a warning.
+- A `question:` column needs students in the phase who answered the question, because PROMPT learns the questions from their answers. Import such columns once the students are in the phase.
 - Language steps are compared at the granularity of the question. When the application asks for pairs, `B2` means "B1/B2 or better", and the check says so.
 
 **Count in the column `<attribute> count`**

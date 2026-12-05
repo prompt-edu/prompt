@@ -104,7 +104,7 @@ Tutors (staff you assign to teams) are managed with the projects. They can be im
 
 ### Mail Settings
 
-Two templates, in the tabs **Publish** and **Change**, control the mails sent on publish. When the course has no reply-to address, the missing-settings box at the top of the page says so, because no mail goes out without it. Set the address in the course settings. Both templates support the usual placeholders such as `{{firstName}}`, `{{coursePhaseName}}`, and `{{coursePhaseLink}}`, plus:
+Two templates, in the tabs **Publish** and **Change**, control the mails sent on publish. When the course has no reply-to address, the missing-settings box at the top of the page says so, because no mail goes out without it. Set the address in the course settings. Both templates start with a default text that greets the student, says where they are placed and links to the phase. The placeholder menu of the editor lists every placeholder, the usual ones such as `{{firstName}}`, `{{courseName}}`, `{{coursePhaseName}}`, and `{{coursePhaseLink}}`, plus:
 
 | Placeholder | Value |
 | --- | --- |

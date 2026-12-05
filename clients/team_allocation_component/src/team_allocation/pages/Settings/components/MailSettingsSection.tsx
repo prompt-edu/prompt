@@ -1,5 +1,4 @@
 import {
-  AvailableMailPlaceholders,
   availablePlaceholders,
   EmailTemplateEditor,
   Tabs,
@@ -14,23 +13,13 @@ import { createMailContentMapper } from '../../../utils/mailContent'
 import { type ConfigChange, SettingsSection } from './SettingsLayout'
 
 const MATCHING_PLACEHOLDERS = [
-  { placeholder: '{{coursePhaseName}}', description: 'The name of this phase' },
-  { placeholder: '{{coursePhaseLink}}', description: 'The link to this phase in PROMPT' },
-  { placeholder: '{{teamName}}', description: 'The team of the student, empty on the waitlist' },
-  {
-    placeholder: '{{placement}}',
-    description:
-      'One sentence on the placement, for example "You are in team Aurora." or "You are on the waitlist, position 3 of 12."',
-  },
+  '{{coursePhaseName}}',
+  '{{coursePhaseLink}}',
+  '{{teamName}}',
+  '{{placement}}',
 ]
 
-const WAITLIST_PLACEHOLDERS = [
-  {
-    placeholder: '{{waitlistPosition}}',
-    description: 'The waitlist position of the student, empty when positions are hidden',
-  },
-  { placeholder: '{{waitlistTotal}}', description: 'The number of students on the waitlist' },
-]
+const WAITLIST_PLACEHOLDERS = ['{{waitlistPosition}}', '{{waitlistTotal}}']
 
 type MailKey = 'publishMail' | 'changeMail'
 
@@ -78,11 +67,12 @@ interface MailSettingsSectionProps {
 }
 
 export const MailSettingsSection = ({ config, onChange }: MailSettingsSectionProps) => {
-  const placeholders = [
+  // The editor's placeholder menu lists these, so the card needs no list of its own
+  const placeholderNames = [
+    ...availablePlaceholders.map((p) => p.placeholder),
     ...MATCHING_PLACEHOLDERS,
     ...(config.waitlistAllowed ? WAITLIST_PLACEHOLDERS : []),
   ]
-  const placeholderNames = [...availablePlaceholders, ...placeholders].map((p) => p.placeholder)
 
   return (
     <SettingsSection
@@ -90,7 +80,6 @@ export const MailSettingsSection = ({ config, onChange }: MailSettingsSectionPro
       title='Mail Settings'
       description='Publishing the matching mails the students. The first publish sends the publish mail to every placed or waitlisted student. Later publishes send the change mail only to students whose placement changed.'
     >
-      <AvailableMailPlaceholders customAdditionalPlaceholders={placeholders} />
       <Tabs defaultValue='publish' className='w-full'>
         <TabsList className='grid w-full grid-cols-2'>
           <TabsTrigger value='publish'>1. Publish</TabsTrigger>

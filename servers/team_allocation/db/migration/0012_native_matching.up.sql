@@ -31,10 +31,10 @@ CREATE TABLE matching_config (
     level_source           TEXT    NOT NULL DEFAULT 'assessment' CHECK (level_source IN ('assessment', 'application', 'none')),
     card_attributes        TEXT[]  NOT NULL DEFAULT ARRAY['studyProgram', 'semester'],
     time_limit_seconds     INT     NOT NULL DEFAULT 20 CHECK (time_limit_seconds BETWEEN 1 AND 300),
-    publish_mail_subject   TEXT    NOT NULL DEFAULT 'Your team in {{coursePhaseName}}',
-    publish_mail_content   TEXT    NOT NULL DEFAULT '<p>Hi {{firstName}},</p><p>{{placement}}</p><p>{{coursePhaseLink}}</p>',
-    change_mail_subject    TEXT    NOT NULL DEFAULT 'Your team in {{coursePhaseName}} changed',
-    change_mail_content    TEXT    NOT NULL DEFAULT '<p>Hi {{firstName}},</p><p>{{placement}}</p><p>{{coursePhaseLink}}</p>',
+    publish_mail_subject   TEXT    NOT NULL DEFAULT 'The teams for {{coursePhaseName}} are ready',
+    publish_mail_content   TEXT    NOT NULL DEFAULT '<p>Hi {{firstName}},</p><p>The teams for {{coursePhaseName}} in {{courseName}} are ready. {{placement}}</p><p>You can find all details in PROMPT: {{coursePhaseLink}}</p><p>If you have any questions, simply reply to this mail.</p><p>Best regards,<br>The {{courseName}} team</p>',
+    change_mail_subject    TEXT    NOT NULL DEFAULT 'An update on the teams for {{coursePhaseName}}',
+    change_mail_content    TEXT    NOT NULL DEFAULT '<p>Hi {{firstName}},</p><p>There is an update on the teams for {{coursePhaseName}} in {{courseName}}. {{placement}}</p><p>You can find all details in PROMPT: {{coursePhaseLink}}</p><p>If you have any questions, simply reply to this mail.</p><p>Best regards,<br>The {{courseName}} team</p>',
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

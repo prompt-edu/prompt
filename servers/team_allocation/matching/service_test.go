@@ -450,8 +450,9 @@ func (suite *MatchingServiceTestSuite) TestPublishMailsChangesWithTheRightTempla
 	mails := suite.core.recordedMails()
 	suite.Len(mails, 3, "one request per team and one for the waitlist")
 	for _, mail := range mails {
-		suite.Equal("Your team in Team Phase", mail.Subject)
+		suite.Equal("The teams for Team Phase are ready", mail.Subject)
 		suite.Contains(mail.Content, "{{firstName}}", "core fills its own placeholders")
+		suite.Contains(mail.Content, "The teams for Team Phase in {{courseName}} are ready.")
 		if slices.Contains(mail.RecipientCourseParticipationIDs, s[2]) {
 			suite.Contains(mail.Content, "You are on the waitlist, position 1 of 1.")
 		}
@@ -483,10 +484,10 @@ func (suite *MatchingServiceTestSuite) TestPublishMailsChangesWithTheRightTempla
 	suite.Require().Len(mails, 2)
 	for _, mail := range mails {
 		if slices.Contains(mail.RecipientCourseParticipationIDs, s[1]) {
-			suite.Equal("Your team in Team Phase changed", mail.Subject, "s1 got a mail before")
+			suite.Equal("An update on the teams for Team Phase", mail.Subject, "s1 got a mail before")
 		} else {
 			suite.Equal([]uuid.UUID{s[3]}, mail.RecipientCourseParticipationIDs)
-			suite.Equal("Your team in Team Phase", mail.Subject)
+			suite.Equal("The teams for Team Phase are ready", mail.Subject)
 		}
 	}
 	suite.NotContains(suite.toldPlacements(p), s[3], "the failed mail's claim is released")
@@ -537,7 +538,7 @@ func (suite *MatchingServiceTestSuite) TestFailedPublishMailsAreSentByTheNextPub
 	mails := suite.core.recordedMails()
 	suite.Require().Len(mails, 1)
 	suite.ElementsMatch([]uuid.UUID{s[0], s[2]}, mails[0].RecipientCourseParticipationIDs)
-	suite.Equal("Your team in Team Phase", mails[0].Subject, "they never got the first mail")
+	suite.Equal("The teams for Team Phase are ready", mails[0].Subject, "they never got the first mail")
 	suite.Len(suite.toldPlacements(p), 3)
 }
 

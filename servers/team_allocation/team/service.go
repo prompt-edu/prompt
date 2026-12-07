@@ -277,9 +277,10 @@ func (s *TeamsService) AddTutorToTeam(ctx context.Context, coursePhaseID, teamID
 	}
 
 	stored := promptTypes.Person{
-		ID:        tutorID,
-		FirstName: tutor.FirstName,
-		LastName:  tutor.LastName,
+		ID:              tutorID,
+		FirstName:       tutor.FirstName,
+		LastName:        tutor.LastName,
+		UniversityLogin: login,
 	}
 	if added == 0 {
 		// The login already leads the team: return the assignment as stored, whose names may differ
@@ -293,9 +294,10 @@ func (s *TeamsService) AddTutorToTeam(ctx context.Context, coursePhaseID, teamID
 			return promptTypes.Person{}, false, fmt.Errorf("failed to get tutor %s on team %s: %w", login, teamID, err)
 		}
 		stored = promptTypes.Person{
-			ID:        existing.CourseParticipationID,
-			FirstName: existing.FirstName,
-			LastName:  existing.LastName,
+			ID:              existing.CourseParticipationID,
+			FirstName:       existing.FirstName,
+			LastName:        existing.LastName,
+			UniversityLogin: login,
 		}
 	}
 
@@ -308,7 +310,10 @@ func (s *TeamsService) AddTutorToTeam(ctx context.Context, coursePhaseID, teamID
 }
 
 // RemoveTutorFromTeam removes one team from a tutor. A tutor removed from their last team is no
-// longer a tutor of the phase, since a tutor is someone who leads at least one team.
+// longer a tutor of the phase, since a tutor is someone who leads at least one team. This also drops
+// the id kept for their login: a later add can store them under another id, which no longer matches
+// their tutor evaluations in assessment. A client confirms with the user before it removes a tutor's
+// last team, and moves a tutor by adding the new team before it removes the old one.
 func (s *TeamsService) RemoveTutorFromTeam(ctx context.Context, coursePhaseID, teamID, tutorID uuid.UUID) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {

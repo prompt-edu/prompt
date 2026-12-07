@@ -1167,8 +1167,12 @@ paths:
       - team
   /course_phase/{coursePhaseID}/team/{teamID}/tutors/{tutorID}:
     delete:
-      description: Remove one tutor from one team of the course phase. A tutor removed
-        from their last team is no longer a tutor of the phase.
+      description: 'Remove one tutor from one team of the course phase. A tutor removed
+        from their last team is no longer a tutor of the phase, and the id kept for
+        their login is dropped: a later add can store them under another id, which
+        no longer matches their tutor evaluations. Confirm with the user before removing
+        a tutor''s last team, and move a tutor by adding the new team before removing
+        the old one.'
       parameters:
       - description: Course Phase UUID
         in: path

@@ -646,7 +646,9 @@ func (suite *TeamRouterTestSuite) TestAddTutorToTeamKeepsTheIDOfAnExistingTutor(
 
 	resp := suite.postTeamTutor(suite.router, teamAlphaID, tutor)
 	assert.Equal(suite.T(), http.StatusCreated, resp.Code)
-	assert.Equal(suite.T(), tutorID, suite.addedTutor(resp).ID.String())
+	added := suite.addedTutor(resp)
+	assert.Equal(suite.T(), tutorID, added.ID.String())
+	assert.Equal(suite.T(), "tt01eam", added.UniversityLogin, "the response carries the normalized login")
 
 	// The same login under another id leads a second team under the id the tutor already has.
 	tutor.CourseParticipationID = uuid.MustParse("99999999-9999-9999-9999-9999999999d2")
@@ -681,6 +683,7 @@ func (suite *TeamRouterTestSuite) TestAddTutorToTeamTwiceAddsNothing() {
 	assert.Equal(suite.T(), tutorID, added.ID.String())
 	assert.Equal(suite.T(), "Dina", added.FirstName)
 	assert.Equal(suite.T(), "Double", added.LastName)
+	assert.Equal(suite.T(), "dd01ubl", added.UniversityLogin)
 
 	assert.Equal(suite.T(), []string{teamAlphaID}, suite.tutorTeams(tutorPhaseID, tutorID))
 }

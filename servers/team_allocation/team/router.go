@@ -408,7 +408,7 @@ func (s *TeamsService) addTutorToTeam(c *gin.Context) {
 
 // removeTutorFromTeam godoc
 // @Summary Remove a tutor from a team
-// @Description Remove one tutor from one team of the course phase. A tutor removed from their last team is no longer a tutor of the phase.
+// @Description Remove one tutor from one team of the course phase. A tutor removed from their last team is no longer a tutor of the phase, and the id kept for their login is dropped: a later add can store them under another id, which no longer matches their tutor evaluations. Confirm with the user before removing a tutor's last team, and move a tutor by adding the new team before removing the old one.
 // @Tags team
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"

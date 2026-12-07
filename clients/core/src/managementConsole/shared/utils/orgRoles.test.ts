@@ -7,7 +7,6 @@ import {
   orgLecturerPermissions,
   orgRolesOf,
   parseOrgRole,
-  withOrgLecturerPermissions,
 } from './orgRoles'
 
 const course = (name: string, orgID?: string): Course =>
@@ -95,16 +94,6 @@ describe('orgLecturerPermissions', () => {
 
   it('gives an org Member nothing', () => {
     expect(orgLecturerPermissions([course('Agile', 'ase')], [ownOrg('ase', 'Member')])).toEqual([])
-  })
-})
-
-describe('withOrgLecturerPermissions', () => {
-  it('drops the Lecturer role of a course that left the org and keeps the token roles', () => {
-    // Agile left the org; the token holds the Lecturer role of the ungrouped course Free
-    const courses = [course('Agile'), course('Lab', 'ase'), course('Free')]
-    const token = ['org-ase-Admin', 'ws2526-Free-Lecturer', 'ws2526-Lab-Lecturer']
-
-    expect(withOrgLecturerPermissions(token, courses, [ownOrg('ase', 'Admin')])).toEqual(token)
   })
 })
 

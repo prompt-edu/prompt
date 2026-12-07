@@ -53,14 +53,6 @@ export const orgLecturerPermissions = (courses: Course[], ownOrgs: OwnOrg[]): st
     .map((course) => getPermissionString(Role.COURSE_LECTURER, course.name, course.semesterTag))
 }
 
-// The token's roles plus the org Admins' Lecturer roles, derived anew, so a course that leaves an org
-// loses them while a Lecturer role the token holds stays
-export const withOrgLecturerPermissions = (
-  tokenPermissions: string[],
-  courses: Course[],
-  ownOrgs: OwnOrg[],
-): string[] => [...new Set([...tokenPermissions, ...orgLecturerPermissions(courses, ownOrgs)])]
-
 /**
  * Mirrors the server on whether a new course must go into an org. Only PROMPT admins and lecturers
  * create ungrouped courses. A copy may stay ungrouped unless it is made through an org role: the source

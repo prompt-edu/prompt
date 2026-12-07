@@ -68,12 +68,13 @@ func parseKeyRingEntry(entry string) (byte, []byte, error) {
 	if !ok || err != nil || version == 0 {
 		return 0, nil, errMalformedKeyRingItem
 	}
-	if rawKey == placeholderEncryptionKey && promptSDK.GetEnv("DEBUG", "false") != "true" {
-		return 0, nil, ErrPlaceholderKey
-	}
 	key, err := base64.StdEncoding.DecodeString(rawKey)
 	if err != nil {
 		return 0, nil, errMalformedKeyRingItem
+	}
+	// Compared after decoding, since the decoder skips newlines and so accepts other spellings.
+	if base64.StdEncoding.EncodeToString(key) == placeholderEncryptionKey && promptSDK.GetEnv("DEBUG", "false") != "true" {
+		return 0, nil, ErrPlaceholderKey
 	}
 	if len(key) != 32 {
 		return 0, nil, fmt.Errorf("%s key version %d must decode to exactly 32 bytes", encryptionKeysEnv, version)

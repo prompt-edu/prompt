@@ -126,3 +126,18 @@ func TestNewBoxAcceptsThePlaceholderOnlyInDebug(t *testing.T) {
 	_, err = NewBox()
 	assert.NoError(t, err)
 }
+
+func TestNewBoxRejectsOtherSpellingsOfThePlaceholder(t *testing.T) {
+	t.Setenv("DEBUG", "false")
+	spellings := map[string]string{
+		"inner newline":         placeholderEncryptionKey[:10] + "\n" + placeholderEncryptionKey[10:],
+		"inner carriage return": placeholderEncryptionKey[:20] + "\r\n" + placeholderEncryptionKey[20:],
+	}
+	for name, spelling := range spellings {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(encryptionKeysEnv, "1:"+spelling)
+			_, err := NewBox()
+			assert.ErrorIs(t, err, ErrPlaceholderKey)
+		})
+	}
+}

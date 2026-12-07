@@ -50,8 +50,9 @@ services:
       - SMTP_PASSWORD
       - SENDER_EMAIL
       - SENDER_NAME
-      - SENTRY_DSN_CORE
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
       - S3_BUCKET
       - S3_REGION
       - S3_ENDPOINT
@@ -92,8 +93,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
-      - SENTRY_DSN_TEAM_ALLOCATION
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   server-self-team-allocation:
     build:
@@ -123,8 +125,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
-      - SENTRY_DSN_SELF_TEAM_ALLOCATION
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   server-assessment:
     build:
@@ -154,8 +157,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
-      - SENTRY_DSN_ASSESSMENT
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   server-certificate:
     build:
@@ -186,8 +190,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
-      - SENTRY_DSN_CERTIFICATE
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   server-infrastructure-setup:
     build:
@@ -219,8 +224,9 @@ services:
       - ENCRYPTION_KEY
       - INFRASTRUCTURE_SETUP_ALLOWED_PRIVATE_HOSTS
       - DEBUG
-      - SENTRY_DSN_INFRASTRUCTURE_SETUP
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   # Example server (example service)
   server-example:
@@ -252,8 +258,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
-      - SENTRY_DSN_EXAMPLE_SERVER
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   server-interview:
     build:
@@ -284,8 +291,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
-      - SENTRY_DSN_INTERVIEW
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   server-presentation:
     build:
@@ -318,8 +326,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
-      - SENTRY_DSN_PRESENTATION
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
       - S3_BUCKET
       - S3_REGION
       - S3_ENDPOINT
@@ -366,8 +375,9 @@ services:
       - AI_ENCRYPTION_KEYS
       - AI_AUDIT_METADATA_RETENTION_DAYS
       - AI_SERVICE_KEYS
-      - SENTRY_DSN_AI
-      - SENTRY_ENABLED
+      # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - LOG_FORMAT
 
   client-core:
     build:
@@ -397,7 +407,6 @@ services:
       - GITHUB_SHA
       - GITHUB_REF
       - SERVER_CORE_IMAGE_TAG
-      - SENTRY_DSN_CLIENT
     ports:
       - "${PROMPT_PORT_3000:-3000}:80"
     depends_on:
@@ -530,6 +539,24 @@ services:
       context: ./clients
       dockerfile: Dockerfile
     image: ghcr.io/prompt-edu/prompt/prompt-clients-base:local
+
+  # Collects and shows the traces of every server. No login, so it only listens on this machine.
+  # UI: http://127.0.0.1:16686
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-jaeger
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    configs:
+      - source: jaeger-config
+        target: /etc/jaeger/config.yaml
+    volumes:
+      # The image runs as a non-root user and can only write below /tmp.
+      - jaeger_data:/tmp
+    ports:
+      - "127.0.0.1:${PROMPT_PORT_16686:-16686}:16686"
+      # OTLP, for servers started on the host with `make server`.
+      - "127.0.0.1:${PROMPT_PORT_4318:-4318}:4318"
+    restart: unless-stopped
 
   db:
     image: "postgres:15.20-alpine"
@@ -965,3 +992,48 @@ services:
       - SEED_EXAMPLE_SERVER_NAME=${DB_EXAMPLE_NAME:-prompt}
       - SEED_EXAMPLE_SERVER_USER=${DB_EXAMPLE_USER:-prompt-postgres}
       - SEED_EXAMPLE_SERVER_PASSWORD=${DB_EXAMPLE_PASSWORD:-prompt-postgres}
+
+configs:
+  # Jaeger keeps traces in Badger on the jaeger_data volume and drops them after TRACE_RETENTION.
+  jaeger-config:
+    content: |
+      service:
+        extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+        pipelines:
+          traces:
+            receivers: [otlp]
+            processors: [batch]
+            exporters: [jaeger_storage_exporter]
+      extensions:
+        healthcheckv2:
+          use_v2: true
+          http:
+            endpoint: 0.0.0.0:13133
+        jaeger_query:
+          storage:
+            traces: badger_store
+          http:
+            endpoint: 0.0.0.0:16686
+        jaeger_storage:
+          backends:
+            badger_store:
+              badger:
+                directories:
+                  keys: /tmp/badger/keys
+                  values: /tmp/badger/values
+                ephemeral: false
+                ttl:
+                  spans: ${TRACE_RETENTION:-168h}
+      receivers:
+        otlp:
+          protocols:
+            http:
+              endpoint: 0.0.0.0:4318
+      processors:
+        batch:
+      exporters:
+        jaeger_storage_exporter:
+          trace_storage: badger_store
+
+volumes:
+  jaeger_data:

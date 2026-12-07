@@ -98,8 +98,10 @@ services:
       - SMTP_PASSWORD
       - SENDER_EMAIL
       - SENDER_NAME
-      - SENTRY_DSN_CORE
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
       - S3_BUCKET
       - S3_REGION
@@ -146,8 +148,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_TEAM_ALLOCATION
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -182,8 +186,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_SELF_TEAM_ALLOCATION
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -218,8 +224,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_ASSESSMENT
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -255,8 +263,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_INTERVIEW
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -293,8 +303,10 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - KEYCLOAK_AUTHORIZED_PARTY
-      - SENTRY_DSN_CERTIFICATE
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -330,8 +342,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_PRESENTATION
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
       - S3_BUCKET
       - S3_REGION
@@ -377,8 +391,10 @@ services:
       - KEYCLOAK_AUTHORIZED_PARTY
       - ENCRYPTION_KEY
       - INFRASTRUCTURE_SETUP_ALLOWED_PRIVATE_HOSTS
-      - SENTRY_DSN_INFRASTRUCTURE_SETUP
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
     networks:
       - prompt-network
 
@@ -417,8 +433,31 @@ services:
       - AI_ENCRYPTION_KEYS
       - AI_AUDIT_METADATA_RETENTION_DAYS
       - AI_SERVICE_KEYS
-      - SENTRY_DSN_AI
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
+    networks:
+      - prompt-network
+
+  # Collects and shows the traces of every server. Started only with TRACING_ENABLED=true, which
+  # the deployment turns into the compose profile `tracing`. Jaeger has no login: the UI listens
+  # on the host's loopback interface only and is never routed through Traefik. Reach it with
+  # `ssh -L 16686:127.0.0.1:16686 <host>`.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: prompt-jaeger
+    profiles: [tracing]
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    configs:
+      - source: jaeger-config
+        target: /etc/jaeger/config.yaml
+    volumes:
+      # The image runs as a non-root user and can only write below /tmp.
+      - jaeger_data:/tmp
+    ports:
+      - "127.0.0.1:16686:16686"
+    restart: unless-stopped
     networks:
       - prompt-network
 
@@ -964,6 +1003,51 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+configs:
+  # Jaeger keeps traces in Badger on the jaeger_data volume and drops them after TRACE_RETENTION.
+  jaeger-config:
+    content: |
+      service:
+        extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+        pipelines:
+          traces:
+            receivers: [otlp]
+            processors: [batch]
+            exporters: [jaeger_storage_exporter]
+      extensions:
+        healthcheckv2:
+          use_v2: true
+          http:
+            endpoint: 0.0.0.0:13133
+        jaeger_query:
+          storage:
+            traces: badger_store
+          http:
+            endpoint: 0.0.0.0:16686
+        jaeger_storage:
+          backends:
+            badger_store:
+              badger:
+                directories:
+                  keys: /tmp/badger/keys
+                  values: /tmp/badger/values
+                ephemeral: false
+                ttl:
+                  spans: ${TRACE_RETENTION:-168h}
+      receivers:
+        otlp:
+          protocols:
+            http:
+              endpoint: 0.0.0.0:4318
+      processors:
+        batch:
+      exporters:
+        jaeger_storage_exporter:
+          trace_storage: badger_store
+
+volumes:
+  jaeger_data:
 
 networks:
   # Create network manually in advance: docker network create prompt-network

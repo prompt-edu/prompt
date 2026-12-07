@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net/http"
 	"time"
@@ -30,7 +31,7 @@ func RequestDeletionFromCPM(ctx context.Context, apiURL string, subject sdk.Subj
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", authHeader)
 
-	client := &http.Client{Timeout: cpmDeletionRequestTimeout}
+	client := tracing.NewHTTPClient(cpmDeletionRequestTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to call CPM deletion endpoint: %w", err)

@@ -1,0 +1,55 @@
+---
+title: Tracing
+sidebar_position: 65
+---
+
+# Tracing (admin guide)
+
+PROMPT can record how each request travels through its services and store these traces in a
+[Jaeger](https://www.jaegertracing.io/) instance on the same host. Traces help to find slow
+requests and the cause of errors. Tracing is off by default in production.
+
+## Turn it on
+
+Set the repository variable `TRACING_ENABLED=true` and deploy. The deployment then starts the
+`jaeger` container (compose profile `tracing`) and points all servers at it.
+
+With plain `docker compose`, set these in `.env`:
+
+```bash
+COMPOSE_PROFILES=tracing
+OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+```
+
+To turn it off again, set `TRACING_ENABLED=false` and deploy. The stored traces stay in the
+`jaeger_data` volume until they expire.
+
+## Open Jaeger
+
+Jaeger has no login. Its UI therefore listens on `127.0.0.1:16686` of the host only and is not
+routed through Traefik. Reach it through an SSH tunnel:
+
+```bash
+ssh -L 16686:127.0.0.1:16686 <user>@<prompt-host>
+```
+
+Then open <http://127.0.0.1:16686>. Do not publish the port and do not add a Traefik route.
+
+## Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TRACING_ENABLED` | `false` | Starts Jaeger and turns tracing on in all servers. |
+| `TRACE_RETENTION` | `168h` | How long a trace is kept. |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | unset | Unset records every request. `parentbased_traceidratio` with `0.1` records 10 percent. |
+
+## Privacy
+
+A trace contains the user ID, the user's roles, the course phase ID, the route and the SQL text of
+each query. It does not contain names, e-mail addresses or query arguments. Because user IDs are
+personal data, keep `TRACE_RETENTION` short and limit SSH access to the host.
+
+## Logs
+
+The servers write JSON logs to stdout, one line per request with a `trace_id`. Search for that ID
+in Jaeger to see the whole request. Alerts belong on the logs, not on Jaeger.

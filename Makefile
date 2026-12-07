@@ -102,11 +102,17 @@ export S3_ENDPOINT := http://localhost:$(PROMPT_PORT_8334)
 export S3_PUBLIC_ENDPOINT := http://localhost:$(PROMPT_PORT_8334)
 export SERVER_CORE_HOST := http://localhost:$(PROMPT_PORT_8080)
 export SERVER_AI_HOST := http://localhost:$(PROMPT_PORT_8092)
+export OTEL_EXPORTER_OTLP_ENDPOINT := http://127.0.0.1:$(PROMPT_PORT_4318)
 export CORE_HOST := http://localhost:$(PROMPT_PORT_3000)
 endif
 E2E_PROJECT := $(STACK_PREFIX)-e2e
 endif
 endif
+
+# Servers started on the host trace to this stack's Jaeger and log readable text, unless .env
+# or .env.dev say otherwise. An empty OTEL_EXPORTER_OTLP_ENDPOINT there turns tracing off.
+export OTEL_EXPORTER_OTLP_ENDPOINT ?= http://127.0.0.1:4318
+export LOG_FORMAT ?= text
 
 # AI_ENABLED is the one switch for the AI server and its database (compose profile `ai`).
 AI_PROFILE := $(if $(filter true,$(AI_ENABLED)),ai)
@@ -209,12 +215,12 @@ DB_SERVICES = db db-team-allocation db-assessment db-self-team-allocation \
 	db-example-server db-interview db-certificate db-presentation \
 	db-infrastructure-setup $(if $(AI_PROFILE),db-ai)
 
-db: ## Start every service database and Keycloak
-	$(DEV_COMPOSE) up -d $(DB_SERVICES) keycloak
+db: ## Start every service database, Keycloak and Jaeger
+	$(DEV_COMPOSE) up -d $(DB_SERVICES) keycloak jaeger
 
 db-down: ## Stop this stack's servers and client dev servers, its databases and Keycloak
 	@./scripts/stack-stop.sh $(STACK_OFFSET) $(DEV_PROCESS_PORTS)
-	$(DEV_COMPOSE) stop $(DB_SERVICES) keycloak
+	$(DEV_COMPOSE) stop $(DB_SERVICES) keycloak jaeger
 
 # The core and presentation servers refuse to start without their bucket store.
 s3: ## Start the SeaweedFS S3 storage for file uploads
@@ -252,6 +258,7 @@ stack: ## Show this checkout's stack number, ports and the allocated stacks
 	@echo "keycloak    http://localhost:$(PROMPT_PORT_8081)"
 	@echo "postgres    core $(PROMPT_PORT_5432), keycloak $(PROMPT_PORT_5431), phase services $(PROMPT_PORT_5434)-$(PROMPT_PORT_5441)"
 	@echo "s3          http://localhost:$(PROMPT_PORT_8334)"
+	@echo "traces      http://127.0.0.1:$(PROMPT_PORT_16686) (Jaeger)"
 	@echo "e2e/verify  client $(PROMPT_PORT_4000), core API $(PROMPT_PORT_18090), keycloak $(PROMPT_PORT_18081), mailpit $(PROMPT_PORT_18025), s3 $(PROMPT_PORT_18333)"
 	@echo "compose     $(DEV_COMPOSE)"
 	@echo "            $(E2E_COMPOSE)"

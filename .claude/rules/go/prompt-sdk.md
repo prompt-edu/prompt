@@ -16,11 +16,11 @@ import sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 
 ## Service startup
 
-- `Bootstrap(ServiceOptions) error`: **phase services start through this**; runs Sentry,
-  migrations, the pgx pool, gin with Sentry + CORS + audit, the `/api` and
+- `Bootstrap(ServiceOptions) error`: **phase services start through this**; sets up logging
+  and tracing, runs migrations, opens the traced pgx pool, gin with tracing + CORS + audit, the `/api` and
   `/course_phase/:coursePhaseID` groups, `InitPhaseKeycloak`, the `/info` endpoint, and graceful
   shutdown. `main.go` passes `ServiceName`, `BasePath`, `DBEnvPrefix`, `DefaultDBPort`,
-  `SentryDSNEnv`, `DefaultAddress`, `Capabilities` (audit is added) and a
+  `DefaultAddress`, `Capabilities` (audit is added) and a
   `RegisterRoutes(api, coursePhase, conn)` callback. Never hand-roll this sequence.
 - `sdkUtils.GetDatabaseURLForPrefix(envPrefix, defaultPort)`: per-phase `DB_HOST_<PREFIX>` /
   `DB_PORT_<PREFIX>` URL; `sdkUtils.GetDatabaseURL()` for the generic `DB_HOST` / `DB_PORT` (core).
@@ -72,9 +72,23 @@ headers or post AI events by hand.
 - `DeferDBRollback(tx pgx.Tx, ctx context.Context)`
 - `sdkUtils.GetCoreUrl() string` — core base URL from `SERVER_CORE_HOST`
 - `sdkUtils.RunMigrations(databaseURL, migrationPath string) error` — startup migrations
-- `sdkUtils.InitSentry(dsn string) error`
 - `sdkUtils.HandleError(c *gin.Context, statusCode int, err error)`: writes the shared
-  `sdkUtils.ErrorResponse` body. It does not log, so log where the error is handled
+  `sdkUtils.ErrorResponse` body and hands the error to the request log line, which logs a 5xx as
+  an error. Do not log the same error again
+
+## Tracing (`tracing` subpackage)
+
+`Bootstrap` traces requests, queries and outgoing calls on its own. See
+`docs/contributor/guide/tracing.md`.
+
+- `tracing.Start(ctx, name) (context.Context, trace.Span)`: a span around your own logic
+- `tracing.NewHTTPClient(timeout) *http.Client`: every call to another service uses this, with
+  `http.NewRequestWithContext`
+- `tracing.Detach(ctx) context.Context`: the context for a goroutine that outlives the request
+- Services without `Bootstrap` (core, ai, infrastructure_setup): `promptSDK.InitTelemetry(name)`,
+  `tracing.NewPool(ctx, url)`, `router.Use(tracing.Middleware(name)...)`
+- `FetchJSON`, the `Resolve*` / `FetchAndMerge*` functions and the `keycloakCoreRequests` calls
+  take the request context as their first argument
 
 ## Test helpers (`testutils` subpackage)
 

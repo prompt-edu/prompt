@@ -2,6 +2,7 @@ package teamScope
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -214,7 +215,7 @@ func TestResolveOwnTutorIDAsksTheTeamPhaseWithTheCallerToken(t *testing.T) {
 	u := &upstream{hasTeamsInput: true, tutorStatus: http.StatusOK}
 	startUpstream(t, u)
 
-	tutorID, found, err := ResolveOwnTutorID("Bearer caller", coursePhaseID)
+	tutorID, found, err := ResolveOwnTutorID(context.Background(), "Bearer caller", coursePhaseID)
 
 	assert.NoError(t, err)
 	assert.True(t, found)
@@ -227,7 +228,7 @@ func TestResolveOwnTutorIDNotFound(t *testing.T) {
 		u := &upstream{tutorStatus: http.StatusOK}
 		startUpstream(t, u)
 
-		_, found, err := ResolveOwnTutorID("Bearer caller", coursePhaseID)
+		_, found, err := ResolveOwnTutorID(context.Background(), "Bearer caller", coursePhaseID)
 
 		assert.NoError(t, err)
 		assert.False(t, found)
@@ -238,7 +239,7 @@ func TestResolveOwnTutorIDNotFound(t *testing.T) {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			startUpstream(t, &upstream{hasTeamsInput: true, tutorStatus: status})
 
-			_, found, err := ResolveOwnTutorID("Bearer caller", coursePhaseID)
+			_, found, err := ResolveOwnTutorID(context.Background(), "Bearer caller", coursePhaseID)
 
 			assert.NoError(t, err)
 			assert.False(t, found)
@@ -249,7 +250,7 @@ func TestResolveOwnTutorIDNotFound(t *testing.T) {
 func TestResolveOwnTutorIDTeamPhaseFailure(t *testing.T) {
 	startUpstream(t, &upstream{hasTeamsInput: true, tutorStatus: http.StatusInternalServerError})
 
-	_, found, err := ResolveOwnTutorID("Bearer caller", coursePhaseID)
+	_, found, err := ResolveOwnTutorID(context.Background(), "Bearer caller", coursePhaseID)
 
 	assert.Error(t, err)
 	assert.False(t, found)

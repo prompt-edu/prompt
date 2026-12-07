@@ -386,23 +386,15 @@ GITHUB_SHA=dev
 GITHUB_REF=dev
 
 # ============================================================================
-# SENTRY CONFIGURATION
+# TRACING AND LOGGING
 # ============================================================================
-# Sentry DSN (Data Source Name) for error tracking and monitoring
-# These are only used when SENTRY_ENABLED=true
+# Docs: docs/contributor/guide/tracing.md and docs/admin/tracing.md
 
-SENTRY_ENABLED=false
-
-SENTRY_DSN_ASSESSMENT=
-SENTRY_DSN_CERTIFICATE=
-SENTRY_DSN_CLIENT=
-SENTRY_DSN_CORE=
-SENTRY_DSN_EXAMPLE_SERVER=
-SENTRY_DSN_INFRASTRUCTURE_SETUP=
-SENTRY_DSN_INTERVIEW=
-SENTRY_DSN_PRESENTATION=
-SENTRY_DSN_SELF_TEAM_ALLOCATION=
-SENTRY_DSN_TEAM_ALLOCATION=
+TRACING_ENABLED=false
+TRACE_RETENTION=168h
+OTEL_TRACES_SAMPLER=
+OTEL_TRACES_SAMPLER_ARG=
+LOG_FORMAT=text
 
 # ============================================================================
 # FILE STORAGE CONFIGURATION (S3-Compatible)

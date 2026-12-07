@@ -120,7 +120,7 @@ func (s *Service) TriggerExecution(ctx context.Context, authHeader string, cours
 	}
 
 	if summary.Started() {
-		s.worker.RunPendingInstances(authHeader, coursePhaseID)
+		s.worker.RunPendingInstances(ctx, authHeader, coursePhaseID)
 	}
 	return summary, nil
 }
@@ -551,7 +551,7 @@ func (s *Service) RetryInstance(ctx context.Context, authHeader string, coursePh
 		return ErrInstanceNotRetryable
 	}
 
-	s.worker.RunPendingInstances(authHeader, coursePhaseID)
+	s.worker.RunPendingInstances(ctx, authHeader, coursePhaseID)
 	return nil
 }
 

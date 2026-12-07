@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net/http"
 	"net/url"
@@ -52,7 +53,7 @@ func New(providerURL *url.URL, allowedModels []string, coreURL string, callServi
 		allowedModels: allowed,
 		phaseTypes:    &phaseTypes{coreURL: coreURL},
 		calls:         callService,
-		modelsClient:  &http.Client{Timeout: 10 * time.Second},
+		modelsClient:  tracing.NewHTTPClient(10 * time.Second),
 		totalTimeout:  totalTimeout,
 		idleTimeout:   idleTimeout,
 	}

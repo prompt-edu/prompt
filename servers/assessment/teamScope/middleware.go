@@ -98,7 +98,7 @@ func ensureScope(c *gin.Context) (Scope, bool) {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return Scope{}, false
 		}
-		scope, err = resolveEditorScope(c.GetHeader("Authorization"), coursePhaseID)
+		scope, err = resolveEditorScope(c.Request.Context(), c.GetHeader("Authorization"), coursePhaseID)
 		if err != nil {
 			log.WithError(err).Error("could not resolve the editor's team scope")
 			c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "could not resolve the caller's team"})

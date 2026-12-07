@@ -104,7 +104,7 @@ func resolveCourseLecturer() gin.HandlerFunc {
 		if verifier == nil || err != nil {
 			return
 		}
-		mapping, err := keycloakCoreRequests.SendCoursePhaseRoleMappingRequest(
+		mapping, err := keycloakCoreRequests.SendCoursePhaseRoleMappingRequest(c.Request.Context(),
 			verifier.CoreURL, c.GetHeader("Authorization"), phaseID)
 		if err != nil {
 			log.WithError(err).Warn("Could not resolve the course roles of a PROMPT lecturer")

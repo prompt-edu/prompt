@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net/http"
 	"time"
@@ -24,11 +25,9 @@ type ParticipantsService struct {
 
 func NewParticipantsService(queries db.Queries, coreURL string) *ParticipantsService {
 	return &ParticipantsService{
-		queries: queries,
-		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
-		},
-		coreURL: coreURL,
+		queries:    queries,
+		httpClient: tracing.NewHTTPClient(30 * time.Second),
+		coreURL:    coreURL,
 	}
 }
 
@@ -223,7 +222,7 @@ func (s *ParticipantsService) GetStudentTeamName(ctx context.Context, authHeader
 	coreURL := s.coreURL
 
 	// Fetch teams from course phase data resolutions
-	cpData, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(coreURL, authHeader, coursePhaseID)
+	cpData, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Warn("Could not fetch course phase resolutions for teams")
 		return "", nil
@@ -246,7 +245,7 @@ func (s *ParticipantsService) GetStudentTeamName(ctx context.Context, authHeader
 	}
 
 	// Fetch all participations with resolutions to find the student's team allocation
-	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(coreURL, authHeader, coursePhaseID)
+	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Warn("Could not fetch participations with resolutions for team lookup")
 		return "", nil

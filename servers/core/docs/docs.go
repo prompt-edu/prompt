@@ -10110,6 +10110,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "orgID": {
+                    "type": "string"
+                },
                 "semesterTag": {
                     "type": "string"
                 },

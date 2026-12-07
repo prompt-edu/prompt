@@ -9,6 +9,7 @@ import (
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
+	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts the student endpoints on the given router group.
@@ -24,7 +25,7 @@ func setupStudentRouter(router *gin.RouterGroup, s *StudentService, authMiddlewa
 	student.GET("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), s.getAllStudents)
 	student.POST("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), s.createStudent)
 	student.PUT("/:uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), s.updateStudent)
-	student.GET("/:uuid/enrollments", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getStudentEnrollments)
+	student.GET("/:uuid/enrollments", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.OrgAdmin), s.getStudentEnrollments)
 }
 
 // getAllStudents godoc
@@ -215,12 +216,25 @@ func (s *StudentService) getStudentEnrollments(c *gin.Context) {
 		return
 	}
 
+	issuedAt, err := permissionValidation.TokenIssuedAt(c)
+	if err != nil {
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get student enrollments"))
+		return
+	}
+	ownOrgs, err := permissionValidation.OwnOrgs(c, s.queries, userRoles, issuedAt)
+	if err != nil {
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get student enrollments"))
+		return
+	}
+
 	studentEnrollments, err := s.GetStudentEnrollmentsByID(c, id)
 	if err != nil {
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
-	studentEnrollments = FilterEnrollmentsToAccessibleCourses(studentEnrollments, userRoles)
+	studentEnrollments = FilterEnrollmentsToAccessibleCourses(studentEnrollments, userRoles, permissionValidation.OwnOrgIDs(ownOrgs, permissionValidation.OrgAdmin))
 	c.IndentedJSON(http.StatusOK, studentEnrollments)
 }

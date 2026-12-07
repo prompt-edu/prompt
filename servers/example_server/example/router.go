@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts the example endpoints on the given router group. Route
@@ -32,7 +31,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ExampleService, authM
 func (s *ExampleService) getExampleInfo(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}

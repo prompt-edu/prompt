@@ -55,7 +55,6 @@ func (s *SkillsService) CreateNewSkills(ctx context.Context, skillNames []string
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil

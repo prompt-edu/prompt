@@ -2,12 +2,12 @@ package phaseconfig
 
 import (
 	"errors"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/infrastructure_setup/phaseconfig/phaseconfigDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts infrastructure setup phase config endpoints.
@@ -36,8 +36,7 @@ func getConfig(svc *Service) gin.HandlerFunc {
 		}
 		resp, err := svc.Get(c.Request.Context(), coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("get infrastructure setup config")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, resp)
@@ -77,8 +76,7 @@ func upsertConfig(svc *Service) gin.HandlerFunc {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			log.WithError(err).Error("upsert infrastructure setup config")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, resp)

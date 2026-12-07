@@ -2,12 +2,13 @@ package execution
 
 import (
 	"errors"
+	"github.com/prompt-edu/prompt-sdk/tracing"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts execution endpoints on the given router group.
@@ -54,8 +55,7 @@ func listInstances(svc *Service) gin.HandlerFunc {
 		}
 		instances, err := svc.ListInstances(c.Request.Context(), coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("list instances")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, instances)
@@ -89,8 +89,7 @@ func triggerExecution(svc *Service) gin.HandlerFunc {
 			case isPreconditionError(err):
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			default:
-				log.WithError(err).Error("trigger execution")
-				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			}
 			return
 		}
@@ -122,8 +121,7 @@ func previewExecution(svc *Service) gin.HandlerFunc {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			log.WithError(err).Error("preview execution")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, preview)
@@ -156,7 +154,7 @@ func listMyResources(svc *Service) gin.HandlerFunc {
 		}
 		resources, err := svc.ListMyResources(c.Request.Context(), coursePhaseID, courseParticipationID)
 		if err != nil {
-			log.WithError(err).Error("list my resources")
+			tracing.SetRequestError(c, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load your resources"})
 			return
 		}
@@ -197,8 +195,7 @@ func retryInstance(svc *Service) gin.HandlerFunc {
 			case errors.Is(err, ErrInstanceNotRetryable):
 				c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			default:
-				log.WithError(err).Error("retry instance")
-				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			}
 			return
 		}
@@ -232,8 +229,7 @@ func deleteInstance(svc *Service) gin.HandlerFunc {
 			return
 		}
 		if err := svc.DeleteInstance(c.Request.Context(), coursePhaseID, instanceID); err != nil {
-			log.WithError(err).Error("delete instance")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusNoContent, nil)

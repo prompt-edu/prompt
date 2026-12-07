@@ -15,7 +15,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/tutorscope"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *TeamsService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
@@ -53,7 +52,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *TeamsService, authMid
 func (s *TeamsService) getAllTeams(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -97,14 +95,12 @@ func filterTeamsByID(teams []promptTypes.Team, teamIDs []uuid.UUID) []promptType
 func (s *TeamsService) getTeamByID(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -142,7 +138,6 @@ func (s *TeamsService) getTeamByID(c *gin.Context) {
 func (s *TeamsService) createTeams(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -178,14 +173,12 @@ func (s *TeamsService) createTeams(c *gin.Context) {
 func (s *TeamsService) updateTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -219,14 +212,12 @@ func (s *TeamsService) updateTeam(c *gin.Context) {
 func (s *TeamsService) deleteTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -266,7 +257,6 @@ func (s *TeamsService) addStudentNamesToTeams(c *gin.Context) {
 	}
 
 	if err := s.AddStudentNamesToAllocations(c, coursePhaseID, req); err != nil {
-		log.Error("Error adding student names to allocations: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -289,14 +279,12 @@ func (s *TeamsService) addStudentNamesToTeams(c *gin.Context) {
 func (s *TeamsService) getTutorAssignments(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	assignments, err := s.GetTutorAssignments(c, coursePhaseID)
 	if err != nil {
-		log.Error("Error getting tutor assignments: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -320,14 +308,12 @@ func (s *TeamsService) getTutorAssignments(c *gin.Context) {
 func (s *TeamsService) importTutors(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var tutors []teamDTO.Tutor
 	if err := c.BindJSON(&tutors); err != nil {
-		log.Error("Error binding tutors: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -339,7 +325,6 @@ func (s *TeamsService) importTutors(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		log.Error("Error importing tutors: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -363,7 +348,6 @@ func (s *TeamsService) importTutors(c *gin.Context) {
 func (s *TeamsService) getMyTutor(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -380,7 +364,6 @@ func (s *TeamsService) getMyTutor(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "the caller is not a tutor in this course phase"})
 			return
 		}
-		log.Error("Error getting the caller's tutor record: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

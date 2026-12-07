@@ -163,7 +163,6 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
@@ -306,7 +305,6 @@ func (s *AssignmentService) AssignTeam(ctx context.Context, coursePhaseID, teamI
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
@@ -416,7 +414,6 @@ func (s *TeamsService) ImportTutors(ctx context.Context, coursePhaseID uuid.UUID
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 

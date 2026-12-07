@@ -9,7 +9,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/audit"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/timeframe/timeframeDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *TimeframeService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
@@ -33,7 +32,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *TimeframeService, aut
 func (s *TimeframeService) getTimeframe(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -42,7 +40,7 @@ func (s *TimeframeService) getTimeframe(c *gin.Context) {
 		if err.Error() == "timeframe not set" {
 			c.JSON(http.StatusOK, timeframeDTO.Timeframe{TimeframeSet: false})
 		} else {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		}
 		return
 	}
@@ -65,7 +63,6 @@ func (s *TimeframeService) getTimeframe(c *gin.Context) {
 func (s *TimeframeService) setTimeframe(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}

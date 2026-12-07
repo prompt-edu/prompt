@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -33,14 +34,13 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ConfigService, authMi
 func (s *ConfigService) getConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	config, err := s.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get course phase config")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
 		return
 	}
@@ -51,14 +51,13 @@ func (s *ConfigService) getConfig(c *gin.Context) {
 func (s *ConfigService) updateConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	var request configDTO.UpdateConfigRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		log.WithError(err).Error("Failed to bind request")
+		log.WithError(err).Warn("Failed to bind request")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 		return
 	}
@@ -71,7 +70,7 @@ func (s *ConfigService) updateConfig(c *gin.Context) {
 
 	config, err := s.UpdateCoursePhaseConfig(c, coursePhaseID, request.TemplateContent, updatedBy)
 	if err != nil {
-		log.WithError(err).Error("Failed to update course phase config")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update course phase config"})
 		return
 	}
@@ -82,14 +81,13 @@ func (s *ConfigService) updateConfig(c *gin.Context) {
 func (s *ConfigService) updateReleaseDate(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	var request configDTO.UpdateReleaseDateRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		log.WithError(err).Error("Failed to bind request")
+		log.WithError(err).Warn("Failed to bind request")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 		return
 	}
@@ -102,7 +100,7 @@ func (s *ConfigService) updateReleaseDate(c *gin.Context) {
 
 	config, err := s.UpdateReleaseDate(c, coursePhaseID, request.ReleaseDate, updatedBy)
 	if err != nil {
-		log.WithError(err).Error("Failed to update release date")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update release date"})
 		return
 	}
@@ -113,14 +111,13 @@ func (s *ConfigService) updateReleaseDate(c *gin.Context) {
 func (s *ConfigService) updateStudentPageText(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	var request configDTO.UpdateStudentPageTextRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		log.WithError(err).Error("Failed to bind request")
+		log.WithError(err).Warn("Failed to bind request")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 		return
 	}
@@ -133,7 +130,7 @@ func (s *ConfigService) updateStudentPageText(c *gin.Context) {
 
 	config, err := s.UpdateStudentPageText(c, coursePhaseID, studentPageText)
 	if err != nil {
-		log.WithError(err).Error("Failed to update student page text")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update student page text"})
 		return
 	}
@@ -144,14 +141,13 @@ func (s *ConfigService) updateStudentPageText(c *gin.Context) {
 func (s *ConfigService) getTemplate(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	templateContent, err := s.GetTemplateContent(c, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get template content")
+		log.WithError(err).Warn("Failed to get template content")
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}

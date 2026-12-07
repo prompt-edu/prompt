@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -59,12 +60,10 @@ func (s *ConfigService) GetCoursePhaseConfig(ctx context.Context, coursePhaseID 
 			// Create a default config
 			config, err = s.queries.CreateCoursePhaseConfig(ctx, coursePhaseID)
 			if err != nil {
-				log.WithError(err).Error("Failed to create default course phase config")
-				return configDTO.CoursePhaseConfig{}, err
+				return configDTO.CoursePhaseConfig{}, fmt.Errorf("create default course phase config: %w", err)
 			}
 		} else {
-			log.WithError(err).Error("Failed to get course phase config")
-			return configDTO.CoursePhaseConfig{}, err
+			return configDTO.CoursePhaseConfig{}, fmt.Errorf("get course phase config: %w", err)
 		}
 	}
 
@@ -84,8 +83,7 @@ func (s *ConfigService) UpdateCoursePhaseConfig(ctx context.Context, coursePhase
 		UpdatedBy:       pgtype.Text{String: updatedBy, Valid: updatedBy != ""},
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update course phase config")
-		return configDTO.CoursePhaseConfig{}, err
+		return configDTO.CoursePhaseConfig{}, fmt.Errorf("update course phase config: %w", err)
 	}
 
 	hasDownloads, err := s.queries.HasDownloads(ctx, coursePhaseID)
@@ -111,8 +109,7 @@ func (s *ConfigService) UpdateReleaseDate(ctx context.Context, coursePhaseID uui
 		UpdatedBy:     pgtype.Text{String: updatedBy, Valid: updatedBy != ""},
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update release date")
-		return configDTO.CoursePhaseConfig{}, err
+		return configDTO.CoursePhaseConfig{}, fmt.Errorf("update release date: %w", err)
 	}
 
 	hasDownloads, err := s.queries.HasDownloads(ctx, coursePhaseID)
@@ -135,8 +132,7 @@ func (s *ConfigService) UpdateStudentPageText(ctx context.Context, coursePhaseID
 		StudentPageText: text,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update student page text")
-		return configDTO.CoursePhaseConfig{}, err
+		return configDTO.CoursePhaseConfig{}, fmt.Errorf("update student page text: %w", err)
 	}
 
 	hasDownloads, err := s.queries.HasDownloads(ctx, coursePhaseID)
@@ -154,8 +150,7 @@ func (s *ConfigService) GetTemplateContent(ctx context.Context, coursePhaseID uu
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", errors.New("no template configured for this course phase")
 		}
-		log.WithError(err).Error("Failed to get course phase config")
-		return "", err
+		return "", fmt.Errorf("get course phase config: %w", err)
 	}
 
 	if !config.TemplateContent.Valid || config.TemplateContent.String == "" {

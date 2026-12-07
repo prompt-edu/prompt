@@ -34,7 +34,6 @@ func (s *SurveyService) GetSurveyForm(ctx context.Context, coursePhaseID uuid.UU
 	// Get survey timeframe
 	timeframe, err := s.queries.GetSurveyTimeframe(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get survey timeframe: ", err)
 		return surveyDTO.SurveyForm{}, fmt.Errorf("could not get survey timeframe: %w", err)
 	}
 	// Ensure survey has started.
@@ -143,7 +142,6 @@ func (s *SurveyService) SubmitSurveyResponses(ctx context.Context, coursePartici
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("failed to commit transaction: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 

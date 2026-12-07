@@ -60,7 +60,6 @@ func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID,
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
 		return promptTypes.Team{}, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	return teamDTO.GetTeamDTOFromDBModel(dbTeam), nil
@@ -87,7 +86,6 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
@@ -214,7 +212,6 @@ func (s *TeamsService) ImportTutors(ctx context.Context, coursePhaseID uuid.UUID
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 

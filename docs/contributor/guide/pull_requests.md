@@ -45,8 +45,9 @@ into sections by scope. Scopes replace the former backticked tags.
   it touches the phase's database, API or UI: `fix(assessment): ...`, not `fix(database): ...`.
 - **Leave the scope out** when the change spans several areas, or when the type already says it
   all: `docs: ...`, `ci: ...`, `test: ...`.
-- **Use only the scopes below.** To add a new one, add it to this table and map it to a section in
-  the `github-release-creation` skill in the same PR. A new phase gets its own scope, e.g.
+- **Use only the scopes below.** To add a new one, add it to this table, to the scope list in the
+  `open-pr` skill, and to a section in the `github-release-creation` skill, all in the same PR. A
+  new phase gets its own scope, e.g.
   `feat(presentation): add the presentation phase`.
 
 | Scope                  | What it covers and when to use it                                                                                                                                                                                                                   | Example                                                                     |

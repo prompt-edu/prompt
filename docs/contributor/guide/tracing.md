@@ -24,7 +24,7 @@ A service that starts through `promptSDK.Bootstrap` is traced completely:
 
 ## Look at a trace
 
-`make db` starts Jaeger together with the databases. Open <http://127.0.0.1:16686>, pick a
+`make db` starts Jaeger together with the databases. Open [http://127.0.0.1:16686](http://127.0.0.1:16686), pick a
 service and press **Find Traces**. A parallel stack (`STACK=1`) prints its own Jaeger address
 when it starts.
 
@@ -121,4 +121,4 @@ router.Use(tracing.Middleware("core")...) // request span, request log line, pan
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | How much is recorded. Unset records every request. |
 | `TRACE_RETENTION` | How long Jaeger keeps a trace, default `168h`. |
 
-Production setup: [Tracing (admin guide)](../../admin/tracing.md).
+Production setup: [Tracing (admin guide)](/admin/tracing).

@@ -66,7 +66,9 @@ accessible if you re-enable later.
   sends its traces there. Jaeger has no login and no route from outside: open the UI with
   `kubectl -n prompt port-forward svc/prompt-jaeger 16686` and browse `http://127.0.0.1:16686`.
   `global.tracing.retention` (default `168h`) sets how long traces are kept. They contain user
-  IDs, so keep it short.
+  IDs, so keep it short. Jaeger is protected by the chart's NetworkPolicy only, so tracing needs
+  `infrastructure.networkPolicy.enabled` and a network plugin that enforces policies. The
+  gateway removes `traceparent` and `tracestate` from incoming requests.
 - **Logs:** `kubectl -n prompt logs deploy/prompt-core-server` (and other components).
 - **Health:** backends expose TCP readiness/liveness on their service port; frontends expose
   `GET /`. CloudNativePG and the Gateway report status on their own resources.

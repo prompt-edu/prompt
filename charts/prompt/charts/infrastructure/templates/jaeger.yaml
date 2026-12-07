@@ -1,4 +1,7 @@
 {{- if .Values.global.tracing.enabled }}
+{{- if not (or .Values.networkPolicy.enabled .Values.global.tracing.allowWithoutNetworkPolicy) -}}
+{{- fail "global.tracing.enabled needs infrastructure.networkPolicy.enabled: Jaeger has no login and would be readable from every pod in the cluster. Set global.tracing.allowWithoutNetworkPolicy=true to accept that." -}}
+{{- end -}}
 {{- $name := printf "%s-jaeger" .Release.Name -}}
 {{/*
 Jaeger stores the traces every server sends. It has no login, so it gets a

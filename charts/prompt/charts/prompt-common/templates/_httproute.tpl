@@ -29,8 +29,12 @@ spec:
         - path:
             type: PathPrefix
             value: {{ .path | quote }}
-      {{- if .strip }}
       filters:
+        # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: ["traceparent", "tracestate"]
+      {{- if .strip }}
         - type: URLRewrite
           urlRewrite:
             path:

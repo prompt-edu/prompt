@@ -169,6 +169,9 @@ global:
   tracing:
     enabled: false
     retention: 168h             # traces carry user IDs, keep this short
+    # Jaeger is protected by a NetworkPolicy only. The chart refuses to render with tracing on
+    # and infrastructure.networkPolicy.enabled off, unless this is true.
+    allowWithoutNetworkPolicy: false
 
   # Non-secret application config shared via a ConfigMap (envFrom on every pod).
   appConfig:

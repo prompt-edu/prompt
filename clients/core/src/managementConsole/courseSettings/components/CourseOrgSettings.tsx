@@ -29,7 +29,12 @@ export const CourseOrgSettings = ({ course }: CourseOrgSettingsProps) => {
   const setCourseOrg = useSetCourseOrg(course.id)
 
   const savedOrgID = courseOrgID(course) ?? NO_ORG
-  const [orgID, setOrgID] = useState(savedOrgID)
+  // The unsaved choice, dropped once it is saved, so a later change of the saved org shows
+  const [pendingOrgID, setPendingOrgID] = useState<string>()
+  if (pendingOrgID === savedOrgID) {
+    setPendingOrgID(undefined)
+  }
+  const orgID = pendingOrgID ?? savedOrgID
   const orgName = [...allOrgs, ...ownOrgs].find((org) => org.id === savedOrgID)?.name
 
   if (!isPromptAdmin) {
@@ -56,7 +61,7 @@ export const CourseOrgSettings = ({ course }: CourseOrgSettingsProps) => {
       description='The Admins of the org manage all of its courses.'
     >
       <CardContent className='flex flex-wrap items-center gap-4'>
-        <Select value={orgID} onValueChange={setOrgID}>
+        <Select value={orgID} onValueChange={setPendingOrgID} disabled={setCourseOrg.isPending}>
           <SelectTrigger className='w-72' aria-label='Org of the course'>
             <SelectValue />
           </SelectTrigger>

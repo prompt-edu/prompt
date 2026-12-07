@@ -168,7 +168,7 @@ export const useSetCourseOrg = (courseId: string) => {
     mutationFn: (orgID: string | null) => coreApi.courses.setOrg(courseId, { orgID }),
     onSuccess: () => {
       toast({ title: 'Org of the course changed' })
-      coreCache.coursesChanged(queryClient)
+      return coreCache.courseOrgChanged(queryClient)
     },
     onError: (error) => {
       toast({

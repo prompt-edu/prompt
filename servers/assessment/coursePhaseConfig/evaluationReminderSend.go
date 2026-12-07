@@ -101,6 +101,7 @@ func (s *CoursePhaseConfigService) SendEvaluationReminderManualTrigger(
 		return report, err
 	}
 
+	log.WithField("course_phase_id", coursePhaseID).Info("evaluation reminder run started")
 	mailReport, err := sendManualMailFn(ctx, authHeader, coursePhaseID, coreManualMailRequest{
 		Subject:                         subject,
 		Content:                         content,
@@ -119,6 +120,7 @@ func (s *CoursePhaseConfigService) SendEvaluationReminderManualTrigger(
 	report.FailedEmails = mailReport.FailedEmails
 	report.RequestedRecipients = mailReport.RequestedRecipients
 	report.SentAt = mailReport.SentAt
+	log.WithField("course_phase_id", coursePhaseID).Info("evaluation reminder run finished")
 
 	// The reminder state lives in this service's database, so persisting it cannot overwrite the
 	// course phase settings in core that were changed while the mails were being sent.

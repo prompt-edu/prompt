@@ -10,6 +10,7 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
@@ -51,14 +52,13 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *CoursePhaseConfigServ
 func (s *CoursePhaseConfigService) getCoursePhaseConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	config, err := s.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get course phase config")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
 		return
 	}
@@ -82,14 +82,13 @@ func (s *CoursePhaseConfigService) getCoursePhaseConfig(c *gin.Context) {
 func (s *CoursePhaseConfigService) createOrUpdateCoursePhaseConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	var request coursePhaseConfigDTO.CreateOrUpdateCoursePhaseConfigRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		log.WithError(err).Error("Failed to bind request")
+		log.WithError(err).Warn("Failed to bind request")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 		return
 	}
@@ -104,7 +103,7 @@ func (s *CoursePhaseConfigService) createOrUpdateCoursePhaseConfig(c *gin.Contex
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return
 		}
-		log.WithError(err).Error("Failed to create or update course phase config")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create or update course phase config"})
 		return
 	}
@@ -125,14 +124,13 @@ func (s *CoursePhaseConfigService) createOrUpdateCoursePhaseConfig(c *gin.Contex
 func (s *CoursePhaseConfigService) releaseResults(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	err = s.ReleaseResults(c, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to release results")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to release results"})
 		return
 	}
@@ -140,7 +138,7 @@ func (s *CoursePhaseConfigService) releaseResults(c *gin.Context) {
 	response := coursePhaseConfigDTO.ReleaseResultsResponse{Message: "Results released successfully"}
 	response.MailReport, err = s.SendResultsReleasedMail(c, c.GetHeader("Authorization"), coursePhaseID)
 	if err != nil {
-		log.WithError(err).WithField("coursePhaseID", coursePhaseID).Error("Results were released, but sending the results mail failed")
+		log.WithError(err).WithField("course_phase_id", coursePhaseID).Error("Results were released, but sending the results mail failed")
 		response.MailError = "Results were released, but the notification mails could not be sent."
 		if errors.Is(err, errResultsMailOutcomeUnknown) {
 			response.MailError = "Results were released, but it is unknown whether the notification mails were sent. These students are not mailed again automatically."
@@ -163,14 +161,13 @@ func (s *CoursePhaseConfigService) releaseResults(c *gin.Context) {
 func (s *CoursePhaseConfigService) unreleaseResults(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	err = s.UnreleaseResults(c, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to unrelease results")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to unrelease results"})
 		return
 	}
@@ -191,7 +188,6 @@ func (s *CoursePhaseConfigService) unreleaseResults(c *gin.Context) {
 func (s *CoursePhaseConfigService) getParticipationsForCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
@@ -204,7 +200,7 @@ func (s *CoursePhaseConfigService) getParticipationsForCoursePhase(c *gin.Contex
 	authHeader := c.GetHeader("Authorization")
 	participations, err := GetParticipationsForCoursePhase(c, authHeader, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get participations for course phase")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve participations"})
 		return
 	}
@@ -227,7 +223,6 @@ func (s *CoursePhaseConfigService) getParticipationsForCoursePhase(c *gin.Contex
 func (s *CoursePhaseConfigService) getTeamsForCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
@@ -240,7 +235,7 @@ func (s *CoursePhaseConfigService) getTeamsForCoursePhase(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 	teams, err := GetTeamsForCoursePhase(c, authHeader, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get teams for course phase")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve teams"})
 		return
 	}
@@ -261,14 +256,13 @@ func (s *CoursePhaseConfigService) getTeamsForCoursePhase(c *gin.Context) {
 func (s *CoursePhaseConfigService) getEvaluationReminderStatus(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	status, err := s.GetEvaluationReminderStatus(c, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get evaluation reminder status")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve evaluation reminder status"})
 		return
 	}
@@ -290,14 +284,12 @@ func (s *CoursePhaseConfigService) getEvaluationReminderStatus(c *gin.Context) {
 func (s *CoursePhaseConfigService) getIncompleteReminderRecipients(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	evaluationType, err := parseEvaluationType(c.Query("type"))
 	if err != nil {
-		log.WithError(err).Error("Invalid reminder evaluation type")
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -305,7 +297,7 @@ func (s *CoursePhaseConfigService) getIncompleteReminderRecipients(c *gin.Contex
 	authHeader := c.GetHeader("Authorization")
 	response, err := s.getEvaluationReminderRecipients(c, authHeader, coursePhaseID, evaluationType)
 	if err != nil {
-		log.WithError(err).Error("Failed to compute incomplete reminder recipients")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to compute reminder recipients"})
 		return
 	}
@@ -358,14 +350,13 @@ func parseEvaluationType(raw string) (assessmentType.AssessmentType, error) {
 func (s *CoursePhaseConfigService) sendEvaluationReminder(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	var request coursePhaseConfigDTO.SendEvaluationReminderRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		log.WithError(err).Error("Failed to bind request")
+		log.WithError(err).Warn("Failed to bind request")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 		return
 	}
@@ -392,7 +383,7 @@ func (s *CoursePhaseConfigService) sendEvaluationReminder(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
-		log.WithError(err).Error("Failed to send evaluation reminder")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to send evaluation reminder"})
 		return
 	}

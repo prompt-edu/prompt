@@ -17,7 +17,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/utils"
-	log "github.com/sirupsen/logrus"
 )
 
 type coursePhaseConfigProvider interface {
@@ -58,8 +57,7 @@ func (s *AssessmentCompletionService) CheckAssessmentCompletionExists(ctx contex
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not check assessment completion existence: ", err)
-		return false, errors.New("could not check assessment completion existence")
+		return false, fmt.Errorf("could not check assessment completion existence: %w", err)
 	}
 	return exists, nil
 }
@@ -67,8 +65,7 @@ func (s *AssessmentCompletionService) CheckAssessmentCompletionExists(ctx contex
 func (s *AssessmentCompletionService) CheckAssessmentIsEditable(ctx context.Context, qtx *db.Queries, courseParticipationID, coursePhaseID uuid.UUID) error {
 	open, err := qtx.IsAssessmentOpen(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not check if assessment is open: ", err)
-		return errors.New("could not check if assessment is open")
+		return fmt.Errorf("could not check if assessment is open: %w", err)
 	}
 	if !open {
 		return coursePhaseConfig.ErrNotStarted
@@ -79,8 +76,7 @@ func (s *AssessmentCompletionService) CheckAssessmentIsEditable(ctx context.Cont
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not check assessment completion existence: ", err)
-		return errors.New("could not check assessment completion existence")
+		return fmt.Errorf("could not check assessment completion existence: %w", err)
 	}
 	if exists {
 		completion, err := qtx.GetAssessmentCompletion(ctx, db.GetAssessmentCompletionParams{
@@ -88,8 +84,7 @@ func (s *AssessmentCompletionService) CheckAssessmentIsEditable(ctx context.Cont
 			CoursePhaseID:         coursePhaseID,
 		})
 		if err != nil {
-			log.Error("could not get assessment completion: ", err)
-			return errors.New("could not get assessment completion")
+			return fmt.Errorf("could not get assessment completion: %w", err)
 		}
 
 		if completion.Completed {
@@ -105,8 +100,7 @@ func (s *AssessmentCompletionService) CountRemainingAssessmentsForStudent(ctx co
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not count remaining assessments: ", err)
-		return db.CountRemainingAssessmentsForStudentRow{}, errors.New("could not count remaining assessments")
+		return db.CountRemainingAssessmentsForStudentRow{}, fmt.Errorf("could not count remaining assessments: %w", err)
 	}
 	return remainingAssessments, nil
 }
@@ -114,8 +108,7 @@ func (s *AssessmentCompletionService) CountRemainingAssessmentsForStudent(ctx co
 func (s *AssessmentCompletionService) GetAllGrades(ctx context.Context, coursePhaseID uuid.UUID) ([]assessmentCompletionDTO.GradeWithParticipation, error) {
 	grades, err := s.queries.GetAllGrades(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get grades by course phase: ", err)
-		return nil, errors.New("could not get grades by course phase")
+		return nil, fmt.Errorf("could not get grades by course phase: %w", err)
 	}
 
 	return assessmentCompletionDTO.GetGradesWithParticipationFromDBGradesWithParticipation(grades), nil
@@ -130,8 +123,7 @@ func (s *AssessmentCompletionService) GetStudentGrade(ctx context.Context, cours
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, nil
 		}
-		log.Error("could not get student grade: ", err)
-		return 0, errors.New("could not get student grade")
+		return 0, fmt.Errorf("could not get student grade: %w", err)
 	}
 	if !grade.Valid {
 		return 0, nil
@@ -166,8 +158,7 @@ func (s *AssessmentCompletionService) CreateOrUpdateAssessmentCompletion(ctx con
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin assessment completion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin assessment completion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -183,12 +174,10 @@ func (s *AssessmentCompletionService) CreateOrUpdateAssessmentCompletion(ctx con
 		Completed:             req.Completed,
 	})
 	if err != nil {
-		log.Error("could not create or update assessment completion: ", err)
-		return errors.New("could not create or update assessment completion")
+		return fmt.Errorf("could not create or update assessment completion: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit assessment completion: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -211,18 +200,15 @@ func (s *AssessmentCompletionService) MarkAssessmentAsCompleted(ctx context.Cont
 
 	remaining, err := s.CountRemainingAssessmentsForStudent(ctx, req.CourseParticipationID, req.CoursePhaseID)
 	if err != nil {
-		log.Error("could not count remaining assessments: ", err)
-		return errors.New("could not count remaining assessments")
+		return fmt.Errorf("could not count remaining assessments: %w", err)
 	}
 	if remaining.RemainingAssessments > 0 {
-		log.Error("cannot mark assessment as completed, remaining assessments exist")
 		return ErrRemainingAssessments
 	}
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin assessment completion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin assessment completion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -235,12 +221,10 @@ func (s *AssessmentCompletionService) MarkAssessmentAsCompleted(ctx context.Cont
 		Author:                req.Author,
 	})
 	if err != nil {
-		log.Error("could not create assessment completion: ", err)
-		return errors.New("could not create assessment completion")
+		return fmt.Errorf("could not create assessment completion: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit assessment completion: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -257,8 +241,7 @@ func (s *AssessmentCompletionService) MarkAssessmentsAsCompleted(ctx context.Con
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin assessment completions transaction: ", err)
-		return result, err
+		return result, fmt.Errorf("could not begin assessment completions transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -266,8 +249,7 @@ func (s *AssessmentCompletionService) MarkAssessmentsAsCompleted(ctx context.Con
 
 	open, err := qtx.IsAssessmentOpen(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not check if assessment is open: ", err)
-		return result, errors.New("could not check if assessment is open")
+		return result, fmt.Errorf("could not check if assessment is open: %w", err)
 	}
 	if !open {
 		return result, coursePhaseConfig.ErrNotStarted
@@ -294,14 +276,12 @@ func (s *AssessmentCompletionService) MarkAssessmentsAsCompleted(ctx context.Con
 			Author:                author,
 		})
 		if err != nil {
-			log.Error("could not mark assessment as finished: ", err)
-			return result, errors.New("could not mark assessment as finished")
+			return result, fmt.Errorf("could not mark assessment as finished: %w", err)
 		}
 		result.Marked = append(result.Marked, courseParticipationID)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit assessment completions: ", err)
 		return result, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -319,8 +299,7 @@ func markCompletedSkipReason(ctx context.Context, qtx *db.Queries, coursePartici
 		return assessmentCompletionDTO.SkipReasonNoCompletion, nil
 	}
 	if err != nil {
-		log.Error("could not get assessment completion: ", err)
-		return "", errors.New("could not get assessment completion")
+		return "", fmt.Errorf("could not get assessment completion: %w", err)
 	}
 	if completion.Completed {
 		return assessmentCompletionDTO.SkipReasonAlreadyCompleted, nil
@@ -331,8 +310,7 @@ func markCompletedSkipReason(ctx context.Context, qtx *db.Queries, coursePartici
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not count remaining assessments: ", err)
-		return "", errors.New("could not count remaining assessments")
+		return "", fmt.Errorf("could not count remaining assessments: %w", err)
 	}
 	if remaining.RemainingAssessments > 0 {
 		return assessmentCompletionDTO.SkipReasonRemainingAssessments, nil
@@ -359,8 +337,7 @@ func (s *AssessmentCompletionService) UnmarkAssessmentsAsCompleted(ctx context.C
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin assessment completions transaction: ", err)
-		return result, err
+		return result, fmt.Errorf("could not begin assessment completions transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -372,8 +349,7 @@ func (s *AssessmentCompletionService) UnmarkAssessmentsAsCompleted(ctx context.C
 			CoursePhaseID:         coursePhaseID,
 		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			log.Error("could not get assessment completion: ", err)
-			return result, errors.New("could not get assessment completion")
+			return result, fmt.Errorf("could not get assessment completion: %w", err)
 		}
 		if err != nil || !completion.Completed {
 			result.Skipped = append(result.Skipped, assessmentCompletionDTO.SkippedCompletion{
@@ -388,14 +364,12 @@ func (s *AssessmentCompletionService) UnmarkAssessmentsAsCompleted(ctx context.C
 			CoursePhaseID:         coursePhaseID,
 		})
 		if err != nil {
-			log.Error("could not unmark assessment as finished: ", err)
-			return result, errors.New("could not unmark assessment as finished")
+			return result, fmt.Errorf("could not unmark assessment as finished: %w", err)
 		}
 		result.Unmarked = append(result.Unmarked, courseParticipationID)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit assessment completions: ", err)
 		return result, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -429,8 +403,7 @@ func (s *AssessmentCompletionService) UnmarkAssessmentAsCompleted(ctx context.Co
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not unmark assessment as finished: ", err)
-		return errors.New("could not unmark assessment as finished")
+		return fmt.Errorf("could not unmark assessment as finished: %w", err)
 	}
 	return nil
 }
@@ -441,8 +414,7 @@ func (s *AssessmentCompletionService) DeleteAssessmentCompletion(ctx context.Con
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not delete assessment completion: ", err)
-		return errors.New("could not delete assessment completion")
+		return fmt.Errorf("could not delete assessment completion: %w", err)
 	}
 	return nil
 }
@@ -450,8 +422,7 @@ func (s *AssessmentCompletionService) DeleteAssessmentCompletion(ctx context.Con
 func (s *AssessmentCompletionService) ListAssessmentCompletionsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]db.AssessmentCompletion, error) {
 	completions, err := s.queries.GetAssessmentCompletionsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get completions by course phase: ", err)
-		return nil, errors.New("could not get completions by course phase")
+		return nil, fmt.Errorf("could not get completions by course phase: %w", err)
 	}
 	return completions, nil
 }
@@ -462,8 +433,7 @@ func (s *AssessmentCompletionService) GetAssessmentCompletion(ctx context.Contex
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get assessment completion: ", err)
-		return db.AssessmentCompletion{}, errors.New("could not get assessment completion")
+		return db.AssessmentCompletion{}, fmt.Errorf("could not get assessment completion: %w", err)
 	}
 	return completion, nil
 }

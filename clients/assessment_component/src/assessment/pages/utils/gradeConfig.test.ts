@@ -6,6 +6,8 @@ describe('getGradeLongLabel', () => {
   it('names a predefined grade with its grade band', () => {
     expect(getGradeLongLabel(1.0)).toBe('Very Good - 1.0')
     expect(getGradeLongLabel(1.7)).toBe('Good - 1.7')
+    expect(getGradeLongLabel(4.3)).toBe('Fail - 4.3')
+    expect(getGradeLongLabel(4.7)).toBe('Fail - 4.7')
     expect(getGradeLongLabel(5)).toBe('Fail - 5.0')
   })
 
@@ -33,7 +35,6 @@ describe('validateGrade', () => {
   })
 
   it('rejects a number inside the range that is not a grade', () => {
-    expect(validateGrade('4.3').error).toMatch(/predefined values/)
     expect(validateGrade('4.5').error).toMatch(/predefined values/)
   })
 
@@ -41,6 +42,8 @@ describe('validateGrade', () => {
     expect(validateGrade('1.0')).toEqual({ isValid: true, value: 1.0 })
     expect(validateGrade('1.7')).toEqual({ isValid: true, value: 1.7 })
     expect(validateGrade('4.0')).toEqual({ isValid: true, value: 4.0 })
+    expect(validateGrade('4.3')).toEqual({ isValid: true, value: 4.3 })
+    expect(validateGrade('4.7')).toEqual({ isValid: true, value: 4.7 })
     expect(validateGrade('5.0')).toEqual({ isValid: true, value: 5.0 })
   })
 

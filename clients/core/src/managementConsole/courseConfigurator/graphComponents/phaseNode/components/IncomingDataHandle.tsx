@@ -7,7 +7,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@tumaet/prompt-ui-components'
-import { Handle, Position, useHandleConnections } from '@xyflow/react'
+import { Handle, Position, useNodeConnections } from '@xyflow/react'
 import { CircleCheckBig, CircleDashed, OctagonX, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EDGE_COLOR_GREEN, EDGE_COLOR_PURPLE } from '../../edges/edgeColors'
@@ -28,9 +28,9 @@ export const IncomingDataHandle = ({ phaseID, dto, type }: IncomingDataHandlePro
 
   const { coursePhaseTypes } = useCourseConfigurationState()
   const [matches, setMatches] = useState(false)
-  const incomingEdge = useHandleConnections({
-    type: 'target',
-    id: handleName,
+  const incomingEdge = useNodeConnections({
+    handleType: 'target',
+    handleId: handleName,
   })
 
   const incomingDTOs = incomingEdge

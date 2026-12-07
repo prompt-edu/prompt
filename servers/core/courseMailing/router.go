@@ -32,20 +32,19 @@ func checkAccessControlByIDWrapper(check permissionValidation.PermissionCheck) f
 }
 
 func setupCourseMailingRouter(router *gin.RouterGroup, s *CourseMailingService, authMiddleware func() gin.HandlerFunc, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
-	editRoles := []string{permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer, permissionValidation.CourseEditor}
-	sendRoles := []string{permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer}
+	lecturerRoles := []string{permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.CourseLecturer}
 
 	campaigns := router.Group("/courses/:uuid/mail-campaigns", authMiddleware())
-	campaigns.GET("", permissionIDMiddleware(editRoles...), s.listCampaigns)
-	campaigns.POST("", permissionIDMiddleware(editRoles...), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), s.createCampaign)
-	campaigns.GET("/:campaignID", permissionIDMiddleware(editRoles...), s.getCampaign)
-	campaigns.PUT("/:campaignID", permissionIDMiddleware(editRoles...), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), s.updateCampaign)
-	campaigns.DELETE("/:campaignID", permissionIDMiddleware(editRoles...), s.deleteCampaign)
-	campaigns.POST("/:campaignID/copy", permissionIDMiddleware(editRoles...), s.copyCampaign)
-	campaigns.GET("/:campaignID/recipients-preview", permissionIDMiddleware(editRoles...), s.previewRecipients)
-	campaigns.POST("/:campaignID/test", permissionIDMiddleware(editRoles...), s.testSendCampaign)
-	campaigns.POST("/:campaignID/send", permissionIDMiddleware(sendRoles...), s.sendCampaign)
-	campaigns.POST("/:campaignID/resend-failed", permissionIDMiddleware(sendRoles...), s.resendFailedCampaign)
+	campaigns.GET("", permissionIDMiddleware(lecturerRoles...), s.listCampaigns)
+	campaigns.POST("", permissionIDMiddleware(lecturerRoles...), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), s.createCampaign)
+	campaigns.GET("/:campaignID", permissionIDMiddleware(lecturerRoles...), s.getCampaign)
+	campaigns.PUT("/:campaignID", permissionIDMiddleware(lecturerRoles...), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), s.updateCampaign)
+	campaigns.DELETE("/:campaignID", permissionIDMiddleware(lecturerRoles...), s.deleteCampaign)
+	campaigns.POST("/:campaignID/copy", permissionIDMiddleware(lecturerRoles...), s.copyCampaign)
+	campaigns.GET("/:campaignID/recipients-preview", permissionIDMiddleware(lecturerRoles...), s.previewRecipients)
+	campaigns.POST("/:campaignID/test", permissionIDMiddleware(lecturerRoles...), s.testSendCampaign)
+	campaigns.POST("/:campaignID/send", permissionIDMiddleware(lecturerRoles...), s.sendCampaign)
+	campaigns.POST("/:campaignID/resend-failed", permissionIDMiddleware(lecturerRoles...), s.resendFailedCampaign)
 }
 
 func actorFromContext(c *gin.Context) courseMailingDTO.Actor {

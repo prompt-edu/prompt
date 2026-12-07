@@ -13,7 +13,6 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/survey/surveyDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 // SurveyService encapsulates survey-related operations.
@@ -43,13 +42,11 @@ func (s *SurveyService) GetSurveyForm(ctx context.Context, coursePhaseID uuid.UU
 	// Get teams and skills
 	teams, err := s.queries.GetTeamsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get teams: ", err)
-		return surveyDTO.SurveyForm{}, errors.New("could not get teams")
+		return surveyDTO.SurveyForm{}, fmt.Errorf("could not get teams: %w", err)
 	}
 	skills, err := s.queries.GetSkillsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get skills: ", err)
-		return surveyDTO.SurveyForm{}, errors.New("could not get skills")
+		return surveyDTO.SurveyForm{}, fmt.Errorf("could not get skills: %w", err)
 	}
 	return surveyDTO.GetSurveyDataDTOFromDBModels(teams, skills, timeframe.SurveyDeadline.Time), nil
 }
@@ -61,16 +58,14 @@ func (s *SurveyService) GetStudentSurveyResponses(ctx context.Context, coursePar
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get team preferences: ", err)
-		return surveyDTO.StudentSurveyResponse{}, errors.New("could not get team preferences")
+		return surveyDTO.StudentSurveyResponse{}, fmt.Errorf("could not get team preferences: %w", err)
 	}
 	skillResponses, err := s.queries.GetStudentSkillResponses(ctx, db.GetStudentSkillResponsesParams{
 		CourseParticipationID: courseParticipationID,
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get skill responses: ", err)
-		return surveyDTO.StudentSurveyResponse{}, errors.New("could not get skill responses")
+		return surveyDTO.StudentSurveyResponse{}, fmt.Errorf("could not get skill responses: %w", err)
 	}
 	return surveyDTO.GetStudentSurveyResponseDTOFromDBModels(teamResponses, skillResponses), nil
 }
@@ -81,8 +76,7 @@ func (s *SurveyService) SubmitSurveyResponses(ctx context.Context, coursePartici
 	// Get survey timeframe to check deadline.
 	timeframe, err := s.queries.GetSurveyTimeframe(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get survey timeframe: ", err)
-		return errors.New("could not get survey timeframe")
+		return fmt.Errorf("could not get survey timeframe: %w", err)
 	}
 	if time.Now().Before(timeframe.SurveyStart.Time) {
 		return errors.New("survey has not started yet")
@@ -104,15 +98,13 @@ func (s *SurveyService) SubmitSurveyResponses(ctx context.Context, coursePartici
 		CourseParticipationID: courseParticipationID,
 		CoursePhaseID:         coursePhaseID,
 	}); err != nil {
-		log.Error("failed to delete existing team preferences: ", err)
-		return errors.New("failed to delete existing team preferences")
+		return fmt.Errorf("failed to delete existing team preferences: %w", err)
 	}
 	if err := qtx.DeleteStudentSkillResponses(ctx, db.DeleteStudentSkillResponsesParams{
 		CourseParticipationID: courseParticipationID,
 		CoursePhaseID:         coursePhaseID,
 	}); err != nil {
-		log.Error("failed to delete existing skill responses: ", err)
-		return errors.New("failed to delete existing skill responses")
+		return fmt.Errorf("failed to delete existing skill responses: %w", err)
 	}
 
 	// Insert new team preferences.
@@ -123,8 +115,7 @@ func (s *SurveyService) SubmitSurveyResponses(ctx context.Context, coursePartici
 			Preference:            tp.Preference,
 		})
 		if err != nil {
-			log.Error("failed to insert team preference: ", err)
-			return errors.New("failed to insert team preference")
+			return fmt.Errorf("failed to insert team preference: %w", err)
 		}
 	}
 
@@ -136,8 +127,7 @@ func (s *SurveyService) SubmitSurveyResponses(ctx context.Context, coursePartici
 			SkillLevel:            sr.SkillLevel,
 		})
 		if err != nil {
-			log.Error("failed to insert skill response: ", err)
-			return errors.New("failed to insert skill response")
+			return fmt.Errorf("failed to insert skill response: %w", err)
 		}
 	}
 
@@ -164,8 +154,7 @@ func (s *SurveyService) SetSurveyTimeframe(ctx context.Context, coursePhaseID uu
 		SurveyDeadline: deadlineTimestamp,
 	})
 	if err != nil {
-		log.Error("failed to set survey timeframe: ", err)
-		return errors.New("failed to set survey timeframe")
+		return fmt.Errorf("failed to set survey timeframe: %w", err)
 	}
 	return nil
 }
@@ -174,23 +163,19 @@ func (s *SurveyService) SetSurveyTimeframe(ctx context.Context, coursePhaseID uu
 func (s *SurveyService) GetSurveyStatistics(ctx context.Context, coursePhaseID uuid.UUID) (surveyDTO.SurveyStatistics, error) {
 	teamRows, err := s.queries.GetTeamPopularityStatistics(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get team popularity statistics: ", err)
-		return surveyDTO.SurveyStatistics{}, errors.New("could not get team popularity statistics")
+		return surveyDTO.SurveyStatistics{}, fmt.Errorf("could not get team popularity statistics: %w", err)
 	}
 	teamCountRows, err := s.queries.GetTeamPreferenceCounts(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get team preference counts: ", err)
-		return surveyDTO.SurveyStatistics{}, errors.New("could not get team preference counts")
+		return surveyDTO.SurveyStatistics{}, fmt.Errorf("could not get team preference counts: %w", err)
 	}
 	skillRows, err := s.queries.GetSkillDistributionStatistics(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get skill distribution statistics: ", err)
-		return surveyDTO.SurveyStatistics{}, errors.New("could not get skill distribution statistics")
+		return surveyDTO.SurveyStatistics{}, fmt.Errorf("could not get skill distribution statistics: %w", err)
 	}
 	respondentCount, err := s.queries.CountSurveyRespondents(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not count survey respondents: ", err)
-		return surveyDTO.SurveyStatistics{}, errors.New("could not count survey respondents")
+		return surveyDTO.SurveyStatistics{}, fmt.Errorf("could not count survey respondents: %w", err)
 	}
 	return surveyDTO.GetSurveyStatisticsDTOFromDBModels(respondentCount, teamRows, teamCountRows, skillRows), nil
 }
@@ -200,8 +185,7 @@ func (s *SurveyService) GetSurveyTimeframe(ctx context.Context, coursePhaseID uu
 	if err != nil && errors.Is(err, pgx.ErrNoRows) {
 		return surveyDTO.SurveyTimeframe{TimeframeSet: false}, nil
 	} else if err != nil {
-		log.Error("could not get survey timeframe: ", err)
-		return surveyDTO.SurveyTimeframe{}, errors.New("could not get survey timeframe")
+		return surveyDTO.SurveyTimeframe{}, fmt.Errorf("could not get survey timeframe: %w", err)
 	}
 	return surveyDTO.GetSurveyTimeframeDTOFromDBModel(timeframe), nil
 }

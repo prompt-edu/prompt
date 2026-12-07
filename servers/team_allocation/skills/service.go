@@ -2,7 +2,6 @@ package skills
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -10,7 +9,6 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/skills/skillDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 type SkillsService struct {
@@ -28,8 +26,7 @@ func NewSkillsService(queries db.Queries, conn *pgxpool.Pool) *SkillsService {
 func (s *SkillsService) GetAllSkills(ctx context.Context, coursePhaseID uuid.UUID) ([]skillDTO.Skill, error) {
 	dbSkills, err := s.queries.GetSkillsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get the skills from the database: ", err)
-		return nil, errors.New("could not get the skills from the database")
+		return nil, fmt.Errorf("could not get the skills from the database: %w", err)
 	}
 	return skillDTO.GetSkillDTOsFromDBModels(dbSkills), nil
 }
@@ -49,8 +46,7 @@ func (s *SkillsService) CreateNewSkills(ctx context.Context, skillNames []string
 			CoursePhaseID: coursePhaseID,
 		})
 		if err != nil {
-			log.Error("error creating the skills: ", err)
-			return errors.New("error creating the skills")
+			return fmt.Errorf("error creating the skills: %w", err)
 		}
 	}
 
@@ -67,8 +63,7 @@ func (s *SkillsService) UpdateSkill(ctx context.Context, coursePhaseID, skillID 
 		Name:          newSkillName,
 	})
 	if err != nil {
-		log.Error("could not update the skill: ", err)
-		return errors.New("could not update the skill")
+		return fmt.Errorf("could not update the skill: %w", err)
 	}
 	return nil
 }
@@ -79,8 +74,7 @@ func (s *SkillsService) DeleteSkill(ctx context.Context, coursePhaseID, skillID 
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not delete the skill: ", err)
-		return errors.New("could not delete the skill")
+		return fmt.Errorf("could not delete the skill: %w", err)
 	}
 	return nil
 }

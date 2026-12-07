@@ -33,7 +33,7 @@ routed through Traefik. Reach it through an SSH tunnel:
 ssh -L 16686:127.0.0.1:16686 <user>@<prompt-host>
 ```
 
-Then open <http://127.0.0.1:16686>. Do not publish the port and do not add a Traefik route.
+Then open [http://127.0.0.1:16686](http://127.0.0.1:16686). Do not publish the port and do not add a Traefik route.
 
 ## Settings
 

@@ -5849,7 +5849,7 @@ __metadata:
     "@rspack/cli": "npm:^2.3.4"
     "@rspack/core": "npm:^2.3.4"
     "@types/papaparse": "npm:^5.5.2"
-    html2canvas-pro: "npm:2.6.5"
+    html2canvas-pro: "npm:2.6.6"
     jspdf: "npm:^4.2.1"
     jszip: "npm:^3.10.2"
     papaparse: "npm:^5.7.1"
@@ -5976,12 +5976,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"brace-expansion@npm:^5.1.0":
-  version: 5.1.2
-  resolution: "brace-expansion@npm:5.1.2"
+"brace-expansion@npm:^5.1.2":
+  version: 5.1.4
+  resolution: "brace-expansion@npm:5.1.4"
   dependencies:
     balanced-match: "npm:^4.0.2"
-  checksum: 10c0/1384303638781c6a5eb3c8a7201a05e9539505792a48ec89c946b88870b7eb758c4ce26e7b5c6ae258df8b3fad5832e2ff541630931b980c3a0d9bb742962be4
+  checksum: 10c0/6ee4d862ff25029b3d8955a1add3644a25e70832167e4ec92cbcdf2990491fa37ed5f352cdaaaee8ff26437552196d54a211e43125aa6197aa6ab4b185b3c2f7
   languageName: node
   linkType: hard
 
@@ -7661,10 +7661,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html2canvas-pro@npm:2.6.5":
-  version: 2.6.5
-  resolution: "html2canvas-pro@npm:2.6.5"
-  checksum: 10c0/88acb3e3f6cf3b348b7515691eda4b36f69d809b9a34fd434df491893b7e52c04b9913d641b3ff24ce2f170c086e5625f3b44b441ed74dd16e620b6185466823
+"html2canvas-pro@npm:2.6.6":
+  version: 2.6.6
+  resolution: "html2canvas-pro@npm:2.6.6"
+  checksum: 10c0/02793baaef8a4a09ffc7f1ef2a1886edb6ccfb93ad73f71c7ed741f935ea7252a4a765d00e3e6666b36b0cb2c0b531313e34452460d34ad230e7784d772cb04e
   languageName: node
   linkType: hard
 
@@ -11361,10 +11361,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:^8.0.2":
-  version: 8.1.3
-  resolution: "tar@npm:8.1.3"
-  checksum: 10c0/e0461b34a76dbba5501636d7f2b3bbc60e0e0310fb21927f7e9710ab0dc65d26d429e767c8170d6e026b91a8d97fef14e23aed28c200ccb457f64eab4aca9666
+"tar@npm:^8.0.3":
+  version: 8.1.4
+  resolution: "tar@npm:8.1.4"
+  checksum: 10c0/742611a44fe46338d9f13e82b260db0171fc262ffbac794b62ae3d0d61ece925687e7c93a7bafbb2680f28d3537d5ca2ca8981879e61161568496942bde948f7
   languageName: node
   linkType: hard
 

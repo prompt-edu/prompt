@@ -804,6 +804,8 @@ func (s *ApplicationService) postApplicationImport(c *gin.Context) {
 		}
 		if errors.Is(err, ErrUniversityLoginConflict) {
 			sdkUtils.HandleError(c, http.StatusConflict, err)
+			// The response names the login so the importer can fix the row. The log does not.
+			tracing.SetRequestError(c, ErrUniversityLoginConflict)
 			return
 		}
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not import applications"))

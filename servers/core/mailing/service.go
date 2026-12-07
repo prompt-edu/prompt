@@ -300,7 +300,7 @@ func (s *MailingService) dispatchSMTP(recipients []string, message string) error
 
 	for _, rcpt := range recipients {
 		if err := client.Rcpt(rcpt); err != nil {
-			return fmt.Errorf("SMTP server rejected recipient address '%s': %v", rcpt, err)
+			return fmt.Errorf("SMTP server rejected a recipient address: %v", err)
 		}
 	}
 

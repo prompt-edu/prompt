@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 	"github.com/google/uuid"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
@@ -326,10 +326,10 @@ func (s *KeycloakRealmService) GetGroupMembers(ctx context.Context, accessToken,
 	var members []*gocloak.User
 	for first := 0; ; first += groupMembersPageSize {
 		page, err := s.client.GetGroupMembers(ctx, accessToken, s.Realm, groupID, gocloak.GetGroupsParams{
-			First: gocloak.IntP(first),
-			Max:   gocloak.IntP(groupMembersPageSize),
+			First: new(first),
+			Max:   new(groupMembersPageSize),
 			// The full representation carries the user attributes, which hold the university login.
-			BriefRepresentation: gocloak.BoolP(false),
+			BriefRepresentation: new(false),
 		})
 		if err != nil {
 			log.Error("failed to get group members: ", err)

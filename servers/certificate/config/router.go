@@ -23,7 +23,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ConfigService, authMi
 
 	// Students are deliberately absent: the payload carries the full Typst
 	// template. The student page reads its instructor text from /certificate/status.
-	settingsRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), service.getConfig)
+	settingsRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getConfig)
 	settingsRouter.PUT("", audit.Describe("Updated the certificate configuration"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), service.updateConfig)
 	settingsRouter.PUT("/release-date", audit.Describe("Updated the certificate release date"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.updateReleaseDate)
 	settingsRouter.PUT("/student-page-text", audit.Describe("Updated the certificate student page text"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), service.updateStudentPageText)

@@ -171,12 +171,20 @@ describe('fillCampusGrades', () => {
     ])
   })
 
-  it('counts a failed student whose grade is not 5.0', () => {
+  it('counts a failed student whose grade is a passing grade', () => {
     const csv = buildCsv([['3712345', 'Müller', 'Anna', '', '']])
 
     const { report } = fillCampusGrades(csv, [buildEntry({ passStatus: PassStatus.FAILED })])
 
     expect(report.passStatusMismatchCount).toBe(1)
+  })
+
+  it.each([4.3, 4.7, 5.0])('does not count a failed student graded %s', (grade) => {
+    const csv = buildCsv([['3712345', 'Müller', 'Anna', '', '']])
+
+    const { report } = fillCampusGrades(csv, [buildEntry({ passStatus: PassStatus.FAILED, grade })])
+
+    expect(report.passStatusMismatchCount).toBe(0)
   })
 
   it('keeps the date format the uploaded file already uses', () => {

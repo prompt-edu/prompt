@@ -205,7 +205,8 @@ with the Playwright MCP browser.
 - Frontend: no `any`; reuse shared libraries over custom code.
 - PR title follows Conventional Commits, e.g. `fix(assessment): ...`, which the required
   `pr-title / conventional-commit` check validates (`open-pr` skill; `address-pr-comments` for
-  review follow-ups).
+  review follow-ups). Pick the scope from the table in `docs/contributor/guide/pull_requests.md`.
+  Issue titles use the same scope without a type, e.g. `assessment: Show grades to students`.
 
 **End-to-End Tests (core server + client):**
 

@@ -68,15 +68,15 @@ Compose the release notes using the following structure. Use clear, friendly lan
 - PR title summary ([#NNN](PR_URL)) by @author
 
 ### 👩‍🏫 Instructor Facing
-{Changes for course instructors and editors — interview management, team allocation & matching, assessment, intro course, course phase configuration, etc.}
+{Changes for course instructors and editors — interview management, team allocation & matching, assessment, presentation, infrastructure setup, intro course, course phase configuration, etc.}
 - PR title summary ([#NNN](PR_URL)) by @author
 
 ### 🔧 Admin Facing
-{Changes for platform admins — core system, authentication, multi-tenancy, deployment, infrastructure.}
+{Changes for platform admins — core system, authentication, multi-tenancy, AI, security, deployment, infrastructure.}
 - PR title summary ([#NNN](PR_URL)) by @author
 
 ### 🛠️ Development & Internal
-{Developer-facing changes — new APIs, database migrations, testing improvements, documentation, performance, refactoring, build tooling, CI/CD.}
+{Developer-facing changes — new APIs, database migrations, testing improvements, seed data, agent setup, documentation, performance, refactoring, build tooling, CI/CD.}
 - PR title summary ([#NNN](PR_URL)) by @author
 
 ---
@@ -92,18 +92,22 @@ Compose the release notes using the following structure. Use clear, friendly lan
 
 ### Categorisation guide
 
-Use the PR title tags (backtick-wrapped prefixes like `` `Application` ``, `` `Interview` ``) to assign PRs to sections.
-Newer PRs use Conventional Commit titles instead, with the area as the scope (`fix(team-allocation): ...`): map the scope to
-the matching tag below, and a scope-less `docs`, `ci`, `build`, `test` or `chore` PR to Development & Internal:
+PR titles follow Conventional Commits, `type(scope)!: subject` (e.g. `fix(team-allocation): ...`). The scope names the area
+and decides the section. `docs/contributor/guide/pull_requests.md` has a table that says what each scope covers. Older PRs
+carry a backticked or plain tag instead (`` `Application`: ... ``, `Interview: ...`): sort them by the former tag.
 
-| Section | Tags |
-|---|---|
-| Student Facing | `Application`, `Certificate`, `Self Team Allocation` |
-| Instructor Facing | `Interview`, `Team Allocation`, `Matching`, `Assessment`, `Intro Course`, `Templating`, `New Phase`, `Course Phases` |
-| Admin Facing | `Core`, `Authentication`, `Infrastructure`, `Deployment` |
-| Development & Internal | `General`, `Database`, `API`, `Testing`, `Documentation`, `Module Federation`, `Performance`, `UI/UX`, `Security` |
+| Section | Scopes | Former tags |
+|---|---|---|
+| Student Facing | `application`, `certificate`, `self-team-allocation` | `Application`, `Certificate`, `Self Team Allocation` |
+| Instructor Facing | `interview`, `team-allocation`, `matching`, `assessment`, `presentation`, `infrastructure-setup`, `intro-course`, `templating`, `course-phases` | `Interview`, `Team Allocation`, `Matching`, `Assessment`, `Presentation`, `Infrastructure Setup`, `Intro Course`, `Templating`, `New Phase`, `Course Phases` |
+| Admin Facing | `core`, `auth`, `ai`, `security`, `deployment`, `infrastructure` | `Core`, `Authentication`, `Audit Log`, `Security`, `Deployment`, `Infrastructure` |
+| Development & Internal | `api`, `database`, `module-federation`, `ui`, `e2e`, `seed`, `agents`, `example` | `General`, `Database`, `API`, `Testing`, `Documentation`, `Docs`, `CI`, `Module Federation`, `Performance`, `UI/UX`, `Seeding`, `Example` |
+| Dependency Updates | `deps` | `Dependencies` |
 
-If a PR tag is ambiguous or missing, use your judgement based on the PR title and content.
+A PR without a scope goes by its type: `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci` and `chore` go to
+Development & Internal. A scope-less `feat` or `fix` goes where its content fits best.
+
+If a PR scope or tag is ambiguous or missing, use your judgement based on the PR title and content.
 Omit any section that has no entries.
 
 If custom additions were provided by the user, incorporate them naturally into the relevant section or add a highlighted callout in the Summary.

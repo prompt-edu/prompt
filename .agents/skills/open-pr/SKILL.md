@@ -26,12 +26,17 @@ keep it to one or two commands and use `GH_PAGER=cat` on `gh` calls to avoid pag
 3. Compose the PR locally (no shell commands needed):
    - **Title** — Conventional Commits, `type(scope)!: subject`, which the required
      `pr-title / conventional-commit` check validates. Type: `feat`, `fix`, `docs`, `style`,
-     `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`. Scope (optional): the area in
-     lowercase kebab-case, e.g. `core`, `auth`, `assessment`, `team-allocation`; leave it out when
-     the change spans several areas. `!` marks a breaking change. Subject: a short, lowercase,
-     imperative summary suitable for release notes that doesn't repeat the scope, e.g.
-     `fix(assessment): keep the sticky header from overlapping the table`. The full scope list is
-     in `docs/contributor/guide/pull_requests.md`.
+     `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`. `!` marks a breaking change.
+     Subject: a short, lowercase, imperative summary suitable for release notes that doesn't
+     repeat the scope, e.g. `fix(assessment): keep the sticky header from overlapping the table`.
+     Scope (optional): one of `core`, `application`, `interview`, `matching`, `team-allocation`,
+     `self-team-allocation`, `assessment`, `certificate`, `presentation`, `infrastructure-setup`,
+     `intro-course`, `example`, `ai`, `templating`, `course-phases`, `auth`, `security`, `ui`,
+     `api`, `database`, `module-federation`, `deployment`, `infrastructure`, `e2e`, `seed`,
+     `agents` or `deps`. Pick it from the scope table in `docs/contributor/guide/pull_requests.md`,
+     which says what each one covers. Take the most specific one: a change inside one phase uses
+     that phase's scope. A vulnerability fix uses `security`. Leave the scope out when the change
+     spans several areas or the type says it all (`docs:`, `ci:`).
    - **Body** — fill in every section of `.github/pull_request_template.md` from the branch's commits
      and diff. Keep all headings, helper text, and checklist items, except `## Screenshots`,
      which only a PR with screenshots keeps; check the boxes that are true (`[x]`). Use backticks

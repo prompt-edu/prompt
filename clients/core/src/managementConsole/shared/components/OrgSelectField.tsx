@@ -12,7 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@tumaet/prompt-ui-components'
-import type { FieldValues, Path, UseFormReturn } from 'react-hook-form'
+import { useEffect } from 'react'
+import type { FieldValues, Path, PathValue, UseFormReturn } from 'react-hook-form'
 import type { NewCourseOrg } from '../hooks/useNewCourseOrg'
 
 interface OrgFormValues extends FieldValues {
@@ -45,10 +46,21 @@ export const OrgSelectField = <T extends OrgFormValues>({
   form,
   orgs,
   required,
+  defaultOrgID,
   isLoading,
   isError,
   retry,
 }: OrgSelectFieldProps<T>) => {
+  // Set as the field's default value, once, so a choice survives going back to the form and a reset
+  // returns to it
+  useEffect(() => {
+    if (defaultOrgID !== undefined && form.formState.defaultValues?.orgID === undefined) {
+      form.resetField(ORG_FIELD as Path<T>, {
+        defaultValue: defaultOrgID as PathValue<T, Path<T>>,
+      })
+    }
+  }, [form, defaultOrgID])
+
   // A required org shows while the orgs load or fail, so the form never goes on without one
   if (orgs.length === 0 && !required) {
     return null

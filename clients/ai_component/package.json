@@ -1,6 +1,6 @@
 {
   "name": "ai_component",
-  "version": "2.22.0",
+  "version": "2.23.0",
   "main": "src/index.ts",
   "license": "MIT",
   "scripts": {
@@ -14,7 +14,7 @@
   "devDependencies": {
     "@rspack/cli": "^2.3.4",
     "@rspack/core": "^2.3.4",
-    "openai": "^7.63.0"
+    "openai": "^7.65.0"
   },
   "packageManager": "yarn@4.19.0"
 }

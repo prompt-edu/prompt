@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 	"github.com/prompt-edu/prompt/servers/core/keycloakRealmManager/keycloakRealmDTO"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	log "github.com/sirupsen/logrus"
@@ -72,8 +72,8 @@ func (s *KeycloakRealmService) OrgRoleOf(ctx context.Context, slug, userID strin
 	groupPaths := map[string]bool{}
 	for first := 0; ; first += userGroupsPageSize {
 		page, err := s.client.GetUserGroups(ctx, token.AccessToken, s.Realm, userID, gocloak.GetGroupsParams{
-			First: gocloak.IntP(first),
-			Max:   gocloak.IntP(userGroupsPageSize),
+			First: new(first),
+			Max:   new(userGroupsPageSize),
 		})
 		if hasStatus(err, http.StatusNotFound) {
 			return "", ErrUserNotFound

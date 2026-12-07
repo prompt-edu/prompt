@@ -15,9 +15,11 @@ The SDK writes one line per request. You do not log requests yourself.
 
 ```json
 {"level":"info","msg":"request handled","service":"assessment","method":"GET",
- "route":"/assessment/api/course_phase/:coursePhaseID/config","path":"/assessment/api/course_phase/3f2a.../config",
+ "route":"/assessment/api/course_phase/:coursePhaseID/config","course_phase_id":"3f2a...",
  "status":200,"duration_ms":12,"user_id":"9b1c...","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736"}
 ```
+
+The line has the route, not the path, because a path can contain free text such as a search term.
 
 A request that fails with a 5xx is logged as an error with the message `request failed` and the
 error that the handler passed to `sdkUtils.HandleError`. A 4xx is logged as info. The `trace_id`

@@ -1,6 +1,6 @@
 # Checks the PR title with the org-wide reusable workflow from prompt-edu/.github.
-# Titles follow Conventional Commits; the old component tag is an optional
-# scope, e.g. `fix(assessment): ...` (see #2322).
+# Titles follow Conventional Commits with an optional scope, e.g. `fix(assessment): ...`.
+# The scopes are listed in docs/contributor/guide/pull_requests.md (see #2322).
 name: PR Title
 
 on:
@@ -12,4 +12,4 @@ permissions:
 
 jobs:
   pr-title:
-    uses: prompt-edu/.github/.github/workflows/pr-title.yml@main
+    uses: prompt-edu/.github/.github/workflows/pr-title.yml@v0.0.1

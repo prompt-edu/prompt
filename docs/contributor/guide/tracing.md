@@ -121,4 +121,4 @@ router.Use(tracing.Middleware("core")...) // request span, request log line, pan
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | How much is recorded. Unset records every request. |
 | `TRACE_RETENTION` | How long Jaeger keeps a trace, default `168h`. |
 
-Production setup: [Tracing (admin guide)](../../admin/tracing.md).
+Production setup: [Tracing (admin guide)](/admin/tracing).

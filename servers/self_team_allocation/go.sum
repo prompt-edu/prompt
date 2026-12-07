@@ -174,8 +174,8 @@ github.com/pelletier/go-toml/v2 v2.4.3/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 h1:o4JXh1EVt9k/+g42oCprj/FisM4qX9L3sZB3upGN2ZU=
 github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55/go.mod h1:OmDBASR4679mdNQnz2pUhc2G8CO2JrUAVFDRBDP/hJE=
-github.com/prompt-edu/prompt-sdk v1.8.1-0.20261207180421-4de31be2f475 h1:FmGS5X9G442SdgpXEfagdjXSj+9+9uxQ0Qn/OxONquo=
-github.com/prompt-edu/prompt-sdk v1.8.1-0.20261207180421-4de31be2f475/go.mod h1:TsQ3UIZlq2ZSuJDyM2uckSO7PsW3BX9FmERberhPaUs=
+github.com/prompt-edu/prompt-sdk v1.8.1-0.20261207190246-331d89245baa h1:PLeXGfljQ5zumwPLRzGFTLzr1/SMVi2YjKYYNGCKuts=
+github.com/prompt-edu/prompt-sdk v1.8.1-0.20261207190246-331d89245baa/go.mod h1:TsQ3UIZlq2ZSuJDyM2uckSO7PsW3BX9FmERberhPaUs=
 github.com/quic-go/go-ossfuzz-seeds v0.1.0 h1:APacT+iIaNF6fd8AGEiN3bT/Jtkd2jz4v4TzM7MFjy0=
 github.com/quic-go/go-ossfuzz-seeds v0.1.0/go.mod h1:3IOHRbJIc+L6YKMwfDtJAM9Vj9k0YY4muhuyUYk5tbk=
 github.com/quic-go/qpack v0.6.0 h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=

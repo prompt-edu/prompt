@@ -23,7 +23,7 @@ type CoursePhaseEnrollmentDTO struct {
 
 type CourseEnrollmentDTO struct {
 	CourseID              uuid.UUID                  `json:"courseId"`
-	OrgID                 *uuid.UUID                 `json:"orgID"`
+	OrgID                 *uuid.UUID                 `json:"orgID" extensions:"x-nullable"`
 	CourseParticipationID *uuid.UUID                 `json:"courseParticipationId"`
 	Name                  string                     `json:"name"`
 	SemesterTag           string                     `json:"semesterTag"`

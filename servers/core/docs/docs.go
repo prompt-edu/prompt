@@ -10117,7 +10117,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "orgID": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "semesterTag": {
                     "type": "string"

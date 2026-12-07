@@ -162,16 +162,16 @@ global:
       # the default below is only the bundled SeaweedFS identity.
       S3_ACCESS_KEY: prompt-s3
       S3_SECRET_KEY: ""
-      SENTRY_DSN_CORE: ""
-      SENTRY_DSN_ASSESSMENT: ""
-      SENTRY_DSN_INTERVIEW: ""
-      SENTRY_DSN_TEAM_ALLOCATION: ""
-      SENTRY_DSN_SELF_TEAM_ALLOCATION: ""
-      SENTRY_DSN_CERTIFICATE: ""
+
+  # Tracing: when enabled, the chart runs Jaeger and every server sends its traces there.
+  # Jaeger has no login and gets no HTTPRoute: open the UI with
+  # `kubectl port-forward svc/<release>-jaeger 16686`.
+  tracing:
+    enabled: false
+    retention: 168h             # traces carry user IDs, keep this short
 
   # Non-secret application config shared via a ConfigMap (envFrom on every pod).
   appConfig:
-    sentryEnabled: "false"
     maxFileUploadSizeMb: "20"
     allowedFileTypes: "application/pdf"
     serverAddress: "0.0.0.0:8080"
@@ -180,6 +180,9 @@ global:
 # Infrastructure subchart config (only the infrastructure subchart reads this).
 # -----------------------------------------------------------------------------
 infrastructure:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    storage: 10Gi
   seaweedfs:
     image: chrislusf/seaweedfs:4.33
     masterStorage: 1Gi

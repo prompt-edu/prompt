@@ -62,8 +62,11 @@ accessible if you re-enable later.
 
 ## Observability
 
-- **Sentry:** set `global.appConfig.sentryEnabled: "true"` and provide the per-service DSNs
-  (`SENTRY_DSN_*`) in the application secret.
+- **Tracing:** set `global.tracing.enabled: true`. The chart then runs Jaeger and every server
+  sends its traces there. Jaeger has no login and no route from outside: open the UI with
+  `kubectl -n prompt port-forward svc/prompt-jaeger 16686` and browse `http://127.0.0.1:16686`.
+  `global.tracing.retention` (default `168h`) sets how long traces are kept. They contain user
+  IDs, so keep it short.
 - **Logs:** `kubectl -n prompt logs deploy/prompt-core-server` (and other components).
 - **Health:** backends expose TCP readiness/liveness on their service port; frontends expose
   `GET /`. CloudNativePG and the Gateway report status on their own resources.
@@ -71,7 +74,7 @@ accessible if you re-enable later.
 ## Secrets management
 
 The chart generates and persists **database** credentials. The shared **application** secret
-(SMTP, Sentry DSNs, Keycloak client secret, S3 keys) is either rendered from
+(SMTP, Keycloak client secret, S3 keys) is either rendered from
 `global.appSecrets.data` or taken from an existing Secret:
 
 ```yaml
@@ -83,7 +86,7 @@ global:
 When `existingSecret` is set the chart renders no application Secret, and every component reads
 the named Secret instead. This is the integration point for External Secrets Operator or
 sealed-secrets - have them produce a Secret with the expected keys (`KEYCLOAK_CLIENT_SECRET`,
-`SMTP_*`, `SENDER_*`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `SENTRY_DSN_*`). The chart cannot hash a
+`SMTP_*`, `SENDER_*`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`). The chart cannot hash a
 Secret it does not render, so rotating a value there does not restart pods on its own.
 
 ## Uninstall / teardown

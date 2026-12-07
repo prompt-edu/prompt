@@ -11,7 +11,8 @@ import type {
 } from '../interfaces/campusGradeExport'
 import { formatCampusAssessmentDate, formatCampusGrade } from './campusGradeFormat'
 
-const FAILING_GRADE = 5.0
+/** Every grade above it (4.3, 4.7, 5.0) is a failing grade. */
+const WORST_PASSING_GRADE = 4.0
 
 /**
  * CampusOnline pads registration numbers with leading zeros in some exports and
@@ -150,7 +151,7 @@ export const fillCampusGrades = (
     if (match.matchedBy === 'name') {
       nameFallbackCount++
     }
-    if (match.entry.passStatus === PassStatus.FAILED && match.entry.grade !== FAILING_GRADE) {
+    if (match.entry.passStatus === PassStatus.FAILED && match.entry.grade <= WORST_PASSING_GRADE) {
       passStatusMismatchCount++
     }
 

@@ -185,11 +185,11 @@ export const SURFACES: Surface[] = [
     browser: {
       path: (courseId) => `/management/course/${courseId}/configurator`,
       heading: 'Course Configurator',
-      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor'],
+      allowed: ['admin', 'lecturer', 'course-lecturer'],
     },
     api: {
       path: (courseId) => `/api/courses/${courseId}/phase_graph`,
-      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor'],
+      allowed: ['admin', 'lecturer', 'course-lecturer'],
     },
   },
   {
@@ -242,7 +242,6 @@ export interface CrossCourseCase {
 }
 
 export const CROSS_COURSE: CrossCourseCase[] = [
-  { role: 'course-editor', course: SEEDED_COURSES.iPraktikum, surfaces: ['phase config'] },
-  { role: 'course-editor', course: SEEDED_COURSES.testCourse, surfaces: ['course detail', 'phase config'] },
-  { role: 'course-lecturer', course: SEEDED_COURSES.testCourse, surfaces: ['course settings', 'course detail'] },
+  { role: 'course-editor', course: SEEDED_COURSES.testCourse, surfaces: ['course detail'] },
+  { role: 'course-lecturer', course: SEEDED_COURSES.testCourse, surfaces: ['course settings', 'course detail', 'phase config'] },
 ]

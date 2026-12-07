@@ -84,7 +84,7 @@ export interface GradeFillReport {
   gradedStudentsMissingFromCsv: MissingParticipantRow[]
   overwrittenCount: number
   nameFallbackCount: number
-  /** Students marked as failed in PROMPT whose grade is not 5.0. */
+  /** Students marked as failed in PROMPT whose grade is a passing grade (4.0 or better). */
   passStatusMismatchCount: number
 }
 

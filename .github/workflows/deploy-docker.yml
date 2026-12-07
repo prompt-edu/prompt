@@ -331,8 +331,8 @@ jobs:
             echo "AI_AUDIT_METADATA_RETENTION_DAYS=${{ vars.AI_AUDIT_METADATA_RETENTION_DAYS || '1825' }}" >> .env.prod
 
             echo "OTEL_EXPORTER_OTLP_ENDPOINT=${{ vars.TRACING_ENABLED == 'true' && 'http://jaeger:4318' || '' }}" >> .env.prod
-            echo "OTEL_TRACES_SAMPLER=${{ vars.OTEL_TRACES_SAMPLER }}" >> .env.prod
-            echo "OTEL_TRACES_SAMPLER_ARG=${{ vars.OTEL_TRACES_SAMPLER_ARG }}" >> .env.prod
+            echo "OTEL_TRACES_SAMPLER=${{ vars.OTEL_TRACES_SAMPLER || 'parentbased_traceidratio' }}" >> .env.prod
+            echo "OTEL_TRACES_SAMPLER_ARG=${{ vars.OTEL_TRACES_SAMPLER_ARG || '0.1' }}" >> .env.prod
             echo "TRACE_RETENTION=${{ vars.TRACE_RETENTION || '168h' }}" >> .env.prod
 
             echo "ACME_EMAIL=${{ vars.ACME_EMAIL }}" >> .env.prod

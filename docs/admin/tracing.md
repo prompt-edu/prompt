@@ -41,12 +41,20 @@ Then open [http://127.0.0.1:16686](http://127.0.0.1:16686). Do not publish the p
 | --- | --- | --- |
 | `TRACING_ENABLED` | `false` | Starts Jaeger and turns tracing on in all servers. |
 | `TRACE_RETENTION` | `168h` | How long a trace is kept. |
-| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | unset | Unset records every request. `parentbased_traceidratio` with `0.1` records 10 percent. |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio`, `0.1` | The deployment records 10 percent of the requests. Set `always_on` to record all. With plain `docker compose`, unset records every request. |
+
+## Requests from outside
+
+Traefik removes the `traceparent` and `tracestate` headers from incoming requests. Otherwise a
+caller could force every one of its requests to be recorded and fill the disk. If you put another
+proxy in front of the servers, remove the two headers there as well. Jaeger has no size limit, so
+watch the free disk space of the host.
 
 ## Privacy
 
-A trace contains the user ID, the user's roles, the course phase ID, the route and the SQL text of
-each query. It does not contain names, e-mail addresses or query arguments. Because user IDs are
+A trace contains the user ID, the user's roles, the course phase ID, the route, the caller's IP
+address and the SQL text of each query. It does not contain names, e-mail addresses, query
+strings or query arguments. Because user IDs are
 personal data, keep `TRACE_RETENTION` short and limit SSH access to the host.
 
 ## Logs

@@ -170,5 +170,5 @@ retained (see [Operations](./operations.md)).
 
 See [Secrets management](./operations.md#secrets-management) for chart-generated vs.
 `existingSecret`. Database credentials are always generated and persisted by the chart; the
-shared application secret (SMTP, Sentry DSNs, Keycloak client secret, S3 keys) is provided via
+shared application secret (SMTP, Keycloak client secret, S3 keys) is provided via
 `global.appSecrets.data` or `global.appSecrets.existingSecret`.

@@ -1,0 +1,155 @@
+{{- if .Values.global.tracing.enabled }}
+{{- if not (or .Values.networkPolicy.enabled .Values.global.tracing.allowWithoutNetworkPolicy) -}}
+{{- fail "global.tracing.enabled needs infrastructure.networkPolicy.enabled: Jaeger has no login and would be readable from every pod in the cluster. Set global.tracing.allowWithoutNetworkPolicy=true to accept that." -}}
+{{- end -}}
+{{- $name := printf "%s-jaeger" .Release.Name -}}
+{{/*
+Jaeger stores the traces every server sends. It has no login, so it gets a
+ClusterIP Service and no HTTPRoute: reach the UI with
+`kubectl port-forward svc/<release>-jaeger 16686`.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "prompt.labels" (dict "root" . "component" "jaeger") | nindent 4 }}
+data:
+  config.yaml: |
+    service:
+      extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [jaeger_storage_exporter]
+    extensions:
+      healthcheckv2:
+        use_v2: true
+        http:
+          endpoint: 0.0.0.0:13133
+      jaeger_query:
+        storage:
+          traces: badger_store
+        http:
+          endpoint: 0.0.0.0:16686
+      jaeger_storage:
+        backends:
+          badger_store:
+            badger:
+              directories:
+                keys: /badger/keys
+                values: /badger/values
+              ephemeral: false
+              ttl:
+                spans: {{ .Values.global.tracing.retention }}
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:4318
+    processors:
+      batch:
+    exporters:
+      jaeger_storage_exporter:
+        trace_storage: badger_store
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "prompt.labels" (dict "root" . "component" "jaeger") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "prompt.selectorLabels" (dict "root" . "component" "jaeger") | nindent 4 }}
+  ports:
+    - name: ui
+      port: 16686
+      targetPort: 16686
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "prompt.labels" (dict "root" . "component" "jaeger") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "prompt.selectorLabels" (dict "root" . "component" "jaeger") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "prompt.selectorLabels" (dict "root" . "component" "jaeger") | nindent 8 }}
+        app.kubernetes.io/part-of: prompt
+      annotations:
+        checksum/config: {{ .Values.global.tracing.retention | sha256sum }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: jaeger
+          image: {{ .Values.jaeger.image }}
+          args: ["--config", "/etc/jaeger/config.yaml"]
+          ports:
+            - containerPort: 16686
+            - containerPort: 4318
+          readinessProbe:
+            httpGet:
+              path: /status
+              port: 13133
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/jaeger
+            - name: data
+              mountPath: /badger
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.jaeger.storage }}
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "prompt.labels" (dict "root" . "component" "jaeger") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "prompt.selectorLabels" (dict "root" . "component" "jaeger") | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: prompt
+      ports:
+        - protocol: TCP
+          port: 4318
+{{- end }}
+{{- end }}

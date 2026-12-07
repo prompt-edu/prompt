@@ -66,7 +66,10 @@ services:
       - "traefik.http.routers.server-core.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-core.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-core.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db:
         condition: service_healthy
@@ -129,7 +132,10 @@ services:
       - "traefik.http.routers.server-team-allocation.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-team-allocation.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-team-allocation.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-team-allocation:
         condition: service_healthy
@@ -167,7 +173,10 @@ services:
       - "traefik.http.routers.server-self-team-allocation.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-self-team-allocation.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-self-team-allocation.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-self-team-allocation:
         condition: service_healthy
@@ -205,7 +214,10 @@ services:
       - "traefik.http.routers.server-assessment.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-assessment.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-assessment.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-assessment:
         condition: service_healthy
@@ -243,7 +255,10 @@ services:
       - "traefik.http.routers.server-interview.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-interview.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-interview.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-interview:
         condition: service_healthy
@@ -282,7 +297,10 @@ services:
       - "traefik.http.routers.server-certificate.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-certificate.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-certificate.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-certificate:
         condition: service_healthy
@@ -320,7 +338,10 @@ services:
       - "traefik.http.services.server-presentation.loadbalancer.server.port=8080"
       - "traefik.http.routers.server-presentation.entrypoints=websecure"
       - "traefik.http.routers.server-presentation.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.server-presentation.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-presentation.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-presentation:
         condition: service_healthy
@@ -370,7 +391,10 @@ services:
       - "traefik.http.services.server-infrastructure-setup.loadbalancer.server.port=8080"
       - "traefik.http.routers.server-infrastructure-setup.entrypoints=websecure"
       - "traefik.http.routers.server-infrastructure-setup.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.server-infrastructure-setup.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-infrastructure-setup.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-infrastructure-setup:
         condition: service_healthy
@@ -410,7 +434,10 @@ services:
       - "traefik.http.routers.server-ai.entrypoints=websecure"
       - "traefik.http.routers.server-ai.tls.certresolver=letsencrypt"
       # No compress middleware: it would buffer the streamed completions.
-      - "traefik.http.routers.server-ai.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-ai.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-ai:
         condition: service_healthy

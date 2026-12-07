@@ -11,7 +11,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/course"
 	"github.com/prompt-edu/prompt/servers/core/course/copy/courseCopyDTO"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	log "github.com/sirupsen/logrus"
 )
 
 // Id Middleware for all routes with a course id
@@ -76,7 +75,6 @@ func (s *CourseCopyService) copyCourse(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		log.Error("Copy course failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

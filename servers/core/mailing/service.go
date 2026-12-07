@@ -63,7 +63,6 @@ func (s *MailingService) SendApplicationConfirmationMail(ctx context.Context, co
 	})
 
 	if err != nil {
-		log.Error("failed to get mailing information: ", err)
 		return false, fmt.Errorf("failed to retrieve confirmation mailing information for course participation %s in phase %s: %v", courseParticipationID, coursePhaseID, err)
 	}
 
@@ -73,17 +72,15 @@ func (s *MailingService) SendApplicationConfirmationMail(ctx context.Context, co
 	}
 
 	if mailingInfo.ConfirmationMailContent == "" {
-		log.Error("mailing template is not correctly configured")
 		return false, fmt.Errorf("confirmation mail template is empty for course phase %s", coursePhaseID)
 	}
 
 	courseMailingSettings, err := s.getSenderInformation(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("failed to get sender information")
 		return false, fmt.Errorf("failed to get sender information for course phase %s: %v", coursePhaseID, err)
 	}
 
-	log.Info("Sending confirmation mail to ", mailingInfo.Email.String)
+	log.WithField("courseParticipationID", courseParticipationID).Info("Sending confirmation mail")
 
 	applicationURL := fmt.Sprintf("%s/apply/%s", s.clientURL, coursePhaseID.String())
 	placeholderValues := getApplicationConfirmationPlaceholderValues(mailingInfo, applicationURL)
@@ -94,8 +91,7 @@ func (s *MailingService) SendApplicationConfirmationMail(ctx context.Context, co
 
 	err = s.SendCourseMail(courseMailingSettings, mailingInfo.Email.String, finalSubject, finalMessage)
 	if err != nil {
-		log.Error("failed to send confirmation mail: ", err)
-		return false, fmt.Errorf("failed to send confirmation mail to %s: %v", mailingInfo.Email.String, err)
+		return false, fmt.Errorf("failed to send confirmation mail for course participation %s: %v", courseParticipationID, err)
 	}
 
 	return true, nil
@@ -113,7 +109,6 @@ func (s *MailingService) SendStatusMailManualTrigger(ctx context.Context, course
 	case db.PassStatusPassed:
 		infos, err := s.queries.GetPassedMailingInformation(ctx, coursePhaseID)
 		if err != nil {
-			log.Error("failed to get mailing information: ", err)
 			return response, fmt.Errorf("failed to retrieve passed status mailing information for course phase %s: %v", coursePhaseID, err)
 		}
 		mailingInfo = mailingDTO.GetMailingInfoFromPassedMailingInformation(infos)
@@ -121,13 +116,11 @@ func (s *MailingService) SendStatusMailManualTrigger(ctx context.Context, course
 	case db.PassStatusFailed:
 		infos, err := s.queries.GetFailedMailingInformation(ctx, coursePhaseID)
 		if err != nil {
-			log.Error("failed to get mailing information: ", err)
 			return response, fmt.Errorf("failed to retrieve failed status mailing information for course phase %s: %v", coursePhaseID, err)
 		}
 		mailingInfo = mailingDTO.GetMailingInfoFromFailedMailingInformation(infos)
 
 	default:
-		log.Error("invalid status")
 		return response, fmt.Errorf("invalid pass status '%s': expected 'passed' or 'failed'", status)
 
 	}
@@ -135,13 +128,11 @@ func (s *MailingService) SendStatusMailManualTrigger(ctx context.Context, course
 	// Get the course mailing settings
 	courseMailingSettings, err := s.getSenderInformation(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("failed to get sender information")
 		return response, fmt.Errorf("failed to get course mailing settings: %v", err)
 	}
 
 	// 2.) Check if mailing is configured -> return if not
 	if mailingInfo.MailSubject == "" || mailingInfo.MailContent == "" {
-		log.Error("mailing template is not correctly configured")
 		return response, fmt.Errorf("mailing template incomplete: subject ('%s') or content ('%s') is empty", mailingInfo.MailSubject, mailingInfo.MailContent)
 	}
 
@@ -160,7 +151,6 @@ func (s *MailingService) SendStatusMailManualTrigger(ctx context.Context, course
 		CourseParticipationIds: recipientIDs,
 	})
 	if err != nil {
-		log.Error("failed to claim status mail recipients: ", err)
 		return response, fmt.Errorf("failed to retrieve participant information for course phase %s with status %s: %v", coursePhaseID, status, err)
 	}
 
@@ -176,13 +166,13 @@ func (s *MailingService) SendStatusMailManualTrigger(ctx context.Context, course
 
 		err = s.sendMail(courseMailingSettings, participant.Email.String, finalSubject, finalMessage)
 		if err != nil {
-			log.Error("failed to send status mail to participant: ", err)
+			log.WithField("courseParticipationID", participant.CourseParticipationID).Error("failed to send status mail to participant: ", err)
 			response.FailedEmails = append(response.FailedEmails, participant.Email.String)
 			s.releaseStatusMailClaim(ctx, coursePhaseID, participant.CourseParticipationID, status)
 			continue
 		}
 
-		log.Debug("Successfully sent status mail to: ", participant.Email.String)
+		log.WithField("courseParticipationID", participant.CourseParticipationID).Debug("Successfully sent status mail")
 		response.SuccessfulEmails = append(response.SuccessfulEmails, participant.Email.String)
 	}
 
@@ -272,20 +262,17 @@ func (s *MailingService) dispatchSMTP(recipients []string, message string) error
 
 	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
 	if err != nil {
-		log.Error("failed to connect to SMTP server: ", err.Error())
 		return fmt.Errorf("failed to connect to SMTP server %s: %v", addr, err)
 	}
 
 	if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		_ = conn.Close()
-		log.Error("failed to set connection deadline: ", err)
 		return fmt.Errorf("failed to set SMTP connection timeout: %v", err)
 	}
 
 	client, err := smtp.NewClient(conn, s.smtpHost)
 	if err != nil {
 		_ = conn.Close()
-		log.Error("failed to create SMTP client: ", err.Error())
 		return fmt.Errorf("failed to create SMTP client for %s: %v", s.smtpHost, err)
 	}
 	defer func() { _ = client.Close() }()
@@ -296,7 +283,6 @@ func (s *MailingService) dispatchSMTP(recipients []string, message string) error
 			MinVersion: tls.VersionTLS12,
 		}
 		if err = client.StartTLS(config); err != nil {
-			log.Error("failed to start TLS: ", err)
 			return fmt.Errorf("failed to establish TLS connection with %s: %v", s.smtpHost, err)
 		}
 	}
@@ -304,34 +290,28 @@ func (s *MailingService) dispatchSMTP(recipients []string, message string) error
 	if s.smtpUsername != "" && s.smtpPassword != "" {
 		auth := smtp.PlainAuth("", s.smtpUsername, s.smtpPassword, s.smtpHost)
 		if err := client.Auth(auth); err != nil {
-			log.Error("failed to authenticate with SMTP server: ", err)
 			return fmt.Errorf("SMTP authentication failed for user '%s' on server %s: %v", s.smtpUsername, s.smtpHost, err)
 		}
 	}
 
 	if err := client.Mail(s.senderEmail.Address); err != nil {
-		log.Error("failed to set sender: ", err)
 		return fmt.Errorf("SMTP server rejected sender address '%s': %v", s.senderEmail.Address, err)
 	}
 
 	for _, rcpt := range recipients {
 		if err := client.Rcpt(rcpt); err != nil {
-			log.Error("failed to set recipient: ", err)
 			return fmt.Errorf("SMTP server rejected recipient address '%s': %v", rcpt, err)
 		}
 	}
 
 	writer, err := client.Data()
 	if err != nil {
-		log.Error("failed to send data: ", err)
 		return fmt.Errorf("SMTP server failed to accept email data: %v", err)
 	}
 	if _, err = writer.Write([]byte(message)); err != nil {
-		log.Error("failed to write message: ", err)
 		return fmt.Errorf("failed to write email content to SMTP server: %v", err)
 	}
 	if err := writer.Close(); err != nil {
-		log.Error("failed to close writer: ", err)
 		return fmt.Errorf("failed to finalize email transmission: %v", err)
 	}
 
@@ -341,18 +321,15 @@ func (s *MailingService) dispatchSMTP(recipients []string, message string) error
 func (s *MailingService) getSenderInformation(ctx context.Context, coursePhaseID uuid.UUID) (mailingDTO.CourseMailingSettings, error) {
 	courseMailing, err := s.queries.GetCourseMailingSettingsForCoursePhaseID(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("failed to get course mailing settings: ", err)
 		return mailingDTO.CourseMailingSettings{}, fmt.Errorf("failed to retrieve course mailing settings for course phase %s: %v", coursePhaseID, err)
 	}
 
 	if courseMailing.ReplyToEmail == "" || courseMailing.ReplyToName == "" {
-		log.Error("reply to email or name is not set")
 		return mailingDTO.CourseMailingSettings{}, fmt.Errorf("course mailing configuration incomplete: reply-to email ('%s') or name ('%s') is empty", courseMailing.ReplyToEmail, courseMailing.ReplyToName)
 	}
 
 	courseMailingSettings, err := mailingDTO.GetCourseMailingSettingsFromDBModel(courseMailing)
 	if err != nil {
-		log.Error("failed to get course mailing settings: ", err)
 		return mailingDTO.CourseMailingSettings{}, fmt.Errorf("failed to parse course mailing settings from database: %v", err)
 	}
 

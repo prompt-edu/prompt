@@ -221,7 +221,6 @@ func (s *CourseService) CreateCourse(ctx context.Context, course courseDTO.Creat
 	// create keycloak roles - also add the requester to the course lecturer role
 	err = ProvisionKeycloak(ctx, createdCourse, requesterID, s.createCourseGroupsAndRoles, s.cleanUpCourseGroupsAndRoles)
 	if err != nil {
-		log.Error("Failed to create keycloak roles for course: ", err)
 		return courseDTO.Course{}, err
 	}
 
@@ -266,8 +265,7 @@ func (s *CourseService) UpdateCoursePhaseOrder(ctx context.Context, courseID uui
 			CourseID:          courseID,
 		})
 		if err != nil {
-			log.Error("Error creating graph connection: ", err)
-			return err
+			return fmt.Errorf("error creating graph connection: %w", err)
 		}
 		if rows == 0 {
 			return fmt.Errorf("%w: %s -> %s", ErrPhaseNotInCourse, graphItem.FromCoursePhaseID, graphItem.ToCoursePhaseID)
@@ -371,8 +369,7 @@ func (s *CourseService) UpdateParticipationDataGraph(ctx context.Context, course
 			ToCoursePhaseDtoID:   graphItem.ToCoursePhaseDtoID,
 		})
 		if err != nil {
-			log.Error("Error creating graph connection: ", err)
-			return err
+			return fmt.Errorf("error creating graph connection: %w", err)
 		}
 	}
 
@@ -406,8 +403,7 @@ func (s *CourseService) UpdatePhaseDataGraph(ctx context.Context, courseID uuid.
 			ToCoursePhaseDtoID:   graphItem.ToCoursePhaseDtoID,
 		})
 		if err != nil {
-			log.Error("Error creating graph connection: ", err)
-			return err
+			return fmt.Errorf("error creating graph connection: %w", err)
 		}
 	}
 
@@ -448,8 +444,7 @@ func (s *CourseService) UpdateCourseArchiveStatus(
 
 	course, err := courseDTO.GetCourseDTOFromDBModel(res)
 	if err != nil {
-		log.Error(err)
-		return courseDTO.Course{}, errors.New("failed to map course dto")
+		return courseDTO.Course{}, fmt.Errorf("failed to map course dto: %w", err)
 	}
 
 	return course, nil
@@ -461,16 +456,14 @@ func (s *CourseService) UpdateCourseData(ctx context.Context, courseID uuid.UUID
 
 	updateCourseParams, err := courseData.GetDBModel()
 	if err != nil {
-		log.Error(err)
-		return errors.New("failed to update course data")
+		return fmt.Errorf("failed to update course data: %w", err)
 	}
 
 	updateCourseParams.ID = courseID
 
 	err = s.queries.UpdateCourse(ctxWithTimeout, updateCourseParams)
 	if err != nil {
-		log.Error(err)
-		return errors.New("failed to update course data")
+		return fmt.Errorf("failed to update course data: %w", err)
 	}
 
 	return nil
@@ -492,8 +485,7 @@ func (s *CourseService) DeleteCourse(ctx context.Context, authHeader string, cou
 
 	tx, err := s.conn.Begin(txCtx)
 	if err != nil {
-		log.Error(err)
-		return errors.New("failed to delete course")
+		return fmt.Errorf("failed to delete course: %w", err)
 	}
 	defer sdkUtils.DeferRollback(tx, txCtx)
 	qtx := s.queries.WithTx(tx)
@@ -505,14 +497,12 @@ func (s *CourseService) DeleteCourse(ctx context.Context, authHeader string, cou
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("course %s does not exist: %w", courseID, err)
 		}
-		log.Error(err)
-		return errors.New("failed to delete course")
+		return fmt.Errorf("failed to delete course: %w", err)
 	}
 
 	phases, err := qtx.GetAllCoursePhaseForCourse(txCtx, courseID)
 	if err != nil {
-		log.Error(err)
-		return errors.New("failed to delete course")
+		return fmt.Errorf("failed to delete course: %w", err)
 	}
 	for _, phase := range phases {
 		if !slices.Contains(cleanedPhaseIDs, phase.ID) {
@@ -525,18 +515,15 @@ func (s *CourseService) DeleteCourse(ctx context.Context, authHeader string, cou
 	// the course row, which must still exist. On failure the course is kept so it
 	// stays deletable on a later retry instead of orphaning its Keycloak state.
 	if err := s.deleteCourseGroupsAndRoles(txCtx, courseID); err != nil {
-		log.Error("Failed to delete keycloak groups and roles for course: ", err)
-		return errors.New("failed to delete keycloak groups and roles")
+		return fmt.Errorf("failed to delete keycloak groups and roles: %w", err)
 	}
 
 	if err := qtx.DeleteCourse(txCtx, courseID); err != nil {
-		log.Error(err)
-		return errors.New("failed to delete course")
+		return fmt.Errorf("failed to delete course: %w", err)
 	}
 
 	if err := tx.Commit(txCtx); err != nil {
-		log.Error(err)
-		return errors.New("failed to delete course")
+		return fmt.Errorf("failed to delete course: %w", err)
 	}
 
 	return nil
@@ -549,14 +536,12 @@ func (s *CourseService) UpdateCourseTemplateStatus(ctx context.Context, courseID
 	if isTemplate {
 		err := s.queries.MarkCourseAsTemplate(ctxWithTimeout, courseID)
 		if err != nil {
-			log.Error(err)
-			return errors.New("failed to mark course as template")
+			return fmt.Errorf("failed to mark course as template: %w", err)
 		}
 	} else {
 		err := s.queries.UnmarkCourseAsTemplate(ctxWithTimeout, courseID)
 		if err != nil {
-			log.Error(err)
-			return errors.New("failed to unmark course as template")
+			return fmt.Errorf("failed to unmark course as template: %w", err)
 		}
 	}
 
@@ -609,8 +594,7 @@ func (s *CourseService) CheckCourseTemplateStatus(ctx context.Context, courseID 
 
 	isTemplate, err := s.queries.CheckCourseTemplateStatus(ctxWithTimeout, courseID)
 	if err != nil {
-		log.Error(err)
-		return false, errors.New("failed to check if course is template")
+		return false, fmt.Errorf("failed to check if course is template: %w", err)
 	}
 
 	return isTemplate, nil

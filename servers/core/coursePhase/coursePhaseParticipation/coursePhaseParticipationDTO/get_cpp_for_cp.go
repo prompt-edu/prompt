@@ -1,11 +1,11 @@
 package coursePhaseParticipationDTO
 
 import (
+	"fmt"
 	"github.com/google/uuid"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 type GetAllCPPsForCoursePhase struct {
@@ -21,20 +21,17 @@ type GetAllCPPsForCoursePhase struct {
 func GetAllCPPsForCoursePhaseDTOFromDBModel(model db.GetAllCoursePhaseParticipationsForCoursePhaseIncludingPreviousRow) (GetAllCPPsForCoursePhase, error) {
 	restrictedData, err := meta.GetMetaDataDTOFromDBModel(model.RestrictedData)
 	if err != nil {
-		log.Error("failed to create CoursePhaseParticipation DTO from DB model")
-		return GetAllCPPsForCoursePhase{}, err
+		return GetAllCPPsForCoursePhase{}, fmt.Errorf("failed to create CoursePhaseParticipation DTO from DB model: %w", err)
 	}
 
 	studentReadableData, err := meta.GetMetaDataDTOFromDBModel(model.StudentReadableData)
 	if err != nil {
-		log.Error("failed to create CoursePhaseParticipation DTO from DB model")
-		return GetAllCPPsForCoursePhase{}, err
+		return GetAllCPPsForCoursePhase{}, fmt.Errorf("failed to create CoursePhaseParticipation DTO from DB model: %w", err)
 	}
 
 	prevData, err := meta.GetMetaDataDTOFromDBModel(model.PrevData)
 	if err != nil {
-		log.Error("failed to create CoursePhaseParticipation DTO from DB model")
-		return GetAllCPPsForCoursePhase{}, err
+		return GetAllCPPsForCoursePhase{}, fmt.Errorf("failed to create CoursePhaseParticipation DTO from DB model: %w", err)
 	}
 
 	return GetAllCPPsForCoursePhase{

@@ -277,7 +277,6 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 	// Check if course phase is application phase
 	isApplicationPhase, err := qtx.CheckIfCoursePhaseIsApplicationPhase(ctx, coursePhaseId)
 	if err != nil {
-		log.Error(err)
 		return err
 	}
 
@@ -289,24 +288,21 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 	for _, questionID := range form.DeleteQuestionsMultiSelect {
 		err := qtx.DeleteApplicationQuestionMultiSelect(ctx, questionID)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not delete question")
+			return fmt.Errorf("could not delete question: %w", err)
 		}
 	}
 
 	for _, questionID := range form.DeleteQuestionsText {
 		err := qtx.DeleteApplicationQuestionText(ctx, questionID)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not delete question")
+			return fmt.Errorf("could not delete question: %w", err)
 		}
 	}
 
 	for _, questionID := range form.DeleteQuestionsFileUpload {
 		err := qtx.DeleteApplicationQuestionFileUpload(ctx, questionID)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not delete question")
+			return fmt.Errorf("could not delete question: %w", err)
 		}
 	}
 
@@ -319,8 +315,7 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 
 		err = qtx.CreateApplicationQuestionText(ctx, questionDBModel)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not create question")
+			return fmt.Errorf("could not create question: %w", err)
 		}
 	}
 
@@ -332,8 +327,7 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 
 		err = qtx.CreateApplicationQuestionMultiSelect(ctx, questionDBModel)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not create question")
+			return fmt.Errorf("could not create question: %w", err)
 		}
 	}
 
@@ -345,8 +339,7 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 
 		err = qtx.CreateApplicationQuestionFileUpload(ctx, questionDBModel)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not create question")
+			return fmt.Errorf("could not create question: %w", err)
 		}
 	}
 
@@ -355,8 +348,7 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 		questionDBModel := question.GetDBModel()
 		err = qtx.UpdateApplicationQuestionMultiSelect(ctx, questionDBModel)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not update question")
+			return fmt.Errorf("could not update question: %w", err)
 		}
 	}
 
@@ -364,8 +356,7 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 		questionDBModel := question.GetDBModel()
 		err = qtx.UpdateApplicationQuestionText(ctx, questionDBModel)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not update question")
+			return fmt.Errorf("could not update question: %w", err)
 		}
 	}
 
@@ -373,13 +364,11 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 		questionDBModel := question.GetDBModel()
 		err = qtx.UpdateApplicationQuestionFileUpload(ctx, questionDBModel)
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not update question")
+			return fmt.Errorf("could not update question: %w", err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -390,8 +379,7 @@ func (s *ApplicationService) UpdateApplicationForm(ctx context.Context, coursePh
 func (s *ApplicationService) GetOpenApplicationPhases(ctx context.Context) ([]applicationDTO.OpenApplication, error) {
 	applicationCoursePhases, err := s.queries.GetAllOpenApplicationPhases(ctx)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not get open application phases")
+		return nil, fmt.Errorf("could not get open application phases: %w", err)
 	}
 
 	openApplications := make([]applicationDTO.OpenApplication, 0, len(applicationCoursePhases))
@@ -408,26 +396,23 @@ func (s *ApplicationService) GetApplicationFormWithDetails(ctx context.Context, 
 	defer cancel()
 	applicationCoursePhase, err := s.queries.GetOpenApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
+		log.Warn("could not load the open application phase: ", err)
 		return applicationDTO.FormWithDetails{}, ErrNotFound
 	}
 
 	applicationFormText, err := s.queries.GetApplicationQuestionsTextForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.FormWithDetails{}, errors.New("could not get application form")
+		return applicationDTO.FormWithDetails{}, fmt.Errorf("could not get application form: %w", err)
 	}
 
 	applicationFormMultiSelect, err := s.queries.GetApplicationQuestionsMultiSelectForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.FormWithDetails{}, errors.New("could not get application form")
+		return applicationDTO.FormWithDetails{}, fmt.Errorf("could not get application form: %w", err)
 	}
 
 	applicationFormFileUpload, err := s.queries.GetApplicationQuestionsFileUploadForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.FormWithDetails{}, errors.New("could not get application form")
+		return applicationDTO.FormWithDetails{}, fmt.Errorf("could not get application form: %w", err)
 	}
 
 	openApplicationDTO := applicationDTO.GetFormWithDetailsDTOFromDBModel(applicationCoursePhase, applicationFormText, applicationFormMultiSelect, applicationFormFileUpload)
@@ -447,8 +432,7 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 	// 1. Check if studentObj with this email already exists
 	studentObj, err := student.GetStudentByEmail(ctx, &queries, application.Student.Email)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Error(err)
-		return uuid.Nil, errors.New("could save the application")
+		return uuid.Nil, fmt.Errorf("could save the application: %w", err)
 	}
 
 	// this means that a student with this email exists
@@ -460,8 +444,7 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 		if studentObj.HasUniversityAccount || studentObj.UniversityLogin != "" {
 			applicationDetails, err := qtx.CheckIfCoursePhaseIsOpenApplicationPhase(ctx, coursePhaseID)
 			if err != nil {
-				log.Error(err)
-				return uuid.Nil, errors.New("could not get the application phase")
+				return uuid.Nil, fmt.Errorf("could not get the application phase: %w", err)
 			}
 			if applicationDetails.UniversityLoginAvailable {
 				return uuid.Nil, ErrStudentDetailsDoNotMatch
@@ -476,8 +459,7 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 		// check if student already applied -> External students are not allowed to apply twice
 		exists, err := qtx.GetApplicationExistsForStudent(ctx, db.GetApplicationExistsForStudentParams{StudentID: studentObj.ID, ID: coursePhaseID})
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not get existing student")
+			return uuid.Nil, fmt.Errorf("could not get existing student: %w", err)
 		}
 		if exists {
 			return uuid.Nil, ErrAlreadyApplied
@@ -486,27 +468,23 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 		// create student
 		studentObj, err = s.students.CreateStudent(ctx, qtx, application.Student)
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not save student")
+			return uuid.Nil, fmt.Errorf("could not save student: %w", err)
 		}
 	}
 	// 2. Possibly Create Course and Course Phase Participation
 	courseID, err := qtx.GetCourseIDByCoursePhaseID(ctx, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not get the application phase")
+		return uuid.Nil, fmt.Errorf("could not get the application phase: %w", err)
 	}
 
 	cParticipation, err := s.courseParticipations.CreateIfNotExistingCourseParticipation(ctx, qtx, studentObj.ID, courseID)
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not save the course participation")
+		return uuid.Nil, fmt.Errorf("could not save the course participation: %w", err)
 	}
 
 	cPhaseParticipation, err := s.participations.CreateIfNotExistingPhaseParticipation(ctx, qtx, cParticipation.ID, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not create course phase participation")
+		return uuid.Nil, fmt.Errorf("could not create course phase participation: %w", err)
 	}
 
 	// 3. Save answers
@@ -516,8 +494,7 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 		answerDBModel.CourseParticipationID = cPhaseParticipation.CourseParticipationID
 		err = qtx.CreateApplicationAnswerText(ctx, answerDBModel)
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not save the application answers")
+			return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 		}
 	}
 
@@ -527,8 +504,7 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 		answerDBModel.CourseParticipationID = cPhaseParticipation.CourseParticipationID
 		err = qtx.CreateApplicationAnswerMultiSelect(ctx, answerDBModel)
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not save the application answers")
+			return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 		}
 	}
 
@@ -540,8 +516,7 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 			return uuid.Nil, err
 		}
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not save the application answers")
+			return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 		}
 		if oldFileID != nil {
 			replacedFileIDs = append(replacedFileIDs, *oldFileID)
@@ -554,8 +529,7 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 		CourseParticipationID: cPhaseParticipation.CourseParticipationID,
 	})
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not save the application answers")
+		return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 	}
 
 	err = qtx.StoreApplicationAnswerUpdateTimestamp(ctx, db.StoreApplicationAnswerUpdateTimestampParams{
@@ -563,12 +537,10 @@ func (s *ApplicationService) PostApplicationExtern(ctx context.Context, coursePh
 		CourseParticipationID: cPhaseParticipation.CourseParticipationID,
 	})
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not save the application answers")
+		return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return uuid.Nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -597,14 +569,12 @@ func (s *ApplicationService) GetApplicationAuthenticatedByMatriculationNumberAnd
 		}, nil
 	}
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.Application{}, errors.New("could not get the student")
+		return applicationDTO.Application{}, fmt.Errorf("could not get the student: %w", err)
 	}
 
 	exists, err := s.queries.GetApplicationExistsForStudent(ctxWithTimeout, db.GetApplicationExistsForStudentParams{StudentID: studentObj.ID, ID: coursePhaseID})
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.Application{}, errors.New("could not get application details")
+		return applicationDTO.Application{}, fmt.Errorf("could not get application details: %w", err)
 	}
 
 	if exists {
@@ -614,8 +584,7 @@ func (s *ApplicationService) GetApplicationAuthenticatedByMatriculationNumberAnd
 			CoursePhaseID: coursePhaseID,
 		})
 		if err != nil {
-			log.Error(err)
-			return applicationDTO.Application{}, errors.New("could not get course participation")
+			return applicationDTO.Application{}, fmt.Errorf("could not get course participation: %w", err)
 		}
 
 		answersText, err := s.queries.GetApplicationAnswersTextForCourseParticipationID(ctxWithTimeout, db.GetApplicationAnswersTextForCourseParticipationIDParams{
@@ -623,8 +592,7 @@ func (s *ApplicationService) GetApplicationAuthenticatedByMatriculationNumberAnd
 			CoursePhaseID:         coursePhaseID,
 		})
 		if err != nil {
-			log.Error(err)
-			return applicationDTO.Application{}, errors.New("could not get application answers")
+			return applicationDTO.Application{}, fmt.Errorf("could not get application answers: %w", err)
 		}
 
 		answersMultiSelect, err := s.queries.GetApplicationAnswersMultiSelectForCourseParticipationID(ctxWithTimeout, db.GetApplicationAnswersMultiSelectForCourseParticipationIDParams{
@@ -632,8 +600,7 @@ func (s *ApplicationService) GetApplicationAuthenticatedByMatriculationNumberAnd
 			CoursePhaseID:         coursePhaseID,
 		})
 		if err != nil {
-			log.Error(err)
-			return applicationDTO.Application{}, errors.New("could not get application answers")
+			return applicationDTO.Application{}, fmt.Errorf("could not get application answers: %w", err)
 		}
 
 		answersFileUpload, err := s.queries.GetApplicationAnswersFileUploadForCourseParticipationID(ctxWithTimeout, db.GetApplicationAnswersFileUploadForCourseParticipationIDParams{
@@ -641,8 +608,7 @@ func (s *ApplicationService) GetApplicationAuthenticatedByMatriculationNumberAnd
 			CoursePhaseID:         coursePhaseID,
 		})
 		if err != nil {
-			log.Error(err)
-			return applicationDTO.Application{}, errors.New("could not get application answers")
+			return applicationDTO.Application{}, fmt.Errorf("could not get application answers: %w", err)
 		}
 
 		return applicationDTO.Application{
@@ -678,31 +644,27 @@ func (s *ApplicationService) PostApplicationAuthenticatedStudent(ctx context.Con
 	// 1. Update student details
 	studentObj, err := s.students.CreateOrUpdateStudent(ctx, qtx, application.Student)
 	if err != nil {
-		log.Error(err)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "student_email_key" {
 			return uuid.Nil, ErrEmailAlreadyInUse
 		}
-		return uuid.Nil, errors.New("could not save the student")
+		return uuid.Nil, fmt.Errorf("could not save the student: %w", err)
 	}
 
 	// 2. Possibly Create Course and Course Phase Participation
 	courseID, err := qtx.GetCourseIDByCoursePhaseID(ctx, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not get the application phase")
+		return uuid.Nil, fmt.Errorf("could not get the application phase: %w", err)
 	}
 
 	cParticipation, err := s.courseParticipations.CreateIfNotExistingCourseParticipation(ctx, qtx, studentObj.ID, courseID)
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not save the course participation")
+		return uuid.Nil, fmt.Errorf("could not save the course participation: %w", err)
 	}
 
 	cPhaseParticipation, err := s.participations.CreateIfNotExistingPhaseParticipation(ctx, qtx, cParticipation.ID, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not save the course phase participation")
+		return uuid.Nil, fmt.Errorf("could not save the course phase participation: %w", err)
 	}
 
 	// 3. Save answers
@@ -712,8 +674,7 @@ func (s *ApplicationService) PostApplicationAuthenticatedStudent(ctx context.Con
 		answerDBModel.CourseParticipationID = cPhaseParticipation.CourseParticipationID
 		err = qtx.CreateOrOverwriteApplicationAnswerText(ctx, db.CreateOrOverwriteApplicationAnswerTextParams(answerDBModel))
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not save the application answers")
+			return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 		}
 	}
 
@@ -723,8 +684,7 @@ func (s *ApplicationService) PostApplicationAuthenticatedStudent(ctx context.Con
 		answerDBModel.CourseParticipationID = cPhaseParticipation.CourseParticipationID
 		err = qtx.CreateOrOverwriteApplicationAnswerMultiSelect(ctx, db.CreateOrOverwriteApplicationAnswerMultiSelectParams(answerDBModel))
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not save the application answers")
+			return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 		}
 	}
 
@@ -736,8 +696,7 @@ func (s *ApplicationService) PostApplicationAuthenticatedStudent(ctx context.Con
 			return uuid.Nil, err
 		}
 		if err != nil {
-			log.Error(err)
-			return uuid.Nil, errors.New("could not save the application answers")
+			return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 		}
 		if oldFileID != nil {
 			replacedFileIDs = append(replacedFileIDs, *oldFileID)
@@ -750,8 +709,7 @@ func (s *ApplicationService) PostApplicationAuthenticatedStudent(ctx context.Con
 		CourseParticipationID: cPhaseParticipation.CourseParticipationID,
 	})
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not save the application answers")
+		return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 	}
 
 	err = qtx.StoreApplicationAnswerUpdateTimestamp(ctx, db.StoreApplicationAnswerUpdateTimestampParams{
@@ -759,12 +717,10 @@ func (s *ApplicationService) PostApplicationAuthenticatedStudent(ctx context.Con
 		CourseParticipationID: cPhaseParticipation.CourseParticipationID,
 	})
 	if err != nil {
-		log.Error(err)
-		return uuid.Nil, errors.New("could not save the application answers")
+		return uuid.Nil, fmt.Errorf("could not save the application answers: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return uuid.Nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -781,8 +737,7 @@ func (s *ApplicationService) GetApplicationByCPID(ctx context.Context, coursePha
 
 	applicationExists, err := s.queries.GetApplicationExists(ctxWithTimeout, db.GetApplicationExistsParams{CoursePhaseID: coursePhaseID, CourseParticipationID: courseParticipationID})
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.Application{}, errors.New("could not get application")
+		return applicationDTO.Application{}, fmt.Errorf("could not get application: %w", err)
 	}
 
 	if !applicationExists {
@@ -791,8 +746,7 @@ func (s *ApplicationService) GetApplicationByCPID(ctx context.Context, coursePha
 
 	studentObj, err := s.students.GetStudentByCourseParticipationID(ctxWithTimeout, courseParticipationID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.Application{}, errors.New("could not get student")
+		return applicationDTO.Application{}, fmt.Errorf("could not get student: %w", err)
 	}
 
 	answersText, err := s.queries.GetApplicationAnswersTextForCourseParticipationID(ctxWithTimeout, db.GetApplicationAnswersTextForCourseParticipationIDParams{
@@ -800,8 +754,7 @@ func (s *ApplicationService) GetApplicationByCPID(ctx context.Context, coursePha
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.Application{}, errors.New("could not get application answers")
+		return applicationDTO.Application{}, fmt.Errorf("could not get application answers: %w", err)
 	}
 
 	answersMultiSelect, err := s.queries.GetApplicationAnswersMultiSelectForCourseParticipationID(ctxWithTimeout, db.GetApplicationAnswersMultiSelectForCourseParticipationIDParams{
@@ -809,8 +762,7 @@ func (s *ApplicationService) GetApplicationByCPID(ctx context.Context, coursePha
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.Application{}, errors.New("could not get application answers")
+		return applicationDTO.Application{}, fmt.Errorf("could not get application answers: %w", err)
 	}
 
 	answersFileUpload, err := s.queries.GetApplicationAnswersFileUploadForCourseParticipationID(ctxWithTimeout, db.GetApplicationAnswersFileUploadForCourseParticipationIDParams{
@@ -818,8 +770,7 @@ func (s *ApplicationService) GetApplicationByCPID(ctx context.Context, coursePha
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.Application{}, errors.New("could not get application answers")
+		return applicationDTO.Application{}, fmt.Errorf("could not get application answers: %w", err)
 	}
 
 	return applicationDTO.Application{
@@ -846,26 +797,22 @@ func (s *ApplicationService) GetAllApplicationAnswers(ctx context.Context, cours
 
 	answersText, err := s.queries.GetAllApplicationAnswersTextByCourseParticipationIDs(ctxWithTimeout, courseParticipationIDs)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not get application text answers")
+		return nil, fmt.Errorf("could not get application text answers: %w", err)
 	}
 
 	answersMultiSelect, err := s.queries.GetAllApplicationAnswersMultiSelectByCourseParticipationIDs(ctxWithTimeout, courseParticipationIDs)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not get application multi-select answers")
+		return nil, fmt.Errorf("could not get application multi-select answers: %w", err)
 	}
 
 	answersFileUpload, err := s.queries.GetAllApplicationAnswersFileUploadByCourseParticipationIDs(ctxWithTimeout, courseParticipationIDs)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not get application file upload answers")
+		return nil, fmt.Errorf("could not get application file upload answers: %w", err)
 	}
 
 	assessments, err := s.queries.GetAllApplicationAssessmentsByCourseParticipationIDs(ctxWithTimeout, courseParticipationIDs)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not get application assessments")
+		return nil, fmt.Errorf("could not get application assessments: %w", err)
 	}
 
 	// Group by course participation ID
@@ -933,16 +880,14 @@ func (s *ApplicationService) GetAllApplicationParticipations(ctx context.Context
 
 	applicationParticipations, err := s.queries.GetAllApplicationParticipations(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not get application participations")
+		return nil, fmt.Errorf("could not get application participations: %w", err)
 	}
 
 	applicationParticipationsDTO := make([]applicationDTO.ApplicationParticipation, 0, len(applicationParticipations))
 	for _, applicationParticipation := range applicationParticipations {
 		application, err := applicationDTO.GetAllCPPsForCoursePhaseDTOFromDBModel(applicationParticipation)
 		if err != nil {
-			log.Error(err)
-			return nil, errors.New("could not get application participations")
+			return nil, fmt.Errorf("could not get application participations: %w", err)
 		}
 		applicationParticipationsDTO = append(applicationParticipationsDTO, application)
 	}
@@ -956,8 +901,7 @@ func (s *ApplicationService) GetExportedApplicationAnswers(ctx context.Context, 
 
 	questions, err := s.queries.GetExportedApplicationQuestionsForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.ExportedApplicationAnswersResponse{}, errors.New("could not get exported application questions")
+		return applicationDTO.ExportedApplicationAnswersResponse{}, fmt.Errorf("could not get exported application questions: %w", err)
 	}
 
 	columns := make([]applicationDTO.ExportedAnswerColumn, 0, len(questions))
@@ -980,8 +924,7 @@ func (s *ApplicationService) GetExportedApplicationAnswers(ctx context.Context, 
 
 	answers, err := s.queries.GetExportedApplicationAnswersForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.ExportedApplicationAnswersResponse{}, errors.New("could not get exported application answers")
+		return applicationDTO.ExportedApplicationAnswersResponse{}, fmt.Errorf("could not get exported application answers: %w", err)
 	}
 
 	// Only participations with at least one answer are emitted; the client falls back to
@@ -1031,8 +974,7 @@ func (s *ApplicationService) UpdateApplicationAssessment(ctx context.Context, co
 			CoursePhaseID:         coursePhaseID,
 		})
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not update application assessment")
+			return fmt.Errorf("could not update application assessment: %w", err)
 		}
 	}
 
@@ -1043,8 +985,7 @@ func (s *ApplicationService) UpdateApplicationAssessment(ctx context.Context, co
 			Score:                 assessment.Score,
 		})
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not update application assessment")
+			return fmt.Errorf("could not update application assessment: %w", err)
 		}
 	}
 
@@ -1053,12 +994,10 @@ func (s *ApplicationService) UpdateApplicationAssessment(ctx context.Context, co
 		CourseParticipationID: courseParticipationID,
 	})
 	if err != nil {
-		log.Error(err)
-		return errors.New("could not save the assessment")
+		return fmt.Errorf("could not save the assessment: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -1093,8 +1032,7 @@ func (s *ApplicationService) UploadAdditionalScore(ctx context.Context, coursePh
 		ScoreName:              scoreNameArray,
 	})
 	if err != nil {
-		log.Error(err)
-		return errors.New("could not update additional scores")
+		return fmt.Errorf("could not update additional scores: %w", err)
 	}
 
 	// 2.) Set students to failed, if under threshold
@@ -1102,15 +1040,13 @@ func (s *ApplicationService) UploadAdditionalScore(ctx context.Context, coursePh
 		batchSetFailed := []uuid.UUID{}
 		thresholdValue, err := additionalScore.Threshold.Float64Value()
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not update additional scores")
+			return fmt.Errorf("could not update additional scores: %w", err)
 		}
 
 		for _, score := range additionalScore.Scores {
 			scoreValue, err := score.Score.Float64Value()
 			if err != nil {
-				log.Error(err)
-				return errors.New("could not update additional scores")
+				return fmt.Errorf("could not update additional scores: %w", err)
 			}
 			if scoreValue.Float64 < thresholdValue.Float64 {
 				batchSetFailed = append(batchSetFailed, score.CourseParticipationID)
@@ -1124,15 +1060,13 @@ func (s *ApplicationService) UploadAdditionalScore(ctx context.Context, coursePh
 			PassStatus:            db.PassStatusFailed,
 		})
 		if err != nil {
-			log.Error(err)
-			return errors.New("could not update additional scores")
+			return fmt.Errorf("could not update additional scores: %w", err)
 		}
 	}
 
 	coursePhaseDTO, err := s.coursePhases.GetCoursePhaseByID(ctx, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return errors.New("could not update additional scores")
+		return fmt.Errorf("could not update additional scores: %w", err)
 	}
 
 	restrictedDataUpdate, err := addScoreName(coursePhaseDTO.RestrictedData, additionalScore.Name, additionalScore.Key)
@@ -1145,12 +1079,10 @@ func (s *ApplicationService) UploadAdditionalScore(ctx context.Context, coursePh
 		RestrictedData: restrictedDataUpdate,
 	})
 	if err != nil {
-		log.Error(err)
-		return errors.New("could not update additional scores")
+		return fmt.Errorf("could not update additional scores: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -1163,8 +1095,7 @@ func (s *ApplicationService) GetAdditionalScores(ctx context.Context, coursePhas
 
 	coursePhaseDTO, err := s.coursePhases.GetCoursePhaseByID(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not update additional scores")
+		return nil, fmt.Errorf("could not update additional scores: %w", err)
 	}
 
 	return metaToScoresArray(coursePhaseDTO.RestrictedData)
@@ -1196,15 +1127,13 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 
 	courseID, err := qtx.GetCourseIDByCoursePhaseID(ctx, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.ImportResult{}, errors.New("could not get the application phase")
+		return applicationDTO.ImportResult{}, fmt.Errorf("could not get the application phase: %w", err)
 	}
 
 	// 1. Resolve the question IDs for the imported columns, reusing existing questions by title.
 	existingQuestions, err := qtx.GetApplicationQuestionsTextForCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return applicationDTO.ImportResult{}, errors.New("could not load existing questions")
+		return applicationDTO.ImportResult{}, fmt.Errorf("could not load existing questions: %w", err)
 	}
 	existingIDByTitle := make(map[string]uuid.UUID, len(existingQuestions))
 	existingLengthByTitle := make(map[string]int, len(existingQuestions))
@@ -1239,8 +1168,7 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 		}.GetDBModel()
 		questionDBModel.ID = uuid.New()
 		if err := qtx.CreateApplicationQuestionText(ctx, questionDBModel); err != nil {
-			log.Error(err)
-			return applicationDTO.ImportResult{}, errors.New("could not create import question")
+			return applicationDTO.ImportResult{}, fmt.Errorf("could not create import question: %w", err)
 		}
 		questionIDByColumn[nq.ColumnKey] = questionDBModel.ID
 		allowedLengthByColumn[nq.ColumnKey] = nq.AllowedLength
@@ -1291,7 +1219,6 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 
 		studentObj, err := s.students.CreateOrUpdateStudent(ctx, qtx, studentInput)
 		if err != nil {
-			log.Error(err)
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "student_email_key" {
 				return applicationDTO.ImportResult{}, ErrEmailAlreadyInUse
@@ -1301,21 +1228,19 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "student_university_login_unique" {
 				return applicationDTO.ImportResult{}, fmt.Errorf("university login %q already belongs to a different student: %w", studentInput.UniversityLogin, ErrUniversityLoginConflict)
 			}
-			return applicationDTO.ImportResult{}, fmt.Errorf("could not save student %s: %w", studentInput.UniversityLogin, err)
+			return applicationDTO.ImportResult{}, fmt.Errorf("could not save student: %w", err)
 		}
 
 		cParticipation, err := s.courseParticipations.CreateIfNotExistingCourseParticipation(ctx, qtx, studentObj.ID, courseID)
 		if err != nil {
-			log.Error(err)
-			return applicationDTO.ImportResult{}, errors.New("could not save the course participation")
+			return applicationDTO.ImportResult{}, fmt.Errorf("could not save the course participation: %w", err)
 		}
 
 		// Classify created vs. updated on the phase-scoped participation (checked before we create
 		// it), not on course membership, so the reported outcome matches what this phase gains.
 		alreadyInPhase, err := qtx.GetApplicationExists(ctx, db.GetApplicationExistsParams{CoursePhaseID: coursePhaseID, CourseParticipationID: cParticipation.ID})
 		if err != nil {
-			log.Error(err)
-			return applicationDTO.ImportResult{}, errors.New("could not check for existing participation")
+			return applicationDTO.ImportResult{}, fmt.Errorf("could not check for existing participation: %w", err)
 		}
 		outcome := "created"
 		if alreadyInPhase {
@@ -1324,8 +1249,7 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 
 		cPhaseParticipation, err := s.participations.CreateIfNotExistingPhaseParticipation(ctx, qtx, cParticipation.ID, coursePhaseID)
 		if err != nil {
-			log.Error(err)
-			return applicationDTO.ImportResult{}, errors.New("could not save the course phase participation")
+			return applicationDTO.ImportResult{}, fmt.Errorf("could not save the course phase participation: %w", err)
 		}
 		if !alreadyInPhase {
 			createdParticipationIDs = append(createdParticipationIDs, cPhaseParticipation.CourseParticipationID)
@@ -1348,8 +1272,7 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 			answerDBModel.ID = uuid.New()
 			answerDBModel.CourseParticipationID = cPhaseParticipation.CourseParticipationID
 			if err := qtx.CreateOrOverwriteApplicationAnswerText(ctx, db.CreateOrOverwriteApplicationAnswerTextParams(answerDBModel)); err != nil {
-				log.Error(err)
-				return applicationDTO.ImportResult{}, errors.New("could not save the application answers")
+				return applicationDTO.ImportResult{}, fmt.Errorf("could not save the application answers: %w", err)
 			}
 		}
 
@@ -1357,8 +1280,7 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 			CoursePhaseID:         coursePhaseID,
 			CourseParticipationID: cPhaseParticipation.CourseParticipationID,
 		}); err != nil {
-			log.Error(err)
-			return applicationDTO.ImportResult{}, errors.New("could not save the application answers")
+			return applicationDTO.ImportResult{}, fmt.Errorf("could not save the application answers: %w", err)
 		}
 
 		cpID := cPhaseParticipation.CourseParticipationID
@@ -1383,13 +1305,11 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 			CoursePhaseID:         coursePhaseID,
 			PassStatus:            req.PassStatus,
 		}); err != nil {
-			log.Error(err)
-			return applicationDTO.ImportResult{}, errors.New("could not set the pass status")
+			return applicationDTO.ImportResult{}, fmt.Errorf("could not set the pass status: %w", err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return applicationDTO.ImportResult{}, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -1402,8 +1322,7 @@ func (s *ApplicationService) DeleteApplications(ctx context.Context, coursePhase
 
 	err := s.queries.DeleteApplications(ctxWithTimeout, db.DeleteApplicationsParams{CoursePhaseID: coursePhaseID, CourseParticipationIds: courseParticipationIDs})
 	if err != nil {
-		log.Error(err)
-		return errors.New("could not delete applications")
+		return fmt.Errorf("could not delete applications: %w", err)
 	}
 	return nil
 }
@@ -1414,8 +1333,7 @@ func (s *ApplicationService) InitializeApplicationCoursePhaseType(ctx context.Co
 	// check if the application module exists in the types
 	exists, err := s.queries.TestApplicationPhaseTypeExists(ctx)
 	if err != nil {
-		log.Error("failed to check if application phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if application phase type exists: %w", err)
 	}
 
 	if !exists {
@@ -1445,14 +1363,12 @@ func (s *ApplicationService) InitializeApplicationCoursePhaseType(ctx context.Co
 		scoreSpecificationJson["type"] = "integer"
 		scoreSpecificationBytes, err := scoreSpecificationJson.GetDBModel()
 		if err != nil {
-			log.Error("failed to parse score specification")
-			return err
+			return fmt.Errorf("failed to parse score specification: %w", err)
 		}
 
 		scoreLevelSpecificationBytes, err := getScoreLevelSpecificationBytes()
 		if err != nil {
-			log.Error("failed to parse score level specification")
-			return err
+			return fmt.Errorf("failed to parse score level specification: %w", err)
 		}
 
 		newProvidedOutput := db.CreateCoursePhaseTypeProvidedOutputParams{
@@ -1465,8 +1381,7 @@ func (s *ApplicationService) InitializeApplicationCoursePhaseType(ctx context.Co
 		}
 		err = qtx.CreateCoursePhaseTypeProvidedOutput(ctx, newProvidedOutput)
 		if err != nil {
-			log.Error("failed to create required score input: ", err)
-			return err
+			return fmt.Errorf("failed to create required score input: %w", err)
 		}
 
 		newProvidedScoreLevelOutput := db.CreateCoursePhaseTypeProvidedOutputParams{
@@ -1479,22 +1394,19 @@ func (s *ApplicationService) InitializeApplicationCoursePhaseType(ctx context.Co
 		}
 		err = qtx.CreateCoursePhaseTypeProvidedOutput(ctx, newProvidedScoreLevelOutput)
 		if err != nil {
-			log.Error("failed to create score level output: ", err)
-			return err
+			return fmt.Errorf("failed to create score level output: %w", err)
 		}
 
 		// 3.2 Application Answers
 		err = qtx.InsertCourseProvidedApplicationAnswers(ctx, newApplicationPhaseType.ID)
 		if err != nil {
-			log.Error("failed to create required application answers: ", err)
-			return err
+			return fmt.Errorf("failed to create required application answers: %w", err)
 		}
 
 		// 3.3 Additional Scores
 		err = qtx.InsertCourseProvidedAdditionalScores(ctx, newApplicationPhaseType.ID)
 		if err != nil {
-			log.Error("failed to create required additional scores: ", err)
-			return err
+			return fmt.Errorf("failed to create required additional scores: %w", err)
 		}
 
 		// 4.) commit the transaction

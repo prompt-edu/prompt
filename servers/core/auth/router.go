@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"github.com/prompt-edu/prompt/servers/core/auth/service"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 )
@@ -62,6 +63,7 @@ func (h *authHandler) getCoursePhaseAuthRoles(c *gin.Context) {
 
 	roleMapping, err := h.service.GetCourseRoles(c, coursePhaseID)
 	if err != nil {
+		tracing.SetRequestError(c, err)
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"error": "failed to get course roles"})
 		return
 	}
@@ -96,6 +98,7 @@ func (h *authHandler) getCoursePhaseParticipation(c *gin.Context) {
 
 	participation, err := h.service.GetCoursePhaseParticipation(c, coursePhaseID, matriculationNumber, universityLogin)
 	if err != nil {
+		tracing.SetRequestError(c, err)
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"error": "failed to get course phase participation"})
 		return
 	}

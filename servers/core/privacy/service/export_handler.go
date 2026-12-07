@@ -78,11 +78,16 @@ func (s *PrivacyService) PrepareDataExport(c *gin.Context) (_ Export, err error)
 }
 
 func (s *PrivacyService) RunDataExport(ctx context.Context, authHeader string, exportState Export) {
+	log.WithField("exportID", exportState.Record.ID).Info("privacy export started")
+
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 
 	wg.Go(func() {
 		err := s.AggregateSubjectDataFromCore(ctx, exportState.CoreExport, exportState.Subject)
+		if err != nil {
+			log.WithError(err).WithField("exportID", exportState.Record.ID).Error("privacy export of core data failed")
+		}
 		s.UpdateExportDocFileSize(ctx, exportState.CoreExport.ExportDoc.ID)
 		mu.Lock()
 		updateExportStateForRequest(err, &exportState.CoreExport)
@@ -142,8 +147,10 @@ func (s *PrivacyService) updateExportState(ctx context.Context, e *Export) {
 	}
 
 	if failed > 0 {
+		log.WithFields(log.Fields{"exportID": e.Record.ID, "failedDocs": failed}).Error("privacy export failed")
 		s.UpdateExportStatus(fmt.Errorf("at least one request failed"), statusCtx, e.Record.ID)
 	} else {
+		log.WithField("exportID", e.Record.ID).Info("privacy export finished")
 		s.UpdateExportStatus(nil, statusCtx, e.Record.ID)
 	}
 }

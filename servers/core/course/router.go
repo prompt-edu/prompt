@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase"
@@ -136,8 +137,8 @@ func (s *CourseService) getCourseByID(c *gin.Context) {
 
 	course, err := s.GetCourseByID(c, id)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get course"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -176,8 +177,8 @@ func (s *CourseService) createCourse(c *gin.Context) {
 			sdkUtils.HandleError(c, http.StatusConflict, err)
 			return
 		}
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to create course"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	c.IndentedJSON(http.StatusCreated, course)
@@ -204,8 +205,8 @@ func (s *CourseService) checkCourseNameAvailability(c *gin.Context) {
 
 	exists, err := s.CheckCourseNameExists(c, name, semesterTag)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to check course name availability"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -321,8 +322,8 @@ func (s *CourseService) updateCoursePhaseOrder(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update course phase order"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -350,8 +351,8 @@ func (s *CourseService) updateParticipationDataGraph(c *gin.Context) {
 
 	err = s.UpdateParticipationDataGraph(c, courseID, newGraph)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update meta data order"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -379,8 +380,8 @@ func (s *CourseService) updatePhaseDataGraph(c *gin.Context) {
 
 	err = s.UpdatePhaseDataGraph(c, courseID, newGraph)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update meta data order"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -472,8 +473,8 @@ func (s *CourseService) updateCourseData(c *gin.Context) {
 
 	err = s.UpdateCourseData(c, courseID, update)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update course data"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -510,13 +511,13 @@ func (s *CourseService) deleteCourse(c *gin.Context) {
 		return
 	}
 	if errors.Is(err, coursePhase.ErrModuleDeletionFailed) {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadGateway, errors.New("failed to delete the course phase data held by the phase modules"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to delete course"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -550,8 +551,8 @@ func (s *CourseService) updateCourseTemplateStatus(c *gin.Context) {
 
 	err = s.UpdateCourseTemplateStatus(c, courseID, update.IsTemplate)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update course template status"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -604,8 +605,8 @@ func (s *CourseService) checkCourseTemplateStatus(c *gin.Context) {
 
 	isTemplate, err := s.CheckCourseTemplateStatus(c, courseID)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to check if course is template"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 

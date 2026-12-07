@@ -104,7 +104,6 @@ func (s *KeycloakRealmService) AddCustomGroup(ctx context.Context, courseID uuid
 	roleName := customGroupRoleName(courseGroupName, groupName)
 	otherCourseGroup, _, err := s.otherCourseGroupOfRole(ctx, token.AccessToken, TOP_LEVEL_GROUP_NAME+"/"+courseGroupName, roleName)
 	if err != nil {
-		log.Error("failed to check the custom group role: ", err)
 		return "", fmt.Errorf("failed to check the custom group role: %w", err)
 	}
 	if otherCourseGroup != "" {
@@ -115,22 +114,19 @@ func (s *KeycloakRealmService) AddCustomGroup(ctx context.Context, courseID uuid
 	// 2. Get Custom subgroup or create
 	customGroupID, err := s.GetOrCreateCustomGroup(ctx, token.AccessToken, groupName, courseID)
 	if err != nil {
-		log.Error("Failed to get or create custom group: ", err)
-		return "", errors.New("failed to get or create custom top level group")
+		return "", fmt.Errorf("failed to get or create custom top level group: %w", err)
 	}
 
 	// 3. Create desired role
 	role, err := s.GetOrCreateRealmRole(ctx, token.AccessToken, roleName)
 	if err != nil {
-		log.Error("failed to create role: ", err)
-		return "", errors.New("failed to create keycloak roles")
+		return "", fmt.Errorf("failed to create keycloak roles: %w", err)
 	}
 
 	// 4. Associate role with group
 	err = s.AddRoleToGroup(ctx, token.AccessToken, customGroupID, role)
 	if err != nil {
-		log.Error("failed to associate role with group: ", err)
-		return "", errors.New("failed to associate role with group")
+		return "", fmt.Errorf("failed to associate role with group: %w", err)
 	}
 
 	return customGroupID, nil
@@ -146,16 +142,14 @@ func (s *KeycloakRealmService) AddStudentsToGroup(ctx context.Context, courseID 
 	// 2. Get Custom Group Folder
 	customGroupID, err := s.GetCustomGroupID(ctx, token.AccessToken, groupName, courseID)
 	if err != nil {
-		log.Error("Failed to get custom group: ", err)
-		return keycloakRealmDTO.AddStudentsToGroupResponse{}, errors.New("failed to get custom group")
+		return keycloakRealmDTO.AddStudentsToGroupResponse{}, fmt.Errorf("failed to get custom group: %w", err)
 	}
 
 	// 3. Get the keycloak userIDs of the students
 	succeededStudents, failedStudentIDs, err := s.AddStudentIDsToKeycloakGroup(ctx, token.AccessToken, studentIDs, customGroupID)
 	// some error occurred before adding students to group
 	if err != nil {
-		log.Error("Failed to add students to group: ", err)
-		return keycloakRealmDTO.AddStudentsToGroupResponse{}, errors.New("failed to add students to group")
+		return keycloakRealmDTO.AddStudentsToGroupResponse{}, fmt.Errorf("failed to add students to group: %w", err)
 	}
 
 	response := keycloakRealmDTO.AddStudentsToGroupResponse{
@@ -176,14 +170,12 @@ func (s *KeycloakRealmService) GetStudentsInGroup(ctx context.Context, courseID 
 	// 2. Get Custom Group Folder.
 	customGroupID, err := s.GetCustomGroupID(ctx, token.AccessToken, groupName, courseID)
 	if err != nil {
-		log.Error("Failed to get custom group", "error", err)
 		return keycloakRealmDTO.GroupMembers{}, fmt.Errorf("failed to get custom group: %w", err)
 	}
 
 	// 3. Retrieve group members from Keycloak.
 	members, err := s.GetGroupMembers(ctx, token.AccessToken, customGroupID)
 	if err != nil {
-		log.Error("Failed to get group members", "error", err)
 		return keycloakRealmDTO.GroupMembers{}, fmt.Errorf("failed to get group members: %w", err)
 	}
 
@@ -192,7 +184,7 @@ func (s *KeycloakRealmService) GetStudentsInGroup(ctx context.Context, courseID 
 	var memberEmails []string
 	for _, member := range members {
 		if member.Email == nil || *member.Email == "" {
-			log.Warn("Skipping member with missing email", "member", member)
+			log.WithField("keycloak_user_id", gocloak.PString(member.ID)).Warn("Skipping member with missing email")
 			continue
 		}
 		memberEmails = append(memberEmails, *member.Email)
@@ -201,7 +193,6 @@ func (s *KeycloakRealmService) GetStudentsInGroup(ctx context.Context, courseID 
 	// 4. Get students from the database using the list of emails.
 	studentsObjects, err := s.queries.GetStudentsByEmail(ctx, memberEmails)
 	if err != nil {
-		log.Error("Failed to get students by email", "error", err)
 		return keycloakRealmDTO.GroupMembers{}, fmt.Errorf("failed to get students by email: %w", err)
 	}
 
@@ -343,7 +334,6 @@ func (s *KeycloakRealmService) AddUserToCourseGroup(ctx context.Context, courseI
 		if (errors.As(err, &apiErr) && apiErr.Code == 404) || strings.Contains(err.Error(), "404") {
 			return ErrUserNotFound
 		}
-		log.Error("failed to verify target keycloak user: ", err)
 		return fmt.Errorf("failed to verify keycloak user: %w", err)
 	}
 
@@ -353,7 +343,6 @@ func (s *KeycloakRealmService) AddUserToCourseGroup(ctx context.Context, courseI
 	}
 
 	if err := s.client.AddUserToGroup(ctx, token.AccessToken, s.Realm, targetUserID, *group.ID); err != nil {
-		log.Error("failed to add user to group: ", err)
 		return fmt.Errorf("failed to add user to group: %w", err)
 	}
 
@@ -384,7 +373,6 @@ func (s *KeycloakRealmService) RemoveUserFromCourseGroup(ctx context.Context, co
 	}
 
 	if err := s.client.DeleteUserFromGroup(ctx, token.AccessToken, s.Realm, targetUserID, *group.ID); err != nil {
-		log.Error("failed to remove user from group: ", err)
 		return fmt.Errorf("failed to remove user from group: %w", err)
 	}
 
@@ -486,14 +474,12 @@ func (s *KeycloakRealmService) SearchKeycloakUsers(ctx context.Context, query st
 		BriefRepresentation: &brief,
 	})
 	if err != nil {
-		log.Error("failed to search keycloak users: ", err)
 		return keycloakRealmDTO.UserSearchResults{}, fmt.Errorf("failed to search keycloak users: %w", err)
 	}
 	// Keycloak's search does not match user attributes, so a student's university login, which
 	// lecturers usually know them by, is looked up separately. Its match is listed first.
 	byLogin, err := s.getUsersByUniversityLogin(ctx, token.AccessToken, q, fetchMax)
 	if err != nil {
-		log.Error("failed to search keycloak users by university login: ", err)
 		return keycloakRealmDTO.UserSearchResults{}, fmt.Errorf("failed to search keycloak users by university login: %w", err)
 	}
 	users = appendNewUsers(byLogin, users)
@@ -552,23 +538,20 @@ func (s *KeycloakRealmService) AddStudentsToEditorGroup(ctx context.Context, cou
 	// 1. Log into keycloak
 	token, err := s.LoginClient(ctx)
 	if err != nil {
-		log.Error("Failed to login to keycloak: ", err)
-		return keycloakRealmDTO.AddStudentsToGroupResponse{}, err
+		return keycloakRealmDTO.AddStudentsToGroupResponse{}, fmt.Errorf("failed to login to keycloak: %w", err)
 	}
 
 	// 2. Get Course Group
 	editorGroup, err := s.GetCourseEditorGroup(ctx, token.AccessToken, courseID)
 	if err != nil {
-		log.Error("Failed to get course group: ", err)
-		return keycloakRealmDTO.AddStudentsToGroupResponse{}, errors.New("failed to get course group")
+		return keycloakRealmDTO.AddStudentsToGroupResponse{}, fmt.Errorf("failed to get course group: %w", err)
 	}
 
 	// 3. Get the keycloak userIDs of the students
 	succeededStudents, failedStudentIDs, err := s.AddStudentIDsToKeycloakGroup(ctx, token.AccessToken, studentIDs, *editorGroup.ID)
 	// some error occurred before adding students to group
 	if err != nil {
-		log.Error("Failed to add students to group: ", err)
-		return keycloakRealmDTO.AddStudentsToGroupResponse{}, errors.New("failed to add students to group")
+		return keycloakRealmDTO.AddStudentsToGroupResponse{}, fmt.Errorf("failed to add students to group: %w", err)
 	}
 
 	response := keycloakRealmDTO.AddStudentsToGroupResponse{

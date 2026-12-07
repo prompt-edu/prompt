@@ -1,6 +1,7 @@
 package courseDTO
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -8,7 +9,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseDTO"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
-	log "github.com/sirupsen/logrus"
 )
 
 type CourseWithPhases struct {
@@ -33,14 +33,12 @@ type CourseWithPhases struct {
 func GetCourseWithPhasesDTOFromDBModel(model db.Course) (CourseWithPhases, error) {
 	restrictedData, err := meta.GetMetaDataDTOFromDBModel(model.RestrictedData)
 	if err != nil {
-		log.Error("failed to create CourseWithPhases DTO from DB model")
-		return CourseWithPhases{}, err
+		return CourseWithPhases{}, fmt.Errorf("failed to create CourseWithPhases DTO from DB model: %w", err)
 	}
 
 	studentReadableData, err := meta.GetMetaDataDTOFromDBModel(model.StudentReadableData)
 	if err != nil {
-		log.Error("failed to create CourseWithPhases DTO from DB model")
-		return CourseWithPhases{}, err
+		return CourseWithPhases{}, fmt.Errorf("failed to create CourseWithPhases DTO from DB model: %w", err)
 	}
 
 	shortDescription := ""

@@ -293,6 +293,7 @@ func recordCourseOrgAudit(c *gin.Context, courseID uuid.UUID, courseName string,
 // @Param semesterTag query string true "Semester tag"
 // @Success 200 {object} map[string]bool
 // @Failure 400 {object} utils.ErrorResponse
+// @Failure 403 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/check-name [get]
 func (s *CourseService) checkCourseNameAvailability(c *gin.Context) {
@@ -301,6 +302,21 @@ func (s *CourseService) checkCourseNameAvailability(c *gin.Context) {
 	if name == "" || semesterTag == "" {
 		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("name and semesterTag are required"))
 		return
+	}
+
+	// An org role admits the caller only for a live org: the roles of a deleted or recreated org grant nothing
+	userRoles, _ := c.Value(keycloakTokenVerifier.CtxUserRoles).(map[string]bool)
+	if !userRoles[permissionValidation.PromptAdmin] && !userRoles[permissionValidation.PromptLecturer] {
+		ownOrgs, err := permissionValidation.OwnOrgs(c, s.queries, userRoles, c.GetTime(keycloakTokenVerifier.CtxTokenIssuedAt))
+		if err != nil {
+			log.Error(err)
+			sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to check course name availability"))
+			return
+		}
+		if len(ownOrgs) == 0 {
+			sdkUtils.HandleError(c, http.StatusForbidden, errors.New("access denied"))
+			return
+		}
 	}
 
 	exists, err := s.CheckCourseNameExists(c, name, semesterTag)

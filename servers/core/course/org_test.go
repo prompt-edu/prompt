@@ -108,14 +108,21 @@ func (suite *CourseRouterTestSuite) TestCreateCourseChecksTheOrg() {
 }
 
 func (suite *CourseRouterTestSuite) TestCheckCourseNameIsOpenToOrgRoles() {
-	for roles, want := range map[string]int{
-		"org-ase-Member":            http.StatusOK,
-		"org-ase-Admin":             http.StatusOK,
-		"ss25-Master Test-Lecturer": http.StatusForbidden,
+	for _, tc := range []struct {
+		name     string
+		role     string
+		issuedAt time.Time
+		want     int
+	}{
+		{"org member", "org-ase-Member", issuedAfterOrgs, http.StatusOK},
+		{"org admin", "org-ase-Admin", issuedAfterOrgs, http.StatusOK},
+		{"course lecturer", "ss25-Master Test-Lecturer", issuedAfterOrgs, http.StatusForbidden},
+		{"org member with a token from before the org existed", "org-ase-Member", issuedBeforeOrgs, http.StatusForbidden},
+		{"member of a deleted org", "org-gone-Member", issuedAfterOrgs, http.StatusForbidden},
 	} {
-		w := serveJSON(suite.orgRouter(issuedAfterOrgs, []string{roles}), http.MethodGet, "/api/courses/check-name?name=Free&semesterTag=ws2627", nil)
+		w := serveJSON(suite.orgRouter(tc.issuedAt, []string{tc.role}), http.MethodGet, "/api/courses/check-name?name=Free&semesterTag=ws2627", nil)
 
-		assert.Equal(suite.T(), want, w.Code, roles)
+		assert.Equal(suite.T(), tc.want, w.Code, tc.name)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -81,7 +80,7 @@ func (s *CourseCopyService) checkPhaseCopyable(c *gin.Context, phaseID, phaseTyp
 	}
 	_ = resp.Body.Close()
 
-	if resp.StatusCode == http.StatusNotFound {
+	if phaseCopyUnavailable(resp.StatusCode) {
 		*missingPhases = append(*missingPhases, phaseName+" ("+coursePhaseType.Name+")")
 	}
 	checkedCoursePhases[phaseTypeID] = true

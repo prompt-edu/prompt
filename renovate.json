@@ -44,7 +44,8 @@
       "matchPackageNames": [
         "@tumaet/prompt-shared-state",
         "@tumaet/prompt-ui-components",
-        "github.com/prompt-edu/prompt-sdk"
+        "github.com/prompt-edu/prompt-sdk",
+        "prompt-edu/.github"
       ],
       "minimumReleaseAge": "0 days"
     }

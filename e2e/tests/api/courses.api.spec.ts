@@ -25,6 +25,22 @@ test.describe('core API: courses', () => {
     expect(names).toContain(SEEDED_COURSES.iPraktikum.name)
   })
 
+  test('GET /api/courses/:id shows a student their course without its restricted data', async ({
+    apiAs,
+  }) => {
+    const path = `/api/courses/${SEEDED_COURSES.fullCourse.id}`
+    const student = await apiAs('student')
+    const res = await student.get(path)
+    expect(res.status()).toBe(200)
+    const course = await res.json()
+    expect(course.name).toBe(SEEDED_COURSES.fullCourse.name)
+    expect(course.restrictedData).toEqual({})
+
+    const admin = await apiAs('admin')
+    const adminCourse = await (await admin.get(path)).json()
+    expect(adminCourse.restrictedData).not.toEqual({})
+  })
+
   test('GET /api/courses without a token is rejected', async () => {
     const anon = await request.newContext({ baseURL: CORE_API_URL })
     const res = await anon.get('/api/courses/')

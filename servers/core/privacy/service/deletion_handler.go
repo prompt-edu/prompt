@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
@@ -16,6 +17,8 @@ import (
 
 const DeletionRunTimeout = 30 * time.Minute
 
+const coreDeletionSource = "Core"
+
 type ServiceDeletionRequest struct {
 	APIURL     string
 	Subrequest privacyDTO.PrivacyDeletionSubrequest
@@ -25,7 +28,7 @@ type ServiceDeletionRequest struct {
 type Deletion struct {
 	Record            privacyDTO.PrivacyDeletionRequest
 	Subject           sdk.SubjectIdentifiers
-	CoreDeletion      ServiceDeletionRequest
+	CoreDeletion      *ServiceDeletionRequest
 	ExternalDeletions []ServiceDeletionRequest
 }
 
@@ -39,6 +42,19 @@ func (s *PrivacyService) PrepareDataDeletion(c context.Context, record privacyDT
 		return Deletion{}, fmt.Errorf("failed to load involved course phase types: %w", err)
 	}
 
+	userID := uuid.Nil
+	if record.UserID != nil {
+		userID = *record.UserID
+	}
+	subject, err := s.subjects.AssembleSubjectIdentifiers(c, userID, record.StudentID)
+	if err != nil {
+		return Deletion{}, fmt.Errorf("failed to assemble subject identifiers: %w", err)
+	}
+	subjectJSON, err := json.Marshal(subject)
+	if err != nil {
+		return Deletion{}, fmt.Errorf("failed to marshal subject identifiers: %w", err)
+	}
+
 	tx, err := s.conn.Begin(c)
 	if err != nil {
 		return Deletion{}, fmt.Errorf("failed to begin transaction: %w", err)
@@ -46,7 +62,14 @@ func (s *PrivacyService) PrepareDataDeletion(c context.Context, record privacyDT
 	defer func() { _ = tx.Rollback(c) }()
 	txQueries := s.queries.WithTx(tx)
 
-	coreReq, err := CreateDeletionSubrequest(c, txQueries, record.ID, "Core", "")
+	if err := txQueries.SetDeletionRequestSubjectIdentifiers(c, db.SetDeletionRequestSubjectIdentifiersParams{
+		ID:                 record.ID,
+		SubjectIdentifiers: subjectJSON,
+	}); err != nil {
+		return Deletion{}, fmt.Errorf("failed to store subject identifiers: %w", err)
+	}
+
+	coreReq, err := CreateDeletionSubrequest(c, txQueries, record.ID, coreDeletionSource, "")
 	if err != nil {
 		return Deletion{}, err
 	}
@@ -64,19 +87,10 @@ func (s *PrivacyService) PrepareDataDeletion(c context.Context, record privacyDT
 		return Deletion{}, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
-	userID := uuid.Nil
-	if record.UserID != nil {
-		userID = *record.UserID
-	}
-	subject, err := s.subjects.AssembleSubjectIdentifiers(c, userID, record.StudentID)
-	if err != nil {
-		return Deletion{}, fmt.Errorf("failed to assemble subject identifiers: %w", err)
-	}
-
 	return Deletion{
 		Record:            record,
 		Subject:           subject,
-		CoreDeletion:      coreReq,
+		CoreDeletion:      &coreReq,
 		ExternalDeletions: externalDeletions,
 	}, nil
 }
@@ -85,13 +99,15 @@ func (s *PrivacyService) RunDataDeletion(ctx context.Context, authHeader string,
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 
-	wg.Go(func() {
-		err := s.ExecuteCoreDeletion(ctx, state.Subject)
-		s.updateSubrequestStatus(context.WithoutCancel(ctx), state.CoreDeletion.Subrequest.ID, err)
-		mu.Lock()
-		state.CoreDeletion.Result = subrequestStatusFromError(err)
-		mu.Unlock()
-	})
+	if state.CoreDeletion != nil {
+		wg.Go(func() {
+			err := s.ExecuteCoreDeletion(ctx, state.Subject)
+			s.updateSubrequestStatus(context.WithoutCancel(ctx), state.CoreDeletion.Subrequest.ID, err)
+			mu.Lock()
+			state.CoreDeletion.Result = subrequestStatusFromError(err)
+			mu.Unlock()
+		})
+	}
 
 	for i := range state.ExternalDeletions {
 		i := i
@@ -127,7 +143,7 @@ func (s *PrivacyService) updateSubrequestStatus(ctx context.Context, subrequestI
 func (s *PrivacyService) UpdateDeletionRequestStatus(ctx context.Context, state *Deletion) db.PrivacyDeletionRequestStatus {
 	statusCtx := context.WithoutCancel(ctx)
 
-	anyFailed := state.CoreDeletion.Result == db.PrivacyDeletionSubrequestStatusFailed
+	anyFailed := state.CoreDeletion != nil && state.CoreDeletion.Result == db.PrivacyDeletionSubrequestStatusFailed
 	for _, sub := range state.ExternalDeletions {
 		if sub.Result == db.PrivacyDeletionSubrequestStatusFailed {
 			anyFailed = true

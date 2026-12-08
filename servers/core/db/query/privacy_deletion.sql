@@ -51,9 +51,22 @@ WHERE id = $1;
 
 -- name: SetDeletionRequestStatus :one
 UPDATE privacy_deletion_request
-SET status       = $2,
-    completed_at = CASE WHEN $2::privacy_deletion_request_status IN ('rejected', 'succeeded', 'failed') THEN now() ELSE completed_at END
+SET status              = $2,
+    completed_at        = CASE WHEN $2::privacy_deletion_request_status IN ('rejected', 'succeeded', 'failed') THEN now() ELSE completed_at END,
+    subject_identifiers = CASE WHEN $2::privacy_deletion_request_status = 'succeeded' THEN NULL ELSE subject_identifiers END
 WHERE id = $1
+RETURNING *;
+
+-- name: SetDeletionRequestSubjectIdentifiers :exec
+UPDATE privacy_deletion_request
+SET subject_identifiers = $2
+WHERE id = $1;
+
+-- name: RestartFailedDeletionRequest :one
+UPDATE privacy_deletion_request
+SET status       = 'in_progress',
+    completed_at = NULL
+WHERE id = $1 AND status = 'failed' AND subject_identifiers IS NOT NULL
 RETURNING *;
 
 -- name: SetDeletionRequestStatusIfPending :one
@@ -79,8 +92,16 @@ SET recipient_email = ''
 WHERE id = $1;
 
 -- name: CreateNewDeletionSubrequest :one
-INSERT INTO privacy_deletion_subrequest (id, deletion_request_id, source_name, status)
-VALUES ($1, $2, $3, $4)
+INSERT INTO privacy_deletion_subrequest (id, deletion_request_id, source_name, api_url, status)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: ResetFailedDeletionSubrequests :many
+UPDATE privacy_deletion_subrequest
+SET status        = 'pending',
+    completed_at  = NULL,
+    error_message = ''
+WHERE deletion_request_id = $1 AND status = 'failed'
 RETURNING *;
 
 -- name: SetDeletionSubrequestStatus :one
@@ -90,4 +111,3 @@ SET status        = $2,
     error_message = $3
 WHERE id = $1
 RETURNING *;
-

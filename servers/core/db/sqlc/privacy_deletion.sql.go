@@ -30,7 +30,7 @@ INSERT INTO privacy_deletion_request (
   recipient_email
 )
 VALUES ($1, NULL, $2, 'in_progress', $3, $4, $5, $6, now(), $7)
-RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at
+RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers
 `
 
 type CreateAdminInitiatedDeletionRequestParams struct {
@@ -67,6 +67,7 @@ func (q *Queries) CreateAdminInitiatedDeletionRequest(ctx context.Context, arg C
 		&i.AuditorNote,
 		&i.RecipientEmail,
 		&i.CompletedAt,
+		&i.SubjectIdentifiers,
 	)
 	return i, err
 }
@@ -74,7 +75,7 @@ func (q *Queries) CreateAdminInitiatedDeletionRequest(ctx context.Context, arg C
 const createNewDeletionRequest = `-- name: CreateNewDeletionRequest :one
 INSERT INTO privacy_deletion_request (id, user_id, student_id, status, recipient_email)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at
+RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers
 `
 
 type CreateNewDeletionRequestParams struct {
@@ -107,20 +108,22 @@ func (q *Queries) CreateNewDeletionRequest(ctx context.Context, arg CreateNewDel
 		&i.AuditorNote,
 		&i.RecipientEmail,
 		&i.CompletedAt,
+		&i.SubjectIdentifiers,
 	)
 	return i, err
 }
 
 const createNewDeletionSubrequest = `-- name: CreateNewDeletionSubrequest :one
-INSERT INTO privacy_deletion_subrequest (id, deletion_request_id, source_name, status)
-VALUES ($1, $2, $3, $4)
-RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message
+INSERT INTO privacy_deletion_subrequest (id, deletion_request_id, source_name, api_url, status)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url
 `
 
 type CreateNewDeletionSubrequestParams struct {
 	ID                uuid.UUID                       `json:"id"`
 	DeletionRequestID uuid.UUID                       `json:"deletion_request_id"`
 	SourceName        string                          `json:"source_name"`
+	ApiUrl            string                          `json:"api_url"`
 	Status            PrivacyDeletionSubrequestStatus `json:"status"`
 }
 
@@ -129,6 +132,7 @@ func (q *Queries) CreateNewDeletionSubrequest(ctx context.Context, arg CreateNew
 		arg.ID,
 		arg.DeletionRequestID,
 		arg.SourceName,
+		arg.ApiUrl,
 		arg.Status,
 	)
 	var i PrivacyDeletionSubrequest
@@ -140,6 +144,7 @@ func (q *Queries) CreateNewDeletionSubrequest(ctx context.Context, arg CreateNew
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.ErrorMessage,
+		&i.ApiUrl,
 	)
 	return i, err
 }
@@ -212,7 +217,7 @@ func (q *Queries) GetAllDeletionRequests(ctx context.Context) ([]GetAllDeletionR
 }
 
 const getDeletionRequestByID = `-- name: GetDeletionRequestByID :one
-SELECT id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at FROM privacy_deletion_request WHERE id = $1
+SELECT id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers FROM privacy_deletion_request WHERE id = $1
 `
 
 func (q *Queries) GetDeletionRequestByID(ctx context.Context, id uuid.UUID) (PrivacyDeletionRequest, error) {
@@ -231,6 +236,7 @@ func (q *Queries) GetDeletionRequestByID(ctx context.Context, id uuid.UUID) (Pri
 		&i.AuditorNote,
 		&i.RecipientEmail,
 		&i.CompletedAt,
+		&i.SubjectIdentifiers,
 	)
 	return i, err
 }
@@ -328,7 +334,7 @@ func (q *Queries) GetLatestDeletionRequestForUserWithSubrequests(ctx context.Con
 }
 
 const getOpenDeletionRequestForUser = `-- name: GetOpenDeletionRequestForUser :one
-SELECT id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at FROM privacy_deletion_request
+SELECT id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers FROM privacy_deletion_request
 WHERE user_id = $1 AND status IN ('pending_approval', 'in_progress')
 LIMIT 1
 `
@@ -349,6 +355,74 @@ func (q *Queries) GetOpenDeletionRequestForUser(ctx context.Context, userID pgty
 		&i.AuditorNote,
 		&i.RecipientEmail,
 		&i.CompletedAt,
+		&i.SubjectIdentifiers,
+	)
+	return i, err
+}
+
+const resetFailedDeletionSubrequests = `-- name: ResetFailedDeletionSubrequests :many
+UPDATE privacy_deletion_subrequest
+SET status        = 'pending',
+    completed_at  = NULL,
+    error_message = ''
+WHERE deletion_request_id = $1 AND status = 'failed'
+RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url
+`
+
+func (q *Queries) ResetFailedDeletionSubrequests(ctx context.Context, deletionRequestID uuid.UUID) ([]PrivacyDeletionSubrequest, error) {
+	rows, err := q.db.Query(ctx, resetFailedDeletionSubrequests, deletionRequestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrivacyDeletionSubrequest
+	for rows.Next() {
+		var i PrivacyDeletionSubrequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.DeletionRequestID,
+			&i.SourceName,
+			&i.Status,
+			&i.CreatedAt,
+			&i.CompletedAt,
+			&i.ErrorMessage,
+			&i.ApiUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restartFailedDeletionRequest = `-- name: RestartFailedDeletionRequest :one
+UPDATE privacy_deletion_request
+SET status       = 'in_progress',
+    completed_at = NULL
+WHERE id = $1 AND status = 'failed' AND subject_identifiers IS NOT NULL
+RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers
+`
+
+func (q *Queries) RestartFailedDeletionRequest(ctx context.Context, id uuid.UUID) (PrivacyDeletionRequest, error) {
+	row := q.db.QueryRow(ctx, restartFailedDeletionRequest, id)
+	var i PrivacyDeletionRequest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.StudentID,
+		&i.RequestedAt,
+		&i.Status,
+		&i.AuditorID,
+		&i.AuditorName,
+		&i.AuditorEmail,
+		&i.AuditorRespondedAt,
+		&i.AuditorNote,
+		&i.RecipientEmail,
+		&i.CompletedAt,
+		&i.SubjectIdentifiers,
 	)
 	return i, err
 }
@@ -396,10 +470,11 @@ func (q *Queries) SetDeletionRequestAuditor(ctx context.Context, arg SetDeletion
 
 const setDeletionRequestStatus = `-- name: SetDeletionRequestStatus :one
 UPDATE privacy_deletion_request
-SET status       = $2,
-    completed_at = CASE WHEN $2::privacy_deletion_request_status IN ('rejected', 'succeeded', 'failed') THEN now() ELSE completed_at END
+SET status              = $2,
+    completed_at        = CASE WHEN $2::privacy_deletion_request_status IN ('rejected', 'succeeded', 'failed') THEN now() ELSE completed_at END,
+    subject_identifiers = CASE WHEN $2::privacy_deletion_request_status = 'succeeded' THEN NULL ELSE subject_identifiers END
 WHERE id = $1
-RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at
+RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers
 `
 
 type SetDeletionRequestStatusParams struct {
@@ -423,6 +498,7 @@ func (q *Queries) SetDeletionRequestStatus(ctx context.Context, arg SetDeletionR
 		&i.AuditorNote,
 		&i.RecipientEmail,
 		&i.CompletedAt,
+		&i.SubjectIdentifiers,
 	)
 	return i, err
 }
@@ -432,7 +508,7 @@ UPDATE privacy_deletion_request
 SET status       = $2,
     completed_at = CASE WHEN $2::privacy_deletion_request_status IN ('rejected', 'succeeded', 'failed') THEN now() ELSE completed_at END
 WHERE id = $1 AND status = 'pending_approval'
-RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at
+RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers
 `
 
 type SetDeletionRequestStatusIfPendingParams struct {
@@ -456,8 +532,25 @@ func (q *Queries) SetDeletionRequestStatusIfPending(ctx context.Context, arg Set
 		&i.AuditorNote,
 		&i.RecipientEmail,
 		&i.CompletedAt,
+		&i.SubjectIdentifiers,
 	)
 	return i, err
+}
+
+const setDeletionRequestSubjectIdentifiers = `-- name: SetDeletionRequestSubjectIdentifiers :exec
+UPDATE privacy_deletion_request
+SET subject_identifiers = $2
+WHERE id = $1
+`
+
+type SetDeletionRequestSubjectIdentifiersParams struct {
+	ID                 uuid.UUID `json:"id"`
+	SubjectIdentifiers []byte    `json:"subject_identifiers"`
+}
+
+func (q *Queries) SetDeletionRequestSubjectIdentifiers(ctx context.Context, arg SetDeletionRequestSubjectIdentifiersParams) error {
+	_, err := q.db.Exec(ctx, setDeletionRequestSubjectIdentifiers, arg.ID, arg.SubjectIdentifiers)
+	return err
 }
 
 const setDeletionSubrequestStatus = `-- name: SetDeletionSubrequestStatus :one
@@ -466,7 +559,7 @@ SET status        = $2,
     completed_at  = CASE WHEN $2::privacy_deletion_subrequest_status IN ('succeeded', 'failed') THEN now() ELSE completed_at END,
     error_message = $3
 WHERE id = $1
-RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message
+RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url
 `
 
 type SetDeletionSubrequestStatusParams struct {
@@ -486,6 +579,7 @@ func (q *Queries) SetDeletionSubrequestStatus(ctx context.Context, arg SetDeleti
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.ErrorMessage,
+		&i.ApiUrl,
 	)
 	return i, err
 }

@@ -8,6 +8,8 @@ sidebar_position: 2
 
 The **Course Configurator** is a visual editor that helps you design and structure your course by arranging phases and defining how students and data move through them.
 
+> **Note**: Only Course Lecturers and PROMPT Admins can open the Course Configurator. Course Editors do not see it in the sidebar.
+
 ---
 
 ## 💡 What is the Course Configurator?

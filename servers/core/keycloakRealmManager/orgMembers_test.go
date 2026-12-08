@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func keycloakUser(id, username, universityLogin string) gocloak.User {
-	user := gocloak.User{ID: gocloak.StringP(id), Username: gocloak.StringP(username)}
+	user := gocloak.User{ID: new(id), Username: new(username)}
 	if universityLogin != "" {
 		user.Attributes = map[string][]string{"university_login": {universityLogin}}
 	}

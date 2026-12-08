@@ -170,7 +170,7 @@
     "method": "GET",
     "path": "/api/courses/{uuid}",
     "pathParams": ["uuid"],
-    "roles": ["PromptAdmin", "CourseLecturer", "CourseEditor"],
+    "roles": ["PromptAdmin", "CourseLecturer", "CourseEditor", "CourseStudent"],
     "category": "read",
     "handler": "getCourseByID",
     "bodyType": null

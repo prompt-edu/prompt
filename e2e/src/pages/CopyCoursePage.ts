@@ -1,12 +1,12 @@
-import { Page } from '@playwright/test'
-import { pickDateRange, pickOrg, waitForCourseId } from './CourseCreationPage'
+import { expect, Page } from '@playwright/test'
+import { pickDateRange, waitForCourseId } from './CourseCreationPage'
 
 export interface CopyCourseInput {
   templateName: string
   name: string
   semesterTag: string
   courseType?: string
-  // Display name of the org to create the course in, for a user with org roles
+  // Display name of the template's org, which the form must start in
   org?: string
 }
 
@@ -38,7 +38,7 @@ export class CopyCoursePage {
     // Copy form requires a date range with to > from.
     await pickDateRange(this.page)
     if (input.org) {
-      await pickOrg(this.page, form, input.org)
+      await expect(form.getByRole('combobox').filter({ hasText: input.org })).toBeVisible()
     }
 
     await form.getByRole('button', { name: 'Continue' }).click()

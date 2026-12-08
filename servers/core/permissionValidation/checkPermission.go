@@ -43,6 +43,18 @@ func userRolesFromContext(c *gin.Context) (map[string]bool, error) {
 	return userRoles, nil
 }
 
+// HasRestrictedDataAccess reports whether the caller is staff of the course an ID middleware resolved.
+func HasRestrictedDataAccess(c *gin.Context) bool {
+	userRoles, err := userRolesFromContext(c)
+	if err != nil {
+		return false
+	}
+	courseIdentifier := c.GetString("courseTokenIdentifier")
+	return userRoles[PromptAdmin] ||
+		userRoles[CourseRoleName(courseIdentifier, CourseLecturer)] ||
+		userRoles[CourseRoleName(courseIdentifier, CourseEditor)]
+}
+
 func checkUserRole(c *gin.Context, courseIdentifier string, allowedUsers ...string) (bool, error) {
 	// Inject the course identifier for later use
 	c.Set("courseTokenIdentifier", courseIdentifier)

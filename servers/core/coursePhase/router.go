@@ -2,7 +2,6 @@ package coursePhase
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -111,25 +110,7 @@ func (s *CoursePhaseService) getCoursePhaseByID(c *gin.Context) {
 		return
 	}
 
-	// shadow the restricted data for students
-	courseTokenIdentifier := c.GetString("courseTokenIdentifier")
-
-	userRoles, exists := c.Get("userRoles")
-	if !exists {
-		log.Error("userRoles not found in context")
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
-		return
-	}
-
-	userRolesMap, ok := userRoles.(map[string]bool)
-	if !ok {
-		log.Error("invalid roles format in context")
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
-		return
-	}
-
-	if !hasRestrictedDataAccess(userRolesMap, courseTokenIdentifier) {
-		// Hide restricted data for unauthorized users.
+	if !permissionValidation.HasRestrictedDataAccess(c) {
 		coursePhase.RestrictedData = meta.MetaData{}
 	}
 
@@ -237,12 +218,6 @@ func (s *CoursePhaseService) getPrevPhaseDataByCoursePhaseID(c *gin.Context) {
 	}
 
 	c.IndentedJSON(http.StatusOK, coursePhaseData)
-}
-
-func hasRestrictedDataAccess(userRolesMap map[string]bool, courseTokenIdentifier string) bool {
-	return userRolesMap[permissionValidation.PromptAdmin] ||
-		userRolesMap[fmt.Sprintf("%s-%s", courseTokenIdentifier, permissionValidation.CourseLecturer)] ||
-		userRolesMap[fmt.Sprintf("%s-%s", courseTokenIdentifier, permissionValidation.CourseEditor)]
 }
 
 // getCoursePhaseParticipationStatusCounts godoc

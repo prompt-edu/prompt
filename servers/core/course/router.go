@@ -10,6 +10,7 @@ import (
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase"
+	"github.com/prompt-edu/prompt/servers/core/meta"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/utils"
 	log "github.com/sirupsen/logrus"
@@ -38,7 +39,7 @@ func setupCourseRouter(router *gin.RouterGroup, s *CourseService, authMiddleware
 	// Org roles only open the list, which the management console loads for every user; it holds no
 	// org courses yet, so a user without course roles gets an empty list.
 	course.GET("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent, permissionValidation.OrgAdmin, permissionValidation.OrgMember), s.getAllCourses)
-	course.GET("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getCourseByID)
+	course.GET("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent), s.getCourseByID)
 	course.POST("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), s.createCourse)
 	course.PUT("/:uuid/phase_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateCoursePhaseOrder)
 	course.GET("/:uuid/phase_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.getCoursePhaseGraph)
@@ -139,6 +140,10 @@ func (s *CourseService) getCourseByID(c *gin.Context) {
 		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get course"))
 		return
+	}
+
+	if !permissionValidation.HasRestrictedDataAccess(c) {
+		course.RestrictedData = meta.MetaData{}
 	}
 
 	c.IndentedJSON(http.StatusOK, course)

@@ -231,8 +231,10 @@ func AuthorizeNewCourseOrg(c *gin.Context, queries db.Queries, orgID *uuid.UUID,
 // @Param body body courseDTO.UpdateCourseOrg true "The org, or null"
 // @Success 204
 // @Failure 400 {object} utils.ErrorResponse
+// @Failure 403 {object} utils.ErrorResponse
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
+// @Security BearerAuth
 // @Router /courses/{uuid}/org [put]
 func (s *CourseService) updateCourseOrg(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))

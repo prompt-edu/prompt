@@ -3518,6 +3518,11 @@ const docTemplate = `{
         },
         "/courses/{uuid}/org": {
             "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Assign the course to an org, or remove it from its org with a null orgID. Only PROMPT admins can do this, so nobody claims a course for their org. The Admins of a course's org are Lecturer-equivalent on it.",
                 "consumes": [
                     "application/json"
@@ -3550,6 +3555,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/utils.ErrorResponse"
                         }

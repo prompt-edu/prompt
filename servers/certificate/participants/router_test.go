@@ -134,6 +134,13 @@ func (s *ParticipantsRouterTestSuite) TestGetStudentTeamName_UnknownStudent() {
 	assert.Empty(s.T(), teamName)
 }
 
+func (s *ParticipantsRouterTestSuite) TestGetCourseName_ReadsTheCourseOfThePhase() {
+	name, err := s.service.GetCourseName(s.suiteCtx, "Bearer mock-token", uuid.MustParse("10000000-0000-0000-0000-000000000001"))
+
+	s.Require().NoError(err)
+	s.Equal("Test Course", name)
+}
+
 func TestParticipantsRouterTestSuite(t *testing.T) {
 	suite.Run(t, new(ParticipantsRouterTestSuite))
 }

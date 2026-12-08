@@ -13,7 +13,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt/servers/certificate/config/configDTO"
 	db "github.com/prompt-edu/prompt/servers/certificate/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/certificate/participants"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -23,7 +22,7 @@ type templateProvider interface {
 }
 
 type courseInfoProvider interface {
-	GetCoursePhaseWithCourse(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (*participants.CoursePhaseWithCourse, error)
+	GetCourseName(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (string, error)
 	GetStudentTeamName(ctx context.Context, authHeader string, coursePhaseID, studentID uuid.UUID) (string, error)
 }
 
@@ -120,8 +119,7 @@ func (s *GeneratorService) GenerateCertificate(ctx context.Context, authHeader s
 		return nil, fmt.Errorf("no template configured: %w", err)
 	}
 
-	// Get course info
-	coursePhase, err := s.courses.GetCoursePhaseWithCourse(ctx, authHeader, coursePhaseID)
+	courseName, err := s.courses.GetCourseName(ctx, authHeader, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("Failed to get course info")
 		return nil, fmt.Errorf("failed to get course info: %w", err)
@@ -158,7 +156,7 @@ func (s *GeneratorService) GenerateCertificate(ctx context.Context, authHeader s
 	// Create certificate data
 	certData := CertificateData{
 		StudentName: fmt.Sprintf("%s %s", student.FirstName, student.LastName),
-		CourseName:  coursePhase.Course.Name,
+		CourseName:  courseName,
 		TeamName:    teamName,
 		Date:        certDate,
 	}

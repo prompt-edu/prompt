@@ -65,7 +65,7 @@ export function AdminPrivacyPage() {
             <PromptTable<AdminPrivacyDeletionRequest>
               data={allDeletionsQuery.data}
               columns={adminDeletionColumns}
-              actions={getAdminDeletionActions({ onReview: setReviewing })}
+              actions={getAdminDeletionActions({ onReview: setReviewing, queryClient })}
               onRowClick={(row) => {
                 if (row.status === DeletionRequestStatus.pending_approval) setReviewing(row)
               }}

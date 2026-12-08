@@ -706,6 +706,12 @@ const ROUTES: Route[] = [
     data: { decision: 'approve', note: '' },
   },
   {
+    name: 'privacy.retryDeletion',
+    run: () => coreApi.privacy.retryDeletion('request-1'),
+    method: 'post',
+    url: `${privacyPath}/admin/data-deletions/request-1/retry`,
+  },
+  {
     name: 'privacy.initiateDeletions',
     run: () => coreApi.privacy.initiateDeletions([STUDENT]),
     method: 'post',

@@ -19,17 +19,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeCore answers the two core routes the import reads: the participants with their application
-// answers, and the study program list.
+// fakeCore answers the core routes the import reads: the participants with their application
+// answers, the exported application questions and the study program list.
 type fakeCore struct {
 	mu            sync.Mutex
 	answers       map[uuid.UUID][][]map[string]any // per phase, the answers of each student
 	studyPrograms []map[string]string              // nil answers 404
+	questions     map[uuid.UUID][]map[string]any   // a phase without an entry answers 404
 	server        *httptest.Server
 }
 
 func newFakeCore() *fakeCore {
-	core := &fakeCore{answers: make(map[uuid.UUID][][]map[string]any)}
+	core := &fakeCore{answers: make(map[uuid.UUID][][]map[string]any), questions: make(map[uuid.UUID][]map[string]any)}
 	core.server = httptest.NewServer(http.HandlerFunc(core.handle))
 	return core
 }
@@ -38,6 +39,12 @@ func (f *fakeCore) setAnswers(coursePhaseID uuid.UUID, students ...[]map[string]
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.answers[coursePhaseID] = students
+}
+
+func (f *fakeCore) setQuestions(coursePhaseID uuid.UUID, questions ...map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.questions[coursePhaseID] = questions
 }
 
 func (f *fakeCore) setStudyPrograms(programs ...map[string]string) {
@@ -70,6 +77,8 @@ func (f *fakeCore) handle(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		writeJSON(w, map[string]any{"participations": participations, "resolutions": []any{}})
+	case len(parts) == 4 && parts[1] == "course_phases" && parts[3] == "exported_application_questions" && f.questions[uuid.MustParse(parts[2])] != nil:
+		writeJSON(w, map[string]any{"applicationCoursePhaseID": uuid.New(), "questions": f.questions[uuid.MustParse(parts[2])]})
 	case len(parts) == 2 && parts[1] == "study-programs" && f.studyPrograms != nil:
 		writeJSON(w, f.studyPrograms)
 	default:
@@ -88,6 +97,10 @@ func multiAnswer(key string, values ...string) map[string]any {
 		answer = append(answer, value)
 	}
 	return map[string]any{"key": key, "type": "multiselect", "answer": answer}
+}
+
+func question(title, questionType string, options ...string) map[string]any {
+	return map[string]any{"questionID": uuid.New(), "title": title, "type": questionType, "options": options}
 }
 
 func textAnswer(key, answer string) map[string]any {
@@ -384,6 +397,39 @@ func (suite *TeamServiceTestSuite) TestImportReportsEveryProblemAndWritesNothing
 	suite.Empty(suite.constraints(coursePhaseID))
 }
 
+func (suite *TeamServiceTestSuite) TestImportQuestionColumnsBeforeAnyStudent() {
+	coursePhaseID := uuid.New()
+	suite.core.setQuestions(coursePhaseID,
+		question("German proficiency", "multiselect", "A1/A2", "B1/B2", "C1/C2", "Native"),
+		question("Platform", "multiselect", "iOS", "Android"),
+		question("City", "text"),
+	)
+	csv := "name,question:German proficiency,question:German proficiency count,question:platform,question:city\n" +
+		"Apollo,B2,all,android,Munich\n"
+
+	result := suite.importCSV(coursePhaseID, csv, false)
+	suite.Require().Empty(result.Errors)
+	suite.Equal(3, result.Constraints)
+	suite.ElementsMatch([]string{
+		"column question:German proficiency: B2 counts as B1/B2 or better, the question asks for B1/B2",
+		"column question:city: no student has \"Munich\" yet",
+	}, messages(result.Warnings), "an option of the question needs no student who chose it")
+
+	var rules []string
+	for _, constraint := range suite.constraints(coursePhaseID) {
+		rules = append(rules, constraint.Operator+" "+constraint.AttributeValue)
+	}
+	suite.ElementsMatch([]string{"gte 4", "eq Android", "eq munich"}, rules)
+
+	result = suite.importCSV(coursePhaseID, "name,question:Motivation\nHermes,x\n", true)
+	suite.Equal([]teamDTO.TeamImportError{
+		{Line: 1, Message: "column question:Motivation: the application exports no question with this title to this phase. Valid titles are City, German proficiency, Platform"},
+	}, result.Errors)
+
+	result = suite.importCSV(coursePhaseID, "name,question:Platform\nHermes,Androd\n", true)
+	suite.Equal([]string{"column question:Platform: \"Androd\" is not a value of Platform. Valid values are Android, iOS"}, messages(result.Errors))
+}
+
 func (suite *TeamServiceTestSuite) TestImportHeaderProblems() {
 	coursePhaseID := uuid.New()
 	suite.createSkill(coursePhaseID, "Python")
@@ -391,7 +437,7 @@ func (suite *TeamServiceTestSuite) TestImportHeaderProblems() {
 	suite.Equal([]teamDTO.TeamImportError{
 		{Line: 1, Message: "column country_list count: a country list takes no count, it allows no member from the list"},
 		{Line: 1, Message: "column gender count has no column it counts"},
-		{Line: 1, Message: "column question:unknown: no student of this phase answered a question with this title yet. Import it once the students are in the phase"},
+		{Line: 1, Message: "column question:unknown: the application exports no question with this title to this phase"},
 		{Line: 1, Message: "column skill:rust: the survey has no skill \"rust\". Valid skills are Python"},
 		{Line: 1, Message: "column ~name: name takes no ~ and no count column"},
 		{Line: 1, Message: "the header needs a name column"},

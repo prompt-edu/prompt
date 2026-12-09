@@ -173,7 +173,7 @@ func TestTextAnswersAreCategoriesWithoutLongValues(t *testing.T) {
 		applicant(textAnswer("city", " Munich "), textAnswer("motivation", long)),
 		applicant(textAnswer("city", "MUNICH"), textAnswer("motivation", "Fun")),
 		applicant(textAnswer("city", "Berlin"), textAnswer("motivation", "  ")),
-	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil, nil)
 
 	city := attributeOf(t, catalog, "answer:city")
 	assert.Equal(t, "category", city.Type)
@@ -195,7 +195,7 @@ func TestLanguageQuestionsInPairs(t *testing.T) {
 		applicant(choices("german", "A1/A2", "C1/C2")),
 		applicant(choices("german")),
 		applicant(choices("tools", "B1/B2", "Docker")),
-	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil, nil)
 
 	german := attributeOf(t, catalog, "answer:german")
 	assert.Equal(t, "language", german.Type)
@@ -225,7 +225,7 @@ func TestLanguageQuestionsInSingleLevels(t *testing.T) {
 		applicant(choices("english", "B2")),
 		applicant(choices("english", "Mother tongue")),
 		applicant(choices("english", "a1")),
-	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil, nil)
 
 	english := attributeOf(t, catalog, "answer:english")
 	assert.Equal(t, "language", english.Type)
@@ -246,7 +246,7 @@ func TestStudyProgramsMapToTheCentralList(t *testing.T) {
 	}
 	participations := []promptTypes.CoursePhaseParticipationWithStudent{participation(" IN "), participation("information SYSTEMS"), participation("Physics"), participation("")}
 
-	students, catalog, _ := buildStudents(participations, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, names)
+	students, catalog, _ := buildStudents(participations, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, names, nil)
 	assert.Equal(t, []string{"Informatics"}, students[0].Attributes[keyStudyProgram])
 	assert.Equal(t, "Informatics", *students[0].StudyProgram)
 	assert.Equal(t, []string{"Information Systems"}, students[1].Attributes[keyStudyProgram])
@@ -254,7 +254,7 @@ func TestStudyProgramsMapToTheCentralList(t *testing.T) {
 	assert.Nil(t, students[3].StudyProgram, "no study program stays empty")
 	assert.Len(t, attributeOf(t, catalog, keyStudyProgram).Values, 3)
 
-	raw, _, _ := buildStudents(participations, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+	raw, _, _ := buildStudents(participations, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil, nil)
 	assert.Equal(t, []string{"Physics"}, raw[2].Attributes[keyStudyProgram], "without the list the students keep their values")
 }
 
@@ -268,7 +268,7 @@ func TestQuestionIDsReplaceAccessKeys(t *testing.T) {
 	students, catalog, renames := buildStudents([]promptTypes.CoursePhaseParticipationWithStudent{
 		applicant(withID(choices("german", "B1/B2"), german), withID(textAnswer("motivation", "Fun"), motivation), withID(textAnswer("dup", "x"), uuid.New())),
 		applicant(withID(choices("german", "Native"), german), withID(textAnswer("dup", "y"), other)),
-	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil)
+	}, db.MatchingConfig{LevelSource: levelSourceNone}, nil, nil, nil, nil, nil)
 
 	assert.Equal(t, map[string]string{
 		"answer:german":     "answer:" + german.String(),
@@ -278,10 +278,38 @@ func TestQuestionIDsReplaceAccessKeys(t *testing.T) {
 	assert.Equal(t, []string{"7"}, students[1].Attributes["answer:"+german.String()])
 }
 
+func TestExportedQuestionsAreAttributesBeforeAnyAnswer(t *testing.T) {
+	city, german, platform := uuid.New(), uuid.New(), uuid.New()
+	questions := []exportedQuestion{
+		{QuestionID: city, Title: "City", Type: "text", Options: []string{}},
+		{QuestionID: german, Title: "German", Type: "multiselect", Options: []string{"A1/A2", "B1/B2", "C1/C2", "Native"}},
+		{QuestionID: platform, Title: "Platform", Type: "multiselect", Options: []string{"iOS", "Android"}},
+		{QuestionID: uuid.New(), Type: "text"},
+	}
+	config := db.MatchingConfig{LevelSource: levelSourceNone}
+	_, catalog, _ := buildStudents(nil, config, nil, nil, nil, nil, questions)
+
+	assert.Len(t, catalog, 4, "team size and the three questions with a title")
+	assert.Equal(t, matchingDTO.AttributeDef{Key: "answer:" + city.String(), Label: "City", Type: "category", Source: "application", Values: []matchingDTO.AttributeValue{}},
+		attributeOf(t, catalog, "answer:"+city.String()))
+	language := attributeOf(t, catalog, "answer:"+german.String())
+	assert.Equal(t, "language", language.Type, "the options tell a language question without any answer")
+	assert.Equal(t, []matchingDTO.AttributeValue{{Value: "2", Label: "A1/A2"}, {Value: "4", Label: "B1/B2"}, {Value: "6", Label: "C1/C2"}, {Value: "7", Label: "Native"}}, language.Values)
+	assert.Equal(t, []matchingDTO.AttributeValue{{Value: "Android", Label: "Android"}, {Value: "iOS", Label: "iOS"}},
+		attributeOf(t, catalog, "answer:"+platform.String()).Values)
+
+	answer := choices("platform", "iOS")
+	answer["questionID"], answer["title"] = platform.String(), "Platform"
+	students, catalog, _ := buildStudents([]promptTypes.CoursePhaseParticipationWithStudent{applicant(answer)}, config, nil, nil, nil, nil, questions)
+	assert.Equal(t, []matchingDTO.AttributeValue{{Value: "Android", Label: "Android"}, {Value: "iOS", Label: "iOS", Count: 1}},
+		attributeOf(t, catalog, "answer:"+platform.String()).Values, "an option nobody chose stays listed")
+	assert.Equal(t, []string{}, students[0].Attributes["answer:"+city.String()])
+}
+
 func TestCatalogOffersEveryLevelBeforeAnyAnswer(t *testing.T) {
 	swift := db.Skill{ID: uuid.New(), Name: "Swift"}
 	config := db.MatchingConfig{SurveyEnabled: true, SkillsEnabled: true, LevelSource: levelSourceNone}
-	_, catalog, _ := buildStudents(nil, config, []db.Skill{swift}, nil, nil, nil)
+	_, catalog, _ := buildStudents(nil, config, []db.Skill{swift}, nil, nil, nil, nil)
 
 	keys := make([]string, 0, len(catalog))
 	for _, def := range catalog {

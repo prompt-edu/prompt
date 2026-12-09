@@ -30,12 +30,13 @@ type fakeCore struct {
 	passStatus    []passStatusUpdate
 	failingEmails map[string]bool
 	rejectMails   bool
-	studyPrograms []studyProgram // nil answers 404
+	studyPrograms []studyProgram                   // nil answers 404
+	questions     map[uuid.UUID][]exportedQuestion // a phase without an entry answers 404
 	server        *httptest.Server
 }
 
 func newFakeCore(t *testing.T) *fakeCore {
-	core := &fakeCore{participants: make(map[uuid.UUID][]fakeParticipant), failingEmails: make(map[string]bool)}
+	core := &fakeCore{participants: make(map[uuid.UUID][]fakeParticipant), failingEmails: make(map[string]bool), questions: make(map[uuid.UUID][]exportedQuestion)}
 	core.server = httptest.NewServer(http.HandlerFunc(core.handle))
 	t.Cleanup(core.server.Close)
 	return core
@@ -74,6 +75,12 @@ func (f *fakeCore) setStudyPrograms(programs ...studyProgram) {
 	f.studyPrograms = programs
 }
 
+func (f *fakeCore) setQuestions(coursePhaseID uuid.UUID, questions ...exportedQuestion) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.questions[coursePhaseID] = questions
+}
+
 func (f *fakeCore) handle(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -102,6 +109,13 @@ func (f *fakeCore) handle(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		writeJSON(w, map[string]any{"participations": participations, "resolutions": []any{}})
+	case r.Method == http.MethodGet && len(parts) == 4 && parts[1] == "course_phases" && parts[3] == "exported_application_questions":
+		questions, ok := f.questions[uuid.MustParse(parts[2])]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSON(w, map[string]any{"applicationCoursePhaseID": uuid.New(), "questions": questions})
 	case r.Method == http.MethodGet && len(parts) == 2 && parts[1] == "study-programs":
 		if f.studyPrograms == nil {
 			http.NotFound(w, r)

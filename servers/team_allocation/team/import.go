@@ -613,18 +613,23 @@ func newGroup(raw, base string, soft bool, ic *importContext) (*importGroup, err
 			return nil, err
 		}
 		var matches []matchingDTO.AttributeDef
+		var titles []string
 		for _, attribute := range catalog.Attributes {
-			if attribute.Source == "application" && normalize(attribute.Label) == title {
+			if !strings.HasPrefix(attribute.Key, matching.AnswerKeyPrefix) {
+				continue
+			}
+			titles = append(titles, attribute.Label)
+			if normalize(attribute.Label) == title {
 				matches = append(matches, attribute)
 			}
 		}
 		switch len(matches) {
 		case 0:
-			return nil, lineErrorf(1, "column %s: no student of this phase answered a question with this title yet. Import it once the students are in the phase", group.header)
+			return nil, lineErrorf(1, "column %s: the application exports no question with this title to this phase%s", group.header, validList("titles", titles))
 		case 1:
 			group.attribute = matches[0]
-			// Answers come from the students, a language scale has fixed steps
-			group.open = matches[0].Type != "language"
+			// A text answer can be anything, the options of a question and a language scale are fixed
+			group.open = matches[0].Type == "category"
 			return group, nil
 		default:
 			return nil, lineErrorf(1, "column %s: several questions have this title", group.header)

@@ -192,6 +192,28 @@ func (suite *MatchingServiceTestSuite) TestConstraintsRejectTeamsOfOtherPhasesAn
 	suite.ErrorIs(suite.service.DeleteConstraint(suite.ctx, p.id, created.ID), ErrNotFound)
 }
 
+func (suite *MatchingServiceTestSuite) TestConstraintOnAQuestionNobodyAnsweredYet() {
+	p := suite.newPhase(1, 0)
+	questionID := uuid.New()
+	min := 1
+	input := matchingDTO.ConstraintInput{
+		TeamIDs: []uuid.UUID{p.teams[0]}, AttributeKey: AnswerKeyPrefix + questionID.String(), Operator: "gte", Value: "4",
+		Min: &min, Hard: true, Weight: 10, Origin: matchingDTO.OriginProject, Active: true,
+	}
+	_, err := suite.service.CreateConstraint(suite.ctx, testAuthHeader, p.id, input)
+	suite.ErrorIs(err, ErrInvalidInput, "core lists no such question")
+
+	suite.core.setQuestions(p.id, exportedQuestion{QuestionID: questionID, Title: "German", Type: "multiselect", Options: []string{"A1/A2", "B1/B2", "C1/C2", "Native"}})
+	_, err = suite.service.CreateConstraint(suite.ctx, testAuthHeader, p.id, input)
+	suite.Require().NoError(err)
+
+	config, err := suite.service.GetConfig(suite.ctx, p.id)
+	suite.Require().NoError(err)
+	_, attributes, err := suite.service.loadStudents(suite.ctx, testAuthHeader, p.id, config)
+	suite.Require().NoError(err)
+	suite.Equal("German at least B1/B2", ruleLabel(attributes, input.AttributeKey, "gte", "4"))
+}
+
 func (suite *MatchingServiceTestSuite) TestAttributeKeyValidatorKnowsThePhaseSkills() {
 	p := suite.newPhase(0, 0)
 	skillID := uuid.New()

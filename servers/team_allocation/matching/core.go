@@ -63,6 +63,30 @@ func (c coreClient) studyPrograms(authHeader string) ([]studyProgram, error) {
 	return programs, json.Unmarshal(data, &programs)
 }
 
+type exportedQuestion struct {
+	QuestionID uuid.UUID `json:"questionID"`
+	Title      string    `json:"title"`
+	Type       string    `json:"type"`
+	Options    []string  `json:"options"`
+}
+
+// exportedQuestions reads the application questions whose answers reach the phase, with the
+// answer options of the multi-select ones.
+func (c coreClient) exportedQuestions(authHeader string, coursePhaseID uuid.UUID) ([]exportedQuestion, error) {
+	endpoint, err := url.JoinPath(c.baseURL, "api/course_phases", coursePhaseID.String(), "exported_application_questions")
+	if err != nil {
+		return nil, err
+	}
+	data, err := promptSDK.FetchJSON(endpoint, authHeader)
+	if err != nil {
+		return nil, err
+	}
+	var exported struct {
+		Questions []exportedQuestion `json:"questions"`
+	}
+	return exported.Questions, json.Unmarshal(data, &exported)
+}
+
 type manualMailRequest struct {
 	Subject                         string      `json:"subject"`
 	Content                         string      `json:"content"`

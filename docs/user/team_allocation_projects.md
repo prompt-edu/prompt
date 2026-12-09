@@ -106,7 +106,8 @@ A constraint column names an attribute. Its cell says which members count. An op
   - `= B2` means "exactly".
 - Values ignore case. A value the attribute does not have is an error, and the message lists the valid values.
   - Answers to text questions and devices come from the students, so a value no student has yet is only a warning.
-- A `question:` column needs students in the phase who answered the question, because PROMPT learns the questions from their answers. Import such columns once the students are in the phase.
+- A `question:` column works before any student is in the phase. PROMPT reads the exported questions and their answer options from the application phase.
+  - The question needs **Accessible for Other Phases** in the application, and the Team Allocation phase needs the application answers as an input in the course configurator.
 - Language steps are compared at the granularity of the question. When the application asks for pairs, `B2` means "B1/B2 or better", and the check says so.
 
 **Count in the column `<attribute> count`**

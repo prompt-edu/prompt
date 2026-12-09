@@ -53,8 +53,9 @@ var genderLabels = map[string]string{
 	"male": "Male", "female": "Female", "diverse": "Diverse", "prefer_not_to_say": "Prefer not to say",
 }
 
-// loadStudents reads the phase's participants from core (with the data of earlier phases) and the
-// survey answers, and turns them into matching students and the attribute catalog.
+// loadStudents reads the phase's participants from core (with the data of earlier phases), the
+// exported application questions and the survey answers, and turns them into matching students and
+// the attribute catalog.
 func (s *MatchingService) loadStudents(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, config db.MatchingConfig) ([]matchingDTO.MatchingStudent, []matchingDTO.AttributeDef, error) {
 	participations, err := s.core.participationsWithResolutions(authHeader, coursePhaseID)
 	if err != nil {
@@ -72,7 +73,11 @@ func (s *MatchingService) loadStudents(ctx context.Context, authHeader string, c
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not load the skill responses: %w", err)
 	}
-	students, attributes, renames := buildStudents(participations, config, skills, preferences, skillResponses, s.studyProgramNames(authHeader))
+	questions, err := s.core.exportedQuestions(authHeader, coursePhaseID)
+	if err != nil {
+		log.WithError(err).Warn("could not load the exported application questions, listing only the answered ones")
+	}
+	students, attributes, renames := buildStudents(participations, config, skills, preferences, skillResponses, s.studyProgramNames(authHeader), questions)
 	if err := s.moveAnswerKeys(ctx, coursePhaseID, renames); err != nil {
 		return nil, nil, err
 	}
@@ -204,9 +209,9 @@ func (a *attributeCollector) catalog() []matchingDTO.AttributeDef {
 			return values[i].Label < values[j].Label
 		})
 		def.Values = values
-		// Keys exist when data exists, except team size and levels: a project can ask for a skill level
-		// before any student answered the survey.
-		if len(a.counts[key]) > 0 || key == keyTeamSize || def.Type == "level" {
+		// Keys exist when data exists, except team size, levels and application questions: a project can
+		// ask for a skill level or an answer before any student gave one.
+		if len(a.counts[key]) > 0 || key == keyTeamSize || def.Type == "level" || def.Source == "application" {
 			defs = append(defs, *def)
 		}
 	}
@@ -227,7 +232,8 @@ func attributeOrder(def matchingDTO.AttributeDef) string {
 }
 
 // buildStudents also returns the answer keys to move from access keys to question ids. Without
-// studyPrograms the students keep their own study program values.
+// studyPrograms the students keep their own study program values. The questions put the exported
+// application questions into the catalog before any student answered them.
 func buildStudents(
 	participations []promptTypes.CoursePhaseParticipationWithStudent,
 	config db.MatchingConfig,
@@ -235,6 +241,7 @@ func buildStudents(
 	preferences []db.StudentTeamPreferenceResponse,
 	skillResponses []db.StudentSkillResponse,
 	studyPrograms map[string]string,
+	questions []exportedQuestion,
 ) ([]matchingDTO.MatchingStudent, []matchingDTO.AttributeDef, map[string]string) {
 	collector := newAttributeCollector()
 	collector.define(keyGender, "Gender", "category", "profile")
@@ -257,6 +264,9 @@ func buildStudents(
 		for _, skill := range skills {
 			collector.define(SkillKeyPrefix+skill.ID.String(), skill.Name, "level", "survey")
 		}
+	}
+	for _, question := range questions {
+		collector.defineQuestion(question)
 	}
 
 	preferencesByStudent := make(map[uuid.UUID][]matchingDTO.TeamPreference)
@@ -379,6 +389,24 @@ func addApplicationAnswers(collector *attributeCollector, student *matchingDTO.M
 		collector.define(key, title, "category", "application")
 		// Matching compares the lower case form, so "Munich" and "munich" are one value.
 		collector.add(student, key, strings.ToLower(value), value)
+	}
+}
+
+// defineQuestion adds an exported application question with the options core lists for it, so it
+// is a catalog attribute before any student answered it.
+func (a *attributeCollector) defineQuestion(question exportedQuestion) {
+	// A question without a title takes its label from the access key of its answers
+	if question.Title == "" {
+		return
+	}
+	key := AnswerKeyPrefix + question.QuestionID.String()
+	if question.Type != "multiselect" {
+		a.define(key, question.Title, "category", "application")
+		return
+	}
+	a.define(key, question.Title, "multi", "application")
+	for _, option := range question.Options {
+		a.counts[key][option], a.labels[key][option] = 0, option
 	}
 }
 

@@ -12,6 +12,8 @@ type ExportedApplicationQuestion struct {
 	Title      string    `json:"title"`
 	Type       string    `json:"type" enums:"text,multiselect"`
 	OrderNum   int32     `json:"orderNum"`
+	// Options are the answer options of a multiselect question, empty for a text question.
+	Options []string `json:"options"`
 }
 
 // ExportedApplicationQuestions lists the application questions a phase can read answers from.
@@ -30,6 +32,7 @@ func GetExportedApplicationQuestionsDTO(applicationCoursePhaseID *uuid.UUID, que
 			Title:      question.Title,
 			Type:       question.QuestionType,
 			OrderNum:   question.OrderNum,
+			Options:    question.Options,
 		})
 	}
 

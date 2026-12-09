@@ -401,11 +401,12 @@ JOIN application_question_multi_select aqms ON aams.application_question_id = aq
 WHERE aams.course_participation_id = ANY($1::uuid[]);
 
 -- name: GetExportedApplicationQuestionsForCoursePhase :many
--- Questions of this phase that are exported to later phases, in display order. The
--- exported predicate lives here so it stays in sync with the applicationAnswers
--- projection in course_phase_participation.sql.
+-- Questions of this phase that are exported to later phases, in display order, with the
+-- answer options of a multi-select question. The exported predicate lives here so it stays
+-- in sync with the applicationAnswers projection in course_phase_participation.sql.
 SELECT aqt.id, aqt.access_key::text AS access_key, COALESCE(aqt.title, '')::text AS title,
-       COALESCE(aqt.order_num, 0)::int AS order_num, 'text'::text AS question_type
+       COALESCE(aqt.order_num, 0)::int AS order_num, 'text'::text AS question_type,
+       '{}'::text[] AS options
 FROM application_question_text aqt
 WHERE aqt.course_phase_id = $1
   AND aqt.accessible_for_other_phases = true
@@ -413,7 +414,8 @@ WHERE aqt.course_phase_id = $1
   AND aqt.access_key <> ''
 UNION ALL
 SELECT aqms.id, aqms.access_key::text AS access_key, COALESCE(aqms.title, '')::text AS title,
-       COALESCE(aqms.order_num, 0)::int AS order_num, 'multiselect'::text AS question_type
+       COALESCE(aqms.order_num, 0)::int AS order_num, 'multiselect'::text AS question_type,
+       COALESCE(aqms.options, '{}')::text[] AS options
 FROM application_question_multi_select aqms
 WHERE aqms.course_phase_id = $1
   AND aqms.accessible_for_other_phases = true

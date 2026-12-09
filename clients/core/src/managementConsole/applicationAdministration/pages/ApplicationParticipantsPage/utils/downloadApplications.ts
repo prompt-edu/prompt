@@ -2,6 +2,7 @@ import type { ApplicationQuestionFileUpload } from '@core/interfaces/application
 import type { ApplicationQuestionMultiSelect } from '@core/interfaces/application/applicationQuestion/applicationQuestionMultiSelect'
 import type { ApplicationQuestionText } from '@core/interfaces/application/applicationQuestion/applicationQuestionText'
 import type { GetApplication } from '@core/interfaces/application/getApplication'
+import { csvCell } from '@tumaet/prompt-ui-components'
 import { saveAs } from 'file-saver'
 import type { AdditionalScore } from '../../../interfaces/additionalScore/additionalScore'
 import type { ApplicationParticipation } from '../../../interfaces/applicationParticipation'
@@ -115,9 +116,9 @@ export const buildApplicationCsvContent = (
     }))
 
   const csvColumns = [...baseColumns, ...additionalScoreColumns, ...questionColumns]
-  const stringifiedHeaders = csvColumns.map((column) => JSON.stringify(column.header))
+  const stringifiedHeaders = csvColumns.map((column) => csvCell(column.header))
   const csvRows = data.map((row) =>
-    csvColumns.map((column) => JSON.stringify(column.getValue(row) ?? '')).join(';'),
+    csvColumns.map((column) => csvCell(column.getValue(row) ?? '')).join(';'),
   )
 
   return [stringifiedHeaders.join(';'), ...csvRows].join('\n')

@@ -32,6 +32,10 @@ type CoursePhaseConfig struct {
 	GradingSheetVisible          bool      `json:"gradingSheetVisible"`
 	TutorDisplayName             string    `json:"tutorDisplayName"`
 	IndependentAssessmentEnabled bool      `json:"independentAssessmentEnabled"`
+	// Set by the config endpoint, not stored: whether AI is switched on for this deployment.
+	AIEnabled bool `json:"aiEnabled"`
+	// Set by the config endpoint, not stored: whether the course phase has a Logos key.
+	AIProviderKeyConfigured bool `json:"aiProviderKeyConfigured"`
 }
 
 func MapDBCoursePhaseConfigToDTOCoursePhaseConfig(dbConfig db.CoursePhaseConfig) CoursePhaseConfig {

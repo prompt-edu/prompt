@@ -612,11 +612,9 @@ func newGroup(raw, base string, soft bool, ic *importContext) (*importGroup, err
 		if err != nil {
 			return nil, err
 		}
-		// Core exports only the access key of most questions, so that works as well as the title
 		var matches []matchingDTO.AttributeDef
 		for _, attribute := range catalog.Attributes {
-			accessKey := normalize(strings.TrimPrefix(attribute.Key, matching.AnswerKeyPrefix))
-			if attribute.Source == "application" && (normalize(attribute.Label) == title || accessKey == title) {
+			if attribute.Source == "application" && normalize(attribute.Label) == title {
 				matches = append(matches, attribute)
 			}
 		}

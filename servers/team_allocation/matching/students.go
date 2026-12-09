@@ -119,7 +119,7 @@ func canonicalStudyProgram(names map[string]string, value string) string {
 }
 
 // moveAnswerKeys points stored constraints and card attributes that name a question by its access
-// key at the question's id, once core sends both.
+// key at the question's id, when core sends both.
 func (s *MatchingService) moveAnswerKeys(ctx context.Context, coursePhaseID uuid.UUID, renames map[string]string) error {
 	if len(renames) == 0 {
 		return nil
@@ -382,8 +382,9 @@ func addApplicationAnswers(collector *attributeCollector, student *matchingDTO.M
 	}
 }
 
-// answerAttribute returns the key and label of an application question. Core exports only the
-// access key today; the id wins once core sends it, and the pair is kept to move stored keys over.
+// answerAttribute returns the key and label of an application question. The question id is the
+// reference. An answer from a core that exports no id falls back to the access key, and the pair is
+// kept to move stored keys over.
 func (a *attributeCollector) answerAttribute(questionID uuid.UUID, accessKey, title string) (string, string) {
 	ref := accessKey
 	if questionID != uuid.Nil {

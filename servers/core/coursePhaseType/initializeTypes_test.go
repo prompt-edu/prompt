@@ -205,7 +205,7 @@ func TestOnlyTeamAllocationInputsAreOptional(t *testing.T) {
 		assert.False(t, input.Optional, name)
 	}
 
-	// put Team Allocation back to what the init created before migration 0036
+	// put Team Allocation back to what the init created before migration 0037
 	phaseType, err := testDB.Queries.GetCoursePhaseTypeByName(ctx, "Team Allocation")
 	require.NoError(t, err)
 	_, err = testDB.Conn.Exec(ctx, "UPDATE course_phase_type_participation_required_input_dto SET optional = false WHERE course_phase_type_id = $1", phaseType.ID)
@@ -213,7 +213,7 @@ func TestOnlyTeamAllocationInputsAreOptional(t *testing.T) {
 	_, err = testDB.Conn.Exec(ctx, "DELETE FROM course_phase_type_participation_required_input_dto WHERE course_phase_type_id = $1 AND dto_name = 'score'", phaseType.ID)
 	require.NoError(t, err)
 
-	migration, err := os.ReadFile("../db/migration/0036_team_allocation_optional_inputs.up.sql")
+	migration, err := os.ReadFile("../db/migration/0037_team_allocation_optional_inputs.up.sql")
 	require.NoError(t, err)
 	_, err = testDB.Conn.Exec(ctx, string(migration))
 	require.NoError(t, err)

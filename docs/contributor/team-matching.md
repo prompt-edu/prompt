@@ -16,7 +16,7 @@ The Team Allocation phase matches students to teams natively. The Go service `se
 | `servers/team_allocation/caller/` | Who calls a route, from the token user: `IsStudentOnly` (student views show the published state) and the name recorded for changes by hand |
 | `servers/team_allocation/team/import.go` | CSV import of teams, sizes, and project constraints |
 | `servers/team_allocation/db/migration/0012_native_matching.up.sql` | Schema and TEASE data migration |
-| `servers/core/db/migration/0036_team_allocation_optional_inputs.up.sql` | Optional phase inputs in core |
+| `servers/core/db/migration/0037_team_allocation_optional_inputs.up.sql` | Optional phase inputs in core |
 | `clients/team_allocation_component/src/team_allocation/pages/` | `TeamAllocationParticipantsPage`, `Matching`, `Statistics`, `Settings`, `StudentSurvey` |
 | `clients/core/src/provide/PhaseStudentDetails.tsx` | Exposed through `core/provide`, used by the student detail dialog. `StudentNotesAndHistory` takes an optional `currentCourseId` that leaves the current course out of the history and hides the history when nothing else remains |
 
@@ -45,7 +45,7 @@ All tables live in the team allocation database.
 
 The attribute catalog is not stored. The service computes it per phase from core participations (student profile, `applicationAnswers`, `devices`, `scoreLevel`, `score`) and the survey. Keys are `gender`, `nationality`, `studyProgram`, `studyDegree`, `semester`, `device`, `level`, `skill:<id>`, `answer:<ref>`, and the special key `teamSize`. A key shows up once a student has a value, except `teamSize` and the level keys (`level` unless the level source is `none`, and `skill:<id>` while the survey asks for skills): they always list all five levels, so a project can ask for "Swift at least Good" before the survey runs. Diagnosis messages name a constraint with the same labels as the client.
 
-- **Application answers**: `answer:<ref>` uses the question id once core sends it (#2459), otherwise the access key. When core sends both, loading the catalog rewrites the phase's constraints and `card_attributes` from `answer:<key>` to `answer:<id>` in one statement. An access key that names two questions stays as it is.
+- **Application answers**: `answer:<ref>` uses the question id. An answer that core exports without an id falls back to the access key. When core sends both, loading the catalog rewrites the phase's constraints and `card_attributes` from `answer:<key>` to `answer:<id>` in one statement. An access key that names two questions stays as it is.
 - **Text answers** are `category` attributes. The value is the trimmed answer in lower case, the label is the first spelling. Values over 100 characters stay on the student but are not listed in the catalog.
 - **Language questions**: a multi-select question whose chosen options all lie on the language scale (ignoring case) becomes type `language` without any configuration. The scale has 7 steps, A1=1 to C2=6 and Native=7 ("Mother tongue" and "Muttersprache" too). PROMPT asks in pairs, and a pair counts as its upper step (A1/A2=2, B1/B2=4, C1/C2=6). A student gets the highest step they chose, and the catalog lists every step of the question's form, so `gte` and `lte` work as for levels. `LanguageThreshold` maps a level like `B1` to the step to compare with (4 for a question in pairs).
 - **Study programs** map to core's central list (`GET /api/study-programs`) by name or short name, ignoring case and surrounding spaces. Anything else becomes `Other`. When core does not answer or lists no programs, the students keep their own values.
@@ -54,7 +54,7 @@ A student matches a constraint as follows: `eq` needs one equal value, `neq` nee
 
 The value lists live under `/matching/value-lists` (`GET`, `POST`, `PUT /:valueListID`, `DELETE /:valueListID`) with the roles of the constraint routes. New values of a list that a constraint uses count as a constraint change. Deleting a used list answers 409 with `code: in_use` and a message naming the projects. The workspace carries `valueLists`, because the client mirrors `Matches`.
 
-The CSV import of projects (`POST /team/import`, `?dryRun=true` for the check) follows the format in `docs/user/team_allocation_projects.md`. `team/import.go` resolves every column against the skills, the value lists and, only when a column needs it, `MatchingService.ImportCatalog` (the catalog plus core's study programs). Each constraint goes through `ValidateConstraintInput` like one from the dialog and is stored with `source = import`. A problem with the file is a `lineError` and lands in `errors` or `warnings` with its line; any other error (database, core) fails the request. Values of open attributes (devices, text answers) may be unknown with a warning, values of closed ones must exist. `question:` matches the label or the access key, since core sends titles only once #2459 is in.
+The CSV import of projects (`POST /team/import`, `?dryRun=true` for the check) follows the format in `docs/user/team_allocation_projects.md`. `team/import.go` resolves every column against the skills, the value lists and, only when a column needs it, `MatchingService.ImportCatalog` (the catalog plus core's study programs). Each constraint goes through `ValidateConstraintInput` like one from the dialog and is stored with `source = import`. A problem with the file is a `lineError` and lands in `errors` or `warnings` with its line; any other error (database, core) fails the request. Values of open attributes (devices, text answers) may be unknown with a warning, values of closed ones must exist. `question:` matches the label, which is the question's title.
 
 ## Engine
 
@@ -109,7 +109,7 @@ States: `running`, then `done`, `failed`, or `cancelled`, then `applied` or `dis
 
 ## Core Changes
 
-- Migration `0036` makes the Team Allocation inputs `applicationAnswers`, `devices`, and `scoreLevel` optional and adds an optional `score`. Core skips descriptor inserts when the phase type row exists, so the migration updates the rows. A fresh database gets the same rows from `initTeamAllocation`, which inserts them as optional.
+- Migration `0037` makes the Team Allocation inputs `applicationAnswers`, `devices`, and `scoreLevel` optional and adds an optional `score`. Core skips descriptor inserts when the phase type row exists, so the migration updates the rows. A fresh database gets the same rows from `initTeamAllocation`, which inserts them as optional.
 - `core/provide` exposes `PhaseStudentDetails` next to `StudentNotesAndHistory`. It renders the detail components of the student's earlier phases.
 
 ## Copy, Privacy, and Deletion

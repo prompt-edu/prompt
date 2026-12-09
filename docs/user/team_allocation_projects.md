@@ -96,7 +96,7 @@ A constraint column names an attribute. Its cell says which members count. An op
 | `device` | Devices from the intro course | A device name, for example `MacBook` |
 | `level` | Level of the phase | `Very bad` to `Very good`, or `1` to `5` |
 | `skill:<skill name>` | Survey skill | `Very bad` to `Very good`, or `1` to `5` |
-| `question:<question title>` | Exported application question, by its title or its access key | One answer option, for language questions a step `A1` to `C2` or `Native` |
+| `question:<question title>` | Exported application question, by its title | One answer option, for language questions a step `A1` to `C2` or `Native` |
 
 **Values in the cell**
 

@@ -15,6 +15,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
+	"github.com/prompt-edu/prompt/servers/assessment/utils"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -59,6 +60,14 @@ func (s *CoursePhaseConfigService) getCoursePhaseConfig(c *gin.Context) {
 	config, err := s.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
 		tracing.SetRequestError(c, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
+		return
+	}
+
+	config.AIEnabled = utils.AIEnabled()
+	config.AIProviderKeyConfigured, err = s.queries.AIProviderKeyExists(c, coursePhaseID)
+	if err != nil {
+		log.WithError(err).Error("Failed to check the AI provider key of the course phase")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
 		return
 	}

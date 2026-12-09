@@ -200,6 +200,18 @@ that data first, in this order:
 3. Delete the action items
 4. Clear the category comments (saving an empty comment is enough)
 
+#### Logos Key for AI Features
+
+When AI is enabled for your PROMPT instance, the **Settings** page has an **AI Features** card. AI
+features of the phase call the model through Logos, the TUM AET gateway, with a key that belongs to
+this phase. Paste the key and click **Save Key**. Without a key, the phase shows no AI features.
+
+- Only course lecturers and admins see the card and can set, replace or remove the key
+- The key is stored encrypted and is never shown again. The card shows its last four characters,
+  who set it and when
+- Logos meters usage per key. To give several phases a shared budget, enter the same key in each
+- Copying a course does not copy the key, and deleting the phase deletes it
+
 ---
 
 ## 🏗️ Creating and Editing Assessment Schemas

@@ -41,6 +41,13 @@ export const assessmentCache = {
   coursePhaseConfigChanged: (queryClient: QueryClient, phaseId: Id): void =>
     invalidate(queryClient, [assessmentKeys.coursePhaseConfig(phaseId), ...categoryKeys(phaseId)]),
 
+  // The config reports whether the phase has a key, so it changes with the key
+  aiProviderKeyChanged: (queryClient: QueryClient, phaseId: Id): void =>
+    invalidate(queryClient, [
+      assessmentKeys.aiProviderKey(phaseId),
+      assessmentKeys.coursePhaseConfig(phaseId),
+    ]),
+
   resultsReleaseChanged: (queryClient: QueryClient, phaseId: Id): void =>
     invalidate(queryClient, [assessmentKeys.coursePhaseConfig(phaseId)]),
 

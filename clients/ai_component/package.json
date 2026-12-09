@@ -12,9 +12,9 @@
     "check-performance": "rspack --mode=production --env NODE_ENV=production --env BUNDLE_SIZE=true"
   },
   "devDependencies": {
-    "@rspack/cli": "^2.3.4",
-    "@rspack/core": "^2.3.4",
-    "openai": "^7.65.0"
+    "@rspack/cli": "^2.3.5",
+    "@rspack/core": "^2.3.5",
+    "openai": "^7.66.0"
   },
   "packageManager": "yarn@4.19.0"
 }

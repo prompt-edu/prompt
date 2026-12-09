@@ -65,6 +65,25 @@ interface Route {
 
 const ROUTES: Route[] = [
   {
+    name: 'aiProviderKey.status',
+    run: () => assessmentApi.aiProviderKey.status(PHASE),
+    method: 'get',
+    url: `${ASSESSMENT_BASE}/ai/provider-key`,
+  },
+  {
+    name: 'aiProviderKey.set',
+    run: () => assessmentApi.aiProviderKey.set(PHASE, { key: 'logos-test-key-abcd' }),
+    method: 'put',
+    url: `${ASSESSMENT_BASE}/ai/provider-key`,
+    data: { key: 'logos-test-key-abcd' },
+  },
+  {
+    name: 'aiProviderKey.remove',
+    run: () => assessmentApi.aiProviderKey.remove(PHASE),
+    method: 'delete',
+    url: `${ASSESSMENT_BASE}/ai/provider-key`,
+  },
+  {
     name: 'schemas.list',
     run: () => assessmentApi.schemas.list(PHASE),
     method: 'get',

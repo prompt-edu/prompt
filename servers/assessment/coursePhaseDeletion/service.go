@@ -57,6 +57,7 @@ func (s *CoursePhaseDeletionService) HandleCoursePhaseDeletion(c *gin.Context, c
 		{"delete action items", qtx.DeleteActionItemsByCoursePhase},
 		{"delete evaluation reminders", qtx.DeleteEvaluationRemindersByCoursePhase},
 		{"delete results released mails", qtx.DeleteResultsReleasedMailsByCoursePhase},
+		{"delete AI provider key", qtx.DeleteAIProviderKey},
 		{"delete config", qtx.DeleteCoursePhaseConfigByCoursePhase},
 		// The schema steps rely on the phase's own rows being gone, so they must stay last.
 		{"transfer owned assessment schemas", qtx.TransferOwnedAssessmentSchemas},

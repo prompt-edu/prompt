@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -8,6 +9,7 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt/servers/assessment/aiProviderKey"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/actionItem"
@@ -27,6 +29,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/privacy"
 	"github.com/prompt-edu/prompt/servers/assessment/schemaModification"
 	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
+	"github.com/prompt-edu/prompt/servers/assessment/utils"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -116,6 +119,16 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	evaluations.RegisterRoutes(coursePhaseApi, evaluationService, promptSDK.AuthenticationMiddleware)
 	evaluationCompletion.RegisterRoutes(coursePhaseApi, evaluationCompletionService, promptSDK.AuthenticationMiddleware)
 	feedbackItem.RegisterRoutes(coursePhaseApi, feedbackItemService, promptSDK.AuthenticationMiddleware)
+
+	// With AI off the key routes do not exist and no encryption key is needed. With AI on, a
+	// missing or invalid encryption key stops the server instead of failing every key request.
+	if utils.AIEnabled() {
+		box, err := aiProviderKey.NewBox()
+		if err != nil {
+			return fmt.Errorf("AI is enabled, but the provider key encryption is not configured: %w", err)
+		}
+		aiProviderKey.RegisterRoutes(coursePhaseApi, aiProviderKey.NewAIProviderKeyService(*query, box), promptSDK.AuthenticationMiddleware)
+	}
 
 	copyService := copy.NewCopyService(*query, conn)
 	privacyService := privacy.NewPrivacyService(*query, conn)

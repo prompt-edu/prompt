@@ -102,7 +102,10 @@ export S3_ENDPOINT := http://localhost:$(PROMPT_PORT_8334)
 export S3_PUBLIC_ENDPOINT := http://localhost:$(PROMPT_PORT_8334)
 export SERVER_CORE_HOST := http://localhost:$(PROMPT_PORT_8080)
 export SERVER_AI_HOST := http://localhost:$(PROMPT_PORT_8092)
+# An endpoint that .env or .env.dev set to empty stays empty: tracing is off.
+ifneq ($(origin OTEL_EXPORTER_OTLP_ENDPOINT)$(OTEL_EXPORTER_OTLP_ENDPOINT),file)
 export OTEL_EXPORTER_OTLP_ENDPOINT := http://127.0.0.1:$(PROMPT_PORT_4318)
+endif
 export CORE_HOST := http://localhost:$(PROMPT_PORT_3000)
 endif
 E2E_PROJECT := $(STACK_PREFIX)-e2e

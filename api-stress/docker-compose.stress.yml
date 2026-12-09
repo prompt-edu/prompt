@@ -86,24 +86,38 @@ services:
     ports: !override ["18089:8080"]
     environment:
       S3_PUBLIC_ENDPOINT: http://localhost:18334
+      # The stress stack starts no Jaeger.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
   server-team-allocation:
     container_name: stress-server-team-allocation
     ports: !override ["18083:8080"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
   server-self-team-allocation:
     container_name: stress-server-self-team-allocation
     ports: !override ["18084:8080"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
   server-assessment:
     container_name: stress-server-assessment
     ports: !override ["18085:8080"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
   server-example:
     container_name: stress-server-example
     ports: !override ["18086:8080"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
   server-interview:
     container_name: stress-server-interview
     ports: !override ["18087:8080"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
   server-certificate:
     container_name: stress-server-certificate
     ports: !override ["18088:8080"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
 
 volumes:
   stress_pg_core:

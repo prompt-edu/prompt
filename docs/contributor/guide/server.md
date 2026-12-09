@@ -87,7 +87,7 @@ The project uses several standard dependencies across services:
 
 **Tracing & Logging:**
 
-- Requests, queries and calls to other services are traced without code in the service → [Tracing](tracing.md)
+- Requests and queries are traced without code in the service, calls to other services when they use the SDK helpers or `tracing.NewHTTPClient` → [Tracing](tracing.md)
 - Report a failed request with `sdkUtils.HandleError` and follow the six rules in [Logging](logging.md)
 
 **Authentication & Authorization:**

@@ -40,13 +40,13 @@ import sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 
 ## Data fetching (inter-service)
 
-- `FetchJSON(url, authHeader string) ([]byte, error)`
+- `FetchJSON(ctx, url, authHeader string) ([]byte, error)`
 - `sdkUtils.SendCoreRequest(ctx, method, authHeader string, body io.Reader, url string)` — raw
   request against core when `FetchJSON` is not enough; pair with `sdkUtils.GetCoreUrl()`
-- `FetchAndMergeParticipationsWithResolutions(coreURL, authHeader, coursePhaseID)`
-- `FetchAndMergeCourseParticipationWithResolution(coreURL, authHeader, coursePhaseID, courseParticipationID)`
-- `FetchAndMergeCoursePhaseWithResolution(coreURL, authHeader, coursePhaseID)`
-- `ResolveParticipation`, `ResolveCoursePhaseData`, `ResolveAllParticipations`
+- `FetchAndMergeParticipationsWithResolutions(ctx, coreURL, authHeader, coursePhaseID)`
+- `FetchAndMergeCourseParticipationWithResolution(ctx, coreURL, authHeader, coursePhaseID, courseParticipationID)`
+- `FetchAndMergeCoursePhaseWithResolution(ctx, coreURL, authHeader, coursePhaseID)`
+- `ResolveParticipation`, `ResolveCoursePhaseData`, `ResolveAllParticipations` (all take `ctx` first)
 
 ## AI server (`ai` subpackage)
 
@@ -78,7 +78,8 @@ headers or post AI events by hand.
 
 ## Tracing (`tracing` subpackage)
 
-`Bootstrap` traces requests, queries and outgoing calls on its own. See
+`Bootstrap` traces requests and queries on its own. A call to another service is traced when it goes
+through the SDK helpers or `tracing.NewHTTPClient`. See
 `docs/contributor/guide/tracing.md`.
 
 - `tracing.Start(ctx, name) (context.Context, trace.Span)`: a span around your own logic

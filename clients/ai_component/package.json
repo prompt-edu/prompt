@@ -14,7 +14,7 @@
   "devDependencies": {
     "@rspack/cli": "^2.3.5",
     "@rspack/core": "^2.3.5",
-    "openai": "^7.66.0"
+    "openai": "^7.68.0"
   },
   "packageManager": "yarn@4.19.0"
 }

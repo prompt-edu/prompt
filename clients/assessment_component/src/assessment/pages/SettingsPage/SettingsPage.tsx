@@ -1,8 +1,10 @@
 import { Card, ManagementPageHeader } from '@tumaet/prompt-ui-components'
+import { useParams } from 'react-router-dom'
 
 import { AssessmentType } from '../../interfaces/assessmentType'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { getTutorLabel } from '../hooks/useTutorLabel'
+import { AIProviderKeyCard } from './components/AIProviderKeyCard/AIProviderKeyCard'
 import { AssessmentReminderCard } from './components/AssessmentReminderCard/AssessmentReminderCard'
 import { AssessmentSettingsCard } from './components/AssessmentSettingsCard/AssessmentSettingsCard'
 import { ReleaseResultsSection } from './components/AssessmentSettingsCard/components/ReleaseResultsSection'
@@ -11,6 +13,7 @@ import { GradeExportCard } from './components/GradeExportCard/GradeExportCard'
 import { ResultsReleasedMailCard } from './components/ResultsReleasedMailCard/ResultsReleasedMailCard'
 
 export const SettingsPage = () => {
+  const { phaseId } = useParams<{ phaseId: string }>()
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
   const assessmentEnabled = coursePhaseConfig?.assessmentEnabled ?? true
 
@@ -51,6 +54,9 @@ export const SettingsPage = () => {
       <ResultsReleasedMailCard />
 
       <AssessmentReminderCard />
+
+      {/* Keyed by phase so an unsaved key draft never carries over to another phase */}
+      {coursePhaseConfig?.aiEnabled && <AIProviderKeyCard key={phaseId} />}
 
       {assessmentEnabled && <GradeExportCard />}
     </div>

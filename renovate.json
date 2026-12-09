@@ -29,6 +29,12 @@
       "enabled": false
     },
     {
+      "description": "Keep nginx on its stable line: even minor versions are stable, odd ones are mainline",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["nginx"],
+      "allowedVersions": "/^\\d+\\.\\d*[02468]\\.\\d+(-.+)?$/"
+    },
+    {
       "description": "engines.node is a minimum, not the version we run; bumping it on every Node release only produced lone docs PRs, so raise it by hand when a package needs a newer Node",
       "matchDepTypes": ["engines"],
       "matchDepNames": ["node"],

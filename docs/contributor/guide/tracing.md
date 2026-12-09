@@ -15,8 +15,8 @@ A service that starts through `promptSDK.Bootstrap` is traced completely:
 
 - every request is a span, named after its route
 - every database query is a child span (the SQL text, never the arguments)
-- every call to another PROMPT service is a child span, and the called service continues the
-  same trace
+- every call to another PROMPT service through the SDK helpers or `tracing.NewHTTPClient` is a
+  child span, and the called service continues the same trace (see rule 2 below)
 - a request that ends with a 5xx is marked as failed and carries the error
 - spans carry the user ID, the roles and the course phase ID, never names or e-mail addresses
 
@@ -25,10 +25,10 @@ A service that starts through `promptSDK.Bootstrap` is traced completely:
 ## Look at a trace
 
 `make db` starts Jaeger together with the databases. Open [http://127.0.0.1:16686](http://127.0.0.1:16686), pick a
-service and press **Find Traces**. A parallel stack (`STACK=1`) prints its own Jaeger address
-when it starts.
+service and press **Find Traces**. In a worktree, `make stack` prints the Jaeger address of its
+stack.
 
-Every response carries its trace ID in the `X-Trace-Id` header. To find the trace of one request,
+Every response to a traced request carries its trace ID in the `X-Trace-Id` header. To find the trace of one request,
 copy the header from the browser's network tab into the search field at the top of Jaeger. The
 same ID is the `trace_id` field of the request's log line, see [Logging](logging.md).
 

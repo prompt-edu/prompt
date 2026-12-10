@@ -368,6 +368,11 @@ sessions valid even after the 5-min access token expires.
    component (`clients/core/src/...`) and select it with `getByTestId(...)`.
    The client has few testids today - adding them as needed is expected.
 
+A test that uses this fixture also fails when the browser reports a
+Content-Security-Policy violation, even if every assertion passed. The core
+client ships an enforced policy (`clients/core/docker-entrypoint.sh`); if a new
+feature needs another origin, add it there.
+
 ## Adding an API test
 
 1. Create `tests/api/<name>.api.spec.ts` (the `.api.spec.ts` suffix routes it to

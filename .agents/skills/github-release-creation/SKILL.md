@@ -99,9 +99,9 @@ carry a backticked or plain tag instead (`` `Application`: ... ``, `Interview: .
 | Section | Scopes | Former tags |
 |---|---|---|
 | Student Facing | `application`, `certificate`, `self-team-allocation` | `Application`, `Certificate`, `Self Team Allocation` |
-| Instructor Facing | `interview`, `team-allocation`, `matching`, `assessment`, `presentation`, `infrastructure-setup`, `intro-course`, `templating`, `course-phases` | `Interview`, `Team Allocation`, `Matching`, `Assessment`, `Presentation`, `Infrastructure Setup`, `Intro Course`, `Templating`, `New Phase`, `Course Phases` |
-| Admin Facing | `core`, `auth`, `ai`, `security`, `deployment`, `infrastructure` | `Core`, `Authentication`, `Audit Log`, `Security`, `Deployment`, `Infrastructure` |
-| Development & Internal | `api`, `database`, `module-federation`, `ui`, `e2e`, `seed`, `agents`, `example` | `General`, `Database`, `API`, `Testing`, `Documentation`, `Docs`, `CI`, `Module Federation`, `Performance`, `UI/UX`, `Seeding`, `Example` |
+| Instructor Facing | `interview`, `team-allocation`, `matching`, `assessment`, `presentation`, `infrastructure-setup`, `templating` | `Interview`, `Team Allocation`, `Matching`, `Assessment`, `Presentation`, `Infrastructure Setup`, `Intro Course`, `Templating`, `New Phase`, `Course Phases` |
+| Admin Facing | `core`, `ai`, `security`, `deployment` | `Core`, `Authentication`, `Audit Log`, `Security`, `Deployment`, `Infrastructure` |
+| Development & Internal | `e2e` | `General`, `Database`, `API`, `Testing`, `Documentation`, `Docs`, `CI`, `Module Federation`, `Performance`, `UI/UX`, `Seeding`, `Example` |
 | Dependency Updates | `deps` | `Dependencies` |
 
 A PR without a scope goes by its type: `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci` and `chore` go to

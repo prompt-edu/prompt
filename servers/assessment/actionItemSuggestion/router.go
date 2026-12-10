@@ -1,6 +1,7 @@
 package actionItemSuggestion
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -118,7 +119,9 @@ func (s *ActionItemSuggestionService) streamSuggestions(c *gin.Context) {
 			c.Writer.Flush()
 		}
 		if readErr != nil {
-			if !errors.Is(readErr, io.EOF) {
+			// A reviewer who closes the request cancels its context; only the AI server breaking off
+			// the stream is worth a warning.
+			if !errors.Is(readErr, io.EOF) && !errors.Is(readErr, context.Canceled) && c.Request.Context().Err() == nil {
 				log.WithError(readErr).Warn("The AI server's stream ended early")
 			}
 			return

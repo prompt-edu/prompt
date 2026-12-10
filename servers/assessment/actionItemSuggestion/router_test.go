@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -21,6 +22,8 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/aiProviderKey"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/testutils"
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -48,6 +51,9 @@ type fakeAIServer struct {
 	requests    []recordedRequest
 	errorStatus int
 	eventStatus int
+	// streamEnd, when set, replaces the end of the stream: the fake sends the first chunk, then
+	// waits for the client to go away ("hang") or drops the connection ("break").
+	streamEnd string
 }
 
 func newFakeAIServer() *fakeAIServer {
@@ -56,7 +62,7 @@ func newFakeAIServer() *fakeAIServer {
 		body, _ := io.ReadAll(r.Body)
 		fake.mu.Lock()
 		fake.requests = append(fake.requests, recordedRequest{path: r.URL.Path, header: r.Header.Clone(), body: body})
-		errorStatus, eventStatus := fake.errorStatus, fake.eventStatus
+		errorStatus, eventStatus, streamEnd := fake.errorStatus, fake.eventStatus, fake.streamEnd
 		fake.mu.Unlock()
 
 		switch {
@@ -69,7 +75,20 @@ func newFakeAIServer() *fakeAIServer {
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set(ai.CallIDHeader, fake.callID.String())
-			_, _ = w.Write([]byte(streamedAnswer))
+			if streamEnd == "" {
+				_, _ = w.Write([]byte(streamedAnswer))
+				return
+			}
+			_, _ = w.Write([]byte(streamedAnswer[:20]))
+			w.(http.Flusher).Flush()
+			if streamEnd == "hang" {
+				<-r.Context().Done()
+				return
+			}
+			connection, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = connection.Close()
+			}
 		case strings.HasSuffix(r.URL.Path, "/events"):
 			w.WriteHeader(eventStatus)
 		default:
@@ -85,6 +104,7 @@ func (f *fakeAIServer) reset() {
 	f.requests = nil
 	f.errorStatus = 0
 	f.eventStatus = http.StatusCreated
+	f.streamEnd = ""
 }
 
 func (f *fakeAIServer) recorded() []recordedRequest {
@@ -302,6 +322,45 @@ func (s *SuggestionRouterTestSuite) TestPassesTheAIServersRefusalOn() {
 
 	s.Equal(http.StatusForbidden, response.Code)
 	s.JSONEq(`{"error":"model not allowed"}`, response.Body.String())
+}
+
+// streamWarnings runs a suggestion request whose stream ends as streamEnd says, cancels the request
+// after cancelAfter when it is set, and returns the warnings logged.
+func (s *SuggestionRouterTestSuite) streamWarnings(streamEnd string, cancelAfter time.Duration) []*logrus.Entry {
+	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
+	s.ai.mu.Lock()
+	s.ai.streamEnd = streamEnd
+	s.ai.mu.Unlock()
+	hook := logtest.NewGlobal()
+	defer hook.Reset()
+
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	if cancelAfter > 0 {
+		time.AfterFunc(cancelAfter, cancel)
+	}
+	request := httptest.NewRequestWithContext(ctx, http.MethodPost, suggestionPath(phaseID, subjectID), nil)
+	request.Header.Set("Authorization", s.lecturer(phaseID))
+	s.router.ServeHTTP(httptest.NewRecorder(), request)
+
+	var warnings []*logrus.Entry
+	for _, entry := range hook.AllEntries() {
+		if entry.Level == logrus.WarnLevel {
+			warnings = append(warnings, entry)
+		}
+	}
+	return warnings
+}
+
+func (s *SuggestionRouterTestSuite) TestStaysQuietWhenTheReviewerAborts() {
+	s.Empty(s.streamWarnings("hang", 300*time.Millisecond))
+}
+
+func (s *SuggestionRouterTestSuite) TestWarnsWhenTheAIServerBreaksOffTheStream() {
+	warnings := s.streamWarnings("break", 0)
+
+	s.Require().Len(warnings, 1)
+	s.Equal("The AI server's stream ended early", warnings[0].Message)
 }
 
 func (s *SuggestionRouterTestSuite) TestAuthorizationMatrix() {

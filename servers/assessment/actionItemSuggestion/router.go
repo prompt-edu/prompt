@@ -48,6 +48,8 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ActionItemSuggestionS
 // @Param coursePhaseID path string true "Course phase ID"
 // @Param courseParticipationID path string true "Course participation ID"
 // @Success 200 {string} string "OpenAI chat completion chunks"
+// @Header 200 {string} X-Prompt-AI-Call-ID "The id of the recorded AI call. Keep it to report oversight events on the call."
+// @Header 200 {string} X-Assessment-Feedback-Item-IDs "The feedback item ids the citations [F1] to [Fn] refer to, comma-separated and in that order."
 // @Failure 400 {object} map[string]string
 // @Failure 409 {object} map[string]string
 // @Failure 502 {object} map[string]string

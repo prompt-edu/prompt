@@ -1185,6 +1185,15 @@ paths:
       responses:
         "200":
           description: OpenAI chat completion chunks
+          headers:
+            X-Assessment-Feedback-Item-IDs:
+              description: The feedback item ids the citations [F1] to [Fn] refer
+                to, comma-separated and in that order.
+              type: string
+            X-Prompt-AI-Call-ID:
+              description: The id of the recorded AI call. Keep it to report oversight
+                events on the call.
+              type: string
           schema:
             type: string
         "400":

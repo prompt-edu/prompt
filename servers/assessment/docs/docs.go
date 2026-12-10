@@ -106,6 +106,16 @@ const docTemplate = `{
                         "description": "OpenAI chat completion chunks",
                         "schema": {
                             "type": "string"
+                        },
+                        "headers": {
+                            "X-Assessment-Feedback-Item-IDs": {
+                                "type": "string",
+                                "description": "The feedback item ids the citations [F1] to [Fn] refer to, comma-separated and in that order."
+                            },
+                            "X-Prompt-AI-Call-ID": {
+                                "type": "string",
+                                "description": "The id of the recorded AI call. Keep it to report oversight events on the call."
+                            }
                         }
                     },
                     "400": {

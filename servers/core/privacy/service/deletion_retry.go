@@ -49,6 +49,8 @@ func (s *PrivacyService) PrepareDeletionRetry(ctx context.Context, requestID uui
 		Subject:           subject,
 		ExternalDeletions: make([]ServiceDeletionRequest, 0, len(retriedSubrequests)),
 	}
+	// The first run already sent the confirmation mail, so a retry never mails the requester again.
+	state.Record.RecipientEmail = ""
 	for _, sub := range retriedSubrequests {
 		retry := pendingServiceDeletionRequest(sub)
 		if sub.SourceName == coreDeletionSource {

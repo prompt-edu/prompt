@@ -201,6 +201,23 @@ func (suite *RouterTestSuite) TestRetryRerunsSubrequestsWhoseOutcomeWasNeverReco
 	suite.Equal(db.PrivacyDeletionSubrequestStatusSucceeded, suite.subrequestsBySource(record.ID)["Flaky"].Status)
 }
 
+func (suite *RouterTestSuite) TestRetryNeverSendsASecondConfirmationMail() {
+	studentID, _ := suite.insertStudentWithParticipation()
+	record := suite.insertDeletionRequest(studentID)
+
+	// A failed request whose recipient email was kept, as when clearing it after the
+	// first confirmation mail did not succeed.
+	_, err := suite.testDB.Conn.Exec(suite.ctx, `
+		UPDATE privacy_deletion_request
+		SET status = 'failed', completed_at = now(), recipient_email = 'requester@example.com', subject_identifiers = '{}'
+		WHERE id = $1`, record.ID)
+	suite.Require().NoError(err)
+
+	state, err := suite.privacyService.PrepareDeletionRetry(suite.ctx, record.ID)
+	suite.Require().NoError(err)
+	suite.Empty(state.Record.RecipientEmail, "the retry run has no one to mail")
+}
+
 func (suite *RouterTestSuite) TestRetryRejectsRequestsThatCannotBeRetried() {
 	inProgress := suite.insertDeletionRequest(daveStudentID)
 	suite.Equal(http.StatusConflict, postRetry(suite.router, inProgress.ID.String()).Code)

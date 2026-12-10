@@ -60,14 +60,14 @@ func (suite *ExportedApplicationQuestionsTestSuite) TestListsTheQuestionsExporte
 		assert.Equal(suite.T(), applicationPhaseID, *exported.ApplicationCoursePhaseID)
 	}
 
-	// Only questions that are accessible for other phases, in display order. Motivation
-	// (order 3) is answered but not exported.
+	// Only questions that are accessible for other phases, in display order, each multi-select
+	// with its answer options. Motivation (order 3) is answered but not exported.
 	expected := []coursePhaseDTO.ExportedApplicationQuestion{
-		{QuestionID: uuid.MustParse("fc8bda6d-280e-4a5e-9ebd-4bd8b68aab75"), Title: "Expierenced7", Type: "text", OrderNum: 1},
-		{QuestionID: uuid.MustParse("65e25b73-ce47-4536-b651-a1632347d733"), Title: "Taken Courses", Type: "multiselect", OrderNum: 4},
-		{QuestionID: uuid.MustParse("326d1c5c-992f-427d-8d99-e119149b46c0"), Title: "Data Rights Acceptance", Type: "multiselect", OrderNum: 5},
-		{QuestionID: uuid.MustParse("8c5558c7-a1e5-42bc-89c3-d5b8b427396b"), Title: "New MultiSelect Test", Type: "multiselect", OrderNum: 7},
-		{QuestionID: uuid.MustParse("35687df9-d180-4b37-b71d-69ca419fb8e9"), Title: "New Test", Type: "text", OrderNum: 10},
+		{QuestionID: uuid.MustParse("fc8bda6d-280e-4a5e-9ebd-4bd8b68aab75"), Title: "Expierenced7", Type: "text", OrderNum: 1, Options: []string{}},
+		{QuestionID: uuid.MustParse("65e25b73-ce47-4536-b651-a1632347d733"), Title: "Taken Courses", Type: "multiselect", OrderNum: 4, Options: []string{"Ferienakademie", "Patterns", "Interactive Learning"}},
+		{QuestionID: uuid.MustParse("326d1c5c-992f-427d-8d99-e119149b46c0"), Title: "Data Rights Acceptance", Type: "multiselect", OrderNum: 5, Options: []string{"Yes"}},
+		{QuestionID: uuid.MustParse("8c5558c7-a1e5-42bc-89c3-d5b8b427396b"), Title: "New MultiSelect Test", Type: "multiselect", OrderNum: 7, Options: []string{"Test Option", "Some more options", "Really nice option"}},
+		{QuestionID: uuid.MustParse("35687df9-d180-4b37-b71d-69ca419fb8e9"), Title: "New Test", Type: "text", OrderNum: 10, Options: []string{}},
 	}
 	assert.Equal(suite.T(), expected, exported.Questions)
 }
@@ -115,10 +115,11 @@ func (suite *ExportedApplicationQuestionsTestSuite) TestRoute() {
 	var body struct {
 		ApplicationCoursePhaseID string `json:"applicationCoursePhaseID"`
 		Questions                []struct {
-			QuestionID string `json:"questionID"`
-			Title      string `json:"title"`
-			Type       string `json:"type"`
-			OrderNum   int    `json:"orderNum"`
+			QuestionID string   `json:"questionID"`
+			Title      string   `json:"title"`
+			Type       string   `json:"type"`
+			OrderNum   int      `json:"orderNum"`
+			Options    []string `json:"options"`
 		} `json:"questions"`
 	}
 	assert.NoError(suite.T(), json.Unmarshal(w.Body.Bytes(), &body))
@@ -127,6 +128,8 @@ func (suite *ExportedApplicationQuestionsTestSuite) TestRoute() {
 		assert.Equal(suite.T(), "fc8bda6d-280e-4a5e-9ebd-4bd8b68aab75", body.Questions[0].QuestionID)
 		assert.Equal(suite.T(), "Expierenced7", body.Questions[0].Title)
 		assert.Equal(suite.T(), "text", body.Questions[0].Type)
+		assert.Equal(suite.T(), []string{}, body.Questions[0].Options)
+		assert.Equal(suite.T(), []string{"Ferienakademie", "Patterns", "Interactive Learning"}, body.Questions[1].Options)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/api/course_phases/not-a-uuid/exported_application_questions", nil)

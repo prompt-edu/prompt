@@ -48,22 +48,25 @@ export const StudentDetail: React.FC<CoursePhaseStudentIdentifierProps> = ({
       participationMap.set(p.courseParticipationID, p.student)
     })
 
-    // Find the allocation that contains this course participation ID
-    const allocation = teamAllocations.find((a) => a.students.includes(courseParticipationId))
+    // Find the allocation of this course participation ID
+    const allocation = teamAllocations.find(
+      (a) => a.courseParticipationID === courseParticipationId,
+    )
 
     if (!allocation) {
       return null
     }
 
     // Find the team for this allocation
-    const team = teams.find((t) => t.id === allocation.projectId)
+    const team = teams.find((t) => t.id === allocation.teamAllocation)
 
     if (!team) {
       return null
     }
 
-    const members = allocation.students
-      .map((cpId) => participationMap.get(cpId))
+    const members = teamAllocations
+      .filter((a) => a.teamAllocation === team.id)
+      .map((a) => participationMap.get(a.courseParticipationID))
       .filter(Boolean) as Student[]
 
     const tutors = team.tutors ?? []

@@ -1,7 +1,7 @@
 import type { CoursePhaseParticipationWithStudent } from '@tumaet/prompt-shared-state'
 import type { ExtraParticipantColumn } from '@tumaet/prompt-ui-components'
 import { Check, X } from 'lucide-react'
-import type { TeaseStudent } from '../../../interfaces/tease/student'
+import type { MatchingStudent } from '../../../interfaces/matching'
 import {
   getSurveyStatus,
   SURVEY_STATUS_COLUMN_ID,
@@ -10,12 +10,12 @@ import {
 
 export const createSurveyStatusColumn = (
   participations: CoursePhaseParticipationWithStudent[],
-  teaseStudentByParticipation: Map<string, TeaseStudent>,
+  studentByParticipation: Map<string, MatchingStudent>,
 ): ExtraParticipantColumn<string> => ({
   id: SURVEY_STATUS_COLUMN_ID,
   header: 'Survey',
 
-  accessorFn: (row) => getSurveyStatus(teaseStudentByParticipation.get(row.courseParticipationID)),
+  accessorFn: (row) => getSurveyStatus(studentByParticipation.get(row.courseParticipationID)),
 
   cell: ({ getValue }) => {
     const status = getValue()
@@ -46,9 +46,7 @@ export const createSurveyStatusColumn = (
   },
 
   extraData: participations.map((participation) => {
-    const status = getSurveyStatus(
-      teaseStudentByParticipation.get(participation.courseParticipationID),
-    )
+    const status = getSurveyStatus(studentByParticipation.get(participation.courseParticipationID))
 
     return {
       courseParticipationID: participation.courseParticipationID,

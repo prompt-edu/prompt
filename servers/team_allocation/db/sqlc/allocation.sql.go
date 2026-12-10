@@ -12,45 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createOrUpdateAllocation = `-- name: CreateOrUpdateAllocation :exec
-INSERT INTO allocations AS a (
-  id,
-  course_participation_id,
-  team_id,
-  course_phase_id,
-  created_at,
-  updated_at
-) VALUES (
-  $1,
-  $2,
-  $3,
-  $4,
-  CURRENT_TIMESTAMP,
-  CURRENT_TIMESTAMP
-)
-ON CONFLICT ON CONSTRAINT allocations_participation_phase_uk
-DO UPDATE
-SET team_id = EXCLUDED.team_id,
-    updated_at = CURRENT_TIMESTAMP
-`
-
-type CreateOrUpdateAllocationParams struct {
-	ID                    uuid.UUID `json:"id"`
-	CourseParticipationID uuid.UUID `json:"course_participation_id"`
-	TeamID                uuid.UUID `json:"team_id"`
-	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
-}
-
-func (q *Queries) CreateOrUpdateAllocation(ctx context.Context, arg CreateOrUpdateAllocationParams) error {
-	_, err := q.db.Exec(ctx, createOrUpdateAllocation,
-		arg.ID,
-		arg.CourseParticipationID,
-		arg.TeamID,
-		arg.CoursePhaseID,
-	)
-	return err
-}
-
 const deleteAllocationForParticipant = `-- name: DeleteAllocationForParticipant :execrows
 DELETE
 FROM allocations a
@@ -82,40 +43,6 @@ WHERE a.team_id = t.id
 func (q *Queries) DeleteAllocationsByPhase(ctx context.Context, coursePhaseID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteAllocationsByPhase, coursePhaseID)
 	return err
-}
-
-const getAggregatedAllocationsByCoursePhase = `-- name: GetAggregatedAllocationsByCoursePhase :many
-SELECT team_id,
-       array_agg(course_participation_id ORDER BY course_participation_id)::uuid[] AS student_ids
-FROM allocations
-WHERE course_phase_id = $1
-GROUP BY team_id
-ORDER BY team_id
-`
-
-type GetAggregatedAllocationsByCoursePhaseRow struct {
-	TeamID     uuid.UUID   `json:"team_id"`
-	StudentIds []uuid.UUID `json:"student_ids"`
-}
-
-func (q *Queries) GetAggregatedAllocationsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]GetAggregatedAllocationsByCoursePhaseRow, error) {
-	rows, err := q.db.Query(ctx, getAggregatedAllocationsByCoursePhase, coursePhaseID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetAggregatedAllocationsByCoursePhaseRow
-	for rows.Next() {
-		var i GetAggregatedAllocationsByCoursePhaseRow
-		if err := rows.Scan(&i.TeamID, &i.StudentIds); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const getAllocationForStudent = `-- name: GetAllocationForStudent :one

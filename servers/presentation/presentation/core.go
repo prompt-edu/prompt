@@ -84,6 +84,10 @@ func (s *Service) fetchOwnTeamID(authHeader string, coursePhaseID, coursePartici
 		if err != nil {
 			return uuid.Nil, fmt.Errorf("resolve current team allocation: %w", err)
 		}
+		// The allocation is connected but names no team: the student is not placed (yet).
+		if resolved == nil {
+			return uuid.Nil, apiError(409, "team_not_assigned", "You are not in a team yet", nil)
+		}
 		// ResolveParticipation unwraps the DTO envelope, so the allocation arrives as the
 		// bare UUID string its specification declares.
 		value, ok := resolved.(string)

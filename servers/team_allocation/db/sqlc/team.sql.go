@@ -9,21 +9,32 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createTeam = `-- name: CreateTeam :exec
-INSERT INTO team (id, name, course_phase_id)
-VALUES ($1, $2, $3)
+INSERT INTO team (id, name, course_phase_id, min_size, max_size, description)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateTeamParams struct {
-	ID            uuid.UUID `json:"id"`
-	Name          string    `json:"name"`
-	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+	ID            uuid.UUID   `json:"id"`
+	Name          string      `json:"name"`
+	CoursePhaseID uuid.UUID   `json:"course_phase_id"`
+	MinSize       pgtype.Int4 `json:"min_size"`
+	MaxSize       pgtype.Int4 `json:"max_size"`
+	Description   string      `json:"description"`
 }
 
 func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) error {
-	_, err := q.db.Exec(ctx, createTeam, arg.ID, arg.Name, arg.CoursePhaseID)
+	_, err := q.db.Exec(ctx, createTeam,
+		arg.ID,
+		arg.Name,
+		arg.CoursePhaseID,
+		arg.MinSize,
+		arg.MaxSize,
+		arg.Description,
+	)
 	return err
 }
 
@@ -46,7 +57,7 @@ func (q *Queries) DeleteTeam(ctx context.Context, arg DeleteTeamParams) error {
 }
 
 const getTeamByCoursePhaseAndTeamID = `-- name: GetTeamByCoursePhaseAndTeamID :one
-SELECT id, name, course_phase_id, created_at
+SELECT id, name, course_phase_id, created_at, min_size, max_size, description
 FROM team
 WHERE id = $1
   AND course_phase_id = $2
@@ -66,12 +77,15 @@ func (q *Queries) GetTeamByCoursePhaseAndTeamID(ctx context.Context, arg GetTeam
 		&i.Name,
 		&i.CoursePhaseID,
 		&i.CreatedAt,
+		&i.MinSize,
+		&i.MaxSize,
+		&i.Description,
 	)
 	return i, err
 }
 
 const getTeamsByCoursePhase = `-- name: GetTeamsByCoursePhase :many
-SELECT id, name, course_phase_id, created_at
+SELECT id, name, course_phase_id, created_at, min_size, max_size, description
 FROM team
 WHERE course_phase_id = $1
 ORDER BY name
@@ -91,6 +105,45 @@ func (q *Queries) GetTeamsByCoursePhase(ctx context.Context, coursePhaseID uuid.
 			&i.Name,
 			&i.CoursePhaseID,
 			&i.CreatedAt,
+			&i.MinSize,
+			&i.MaxSize,
+			&i.Description,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTeamsByCoursePhaseForUpdate = `-- name: GetTeamsByCoursePhaseForUpdate :many
+SELECT id, name, course_phase_id, created_at, min_size, max_size, description
+FROM team
+WHERE course_phase_id = $1
+ORDER BY name
+FOR UPDATE
+`
+
+func (q *Queries) GetTeamsByCoursePhaseForUpdate(ctx context.Context, coursePhaseID uuid.UUID) ([]Team, error) {
+	rows, err := q.db.Query(ctx, getTeamsByCoursePhaseForUpdate, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Team
+	for rows.Next() {
+		var i Team
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CoursePhaseID,
+			&i.CreatedAt,
+			&i.MinSize,
+			&i.MaxSize,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}
@@ -105,6 +158,9 @@ func (q *Queries) GetTeamsByCoursePhase(ctx context.Context, coursePhaseID uuid.
 const getTeamsWithMembers = `-- name: GetTeamsWithMembers :many
 SELECT t.id,
        t.name,
+       t.min_size,
+       t.max_size,
+       t.description,
        COALESCE(members.team_members, '[]'::jsonb) AS team_members,
        COALESCE(tutors.team_tutors, '[]'::jsonb)   AS team_tutors
 FROM team t
@@ -137,10 +193,13 @@ ORDER BY t.name
 `
 
 type GetTeamsWithMembersRow struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	TeamMembers []byte    `json:"team_members"`
-	TeamTutors  []byte    `json:"team_tutors"`
+	ID          uuid.UUID   `json:"id"`
+	Name        string      `json:"name"`
+	MinSize     pgtype.Int4 `json:"min_size"`
+	MaxSize     pgtype.Int4 `json:"max_size"`
+	Description string      `json:"description"`
+	TeamMembers []byte      `json:"team_members"`
+	TeamTutors  []byte      `json:"team_tutors"`
 }
 
 func (q *Queries) GetTeamsWithMembers(ctx context.Context, coursePhaseID uuid.UUID) ([]GetTeamsWithMembersRow, error) {
@@ -155,6 +214,9 @@ func (q *Queries) GetTeamsWithMembers(ctx context.Context, coursePhaseID uuid.UU
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.MinSize,
+			&i.MaxSize,
+			&i.Description,
 			&i.TeamMembers,
 			&i.TeamTutors,
 		); err != nil {
@@ -168,21 +230,129 @@ func (q *Queries) GetTeamsWithMembers(ctx context.Context, coursePhaseID uuid.UU
 	return items, nil
 }
 
+const getTeamsWithPublishedMembers = `-- name: GetTeamsWithPublishedMembers :many
+SELECT t.id,
+       t.name,
+       t.min_size,
+       t.max_size,
+       t.description,
+       COALESCE(members.team_members, '[]'::jsonb) AS team_members,
+       COALESCE(tutors.team_tutors, '[]'::jsonb)   AS team_tutors
+FROM team t
+         LEFT JOIN LATERAL (
+    SELECT jsonb_agg(
+                   jsonb_build_object(
+                           'id', p.course_participation_id,
+                           'firstName', p.student_first_name,
+                           'lastName', p.student_last_name
+                   )
+                   ORDER BY p.student_first_name
+           ) AS team_members
+    FROM published_placement p
+    WHERE p.team_id = t.id
+    ) members ON TRUE
+         LEFT JOIN LATERAL (
+    SELECT jsonb_agg(
+                   jsonb_build_object(
+                           'id', tu.course_participation_id,
+                           'firstName', tu.first_name,
+                           'lastName', tu.last_name
+                   )
+                   ORDER BY tu.first_name
+           ) AS team_tutors
+    FROM tutor tu
+    WHERE tu.team_id = t.id
+    ) tutors ON TRUE
+WHERE t.course_phase_id = $1
+ORDER BY t.name
+`
+
+type GetTeamsWithPublishedMembersRow struct {
+	ID          uuid.UUID   `json:"id"`
+	Name        string      `json:"name"`
+	MinSize     pgtype.Int4 `json:"min_size"`
+	MaxSize     pgtype.Int4 `json:"max_size"`
+	Description string      `json:"description"`
+	TeamMembers []byte      `json:"team_members"`
+	TeamTutors  []byte      `json:"team_tutors"`
+}
+
+// What a student sees: the members as of the last publish, never the saved or draft state.
+func (q *Queries) GetTeamsWithPublishedMembers(ctx context.Context, coursePhaseID uuid.UUID) ([]GetTeamsWithPublishedMembersRow, error) {
+	rows, err := q.db.Query(ctx, getTeamsWithPublishedMembers, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetTeamsWithPublishedMembersRow
+	for rows.Next() {
+		var i GetTeamsWithPublishedMembersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MinSize,
+			&i.MaxSize,
+			&i.Description,
+			&i.TeamMembers,
+			&i.TeamTutors,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const teamHasSavedOrPublishedMembers = `-- name: TeamHasSavedOrPublishedMembers :one
+SELECT (EXISTS (SELECT 1 FROM allocations a WHERE a.team_id = $1 AND a.course_phase_id = $2)
+    OR EXISTS (SELECT 1 FROM published_placement p WHERE p.team_id = $1 AND p.course_phase_id = $2))::boolean AS has_members
+`
+
+type TeamHasSavedOrPublishedMembersParams struct {
+	TeamID        uuid.UUID `json:"team_id"`
+	CoursePhaseID uuid.UUID `json:"course_phase_id"`
+}
+
+// Scoped to the phase, so a team id of another phase reveals nothing
+func (q *Queries) TeamHasSavedOrPublishedMembers(ctx context.Context, arg TeamHasSavedOrPublishedMembersParams) (bool, error) {
+	row := q.db.QueryRow(ctx, teamHasSavedOrPublishedMembers, arg.TeamID, arg.CoursePhaseID)
+	var has_members bool
+	err := row.Scan(&has_members)
+	return has_members, err
+}
+
 const updateTeam = `-- name: UpdateTeam :exec
 UPDATE team
-SET name = $3
+SET name        = $3,
+    min_size    = $4,
+    max_size    = $5,
+    description = COALESCE($6, description)
 WHERE id = $1
   AND course_phase_id = $2
 `
 
 type UpdateTeamParams struct {
-	ID            uuid.UUID `json:"id"`
-	CoursePhaseID uuid.UUID `json:"course_phase_id"`
-	Name          string    `json:"name"`
+	ID            uuid.UUID   `json:"id"`
+	CoursePhaseID uuid.UUID   `json:"course_phase_id"`
+	Name          string      `json:"name"`
+	MinSize       pgtype.Int4 `json:"min_size"`
+	MaxSize       pgtype.Int4 `json:"max_size"`
+	Description   pgtype.Text `json:"description"`
 }
 
 // ensuring to update only teams in the authenticated course_phase
+// A missing description keeps the current one.
 func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) error {
-	_, err := q.db.Exec(ctx, updateTeam, arg.ID, arg.CoursePhaseID, arg.Name)
+	_, err := q.db.Exec(ctx, updateTeam,
+		arg.ID,
+		arg.CoursePhaseID,
+		arg.Name,
+		arg.MinSize,
+		arg.MaxSize,
+		arg.Description,
+	)
 	return err
 }

@@ -6,5 +6,5 @@ import (
 )
 
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *PrivacyService) {
-	promptTypes.RegisterPrivacyModule(routerGroup, service.DataExportHandler, service.DataDeletionHandler, []string{})
+	promptTypes.RegisterPrivacyModule(routerGroup, service.DataExportHandler, service.DataDeletionHandler, uploadHosts())
 }

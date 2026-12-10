@@ -2,15 +2,18 @@ package copy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	promptTypes "github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -76,20 +79,62 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 	}
 
 	// Copy skills to the new course phase
+	skillKeys := make(map[string]string, len(skills))
 	for _, skill := range skills {
+		id := uuid.New()
 		err := qtx.CreateSkill(ctx, db.CreateSkillParams{
-			ID:            uuid.New(),
+			ID:            id,
 			Name:          skill.Name,
 			CoursePhaseID: targetCoursePhaseID,
 		})
 		if err != nil {
 			return err
 		}
+		skillKeys[matching.SkillKeyPrefix+skill.ID.String()] = matching.SkillKeyPrefix + id.String()
+	}
+
+	if err := copyMatchingSetup(ctx, qtx, sourceCoursePhaseID, targetCoursePhaseID, skillKeys); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		log.Error("could not commit phase copy: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return nil
+}
+
+// copyMatchingSetup copies the general settings, which are the matching config with a new lot seed
+// and the value lists. Teams change with every run of a course, so teams, constraints, answers, the
+// draft and the publish state stay behind. Skill keys in the card attributes point at the copied
+// skills.
+func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID, skillKeys map[string]string) error {
+	if err := qtx.CopyMatchingValueLists(ctx, db.CopyMatchingValueListsParams{
+		TargetCoursePhaseID: targetCoursePhaseID,
+		SourceCoursePhaseID: sourceCoursePhaseID,
+	}); err != nil {
+		return fmt.Errorf("could not copy the value lists: %w", err)
+	}
+	config, err := qtx.GetMatchingConfig(ctx, sourceCoursePhaseID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("could not load the matching config: %w", err)
+	default:
+		cardAttributes := make([]string, 0, len(config.CardAttributes))
+		for _, key := range config.CardAttributes {
+			if copied, ok := skillKeys[key]; ok {
+				key = copied
+			}
+			cardAttributes = append(cardAttributes, key)
+		}
+		if err := qtx.CopyMatchingConfig(ctx, db.CopyMatchingConfigParams{
+			TargetCoursePhaseID: targetCoursePhaseID,
+			SourceCoursePhaseID: sourceCoursePhaseID,
+			CardAttributes:      cardAttributes,
+		}); err != nil {
+			return fmt.Errorf("could not copy the matching config: %w", err)
+		}
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/prompt-edu/prompt/servers/team_allocation/survey/surveyDTO"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -34,7 +35,7 @@ func (suite *SurveyRouterTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.surveyService = NewSurveyService(*testDB.Queries, testDB.Conn)
+	suite.surveyService = NewSurveyService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
 	testMiddleware := func(allowedRoles ...string) gin.HandlerFunc {
@@ -235,4 +236,58 @@ func (suite *SurveyRouterTestSuite) TestGetSurveyStatisticsEmptyPhase() {
 
 func TestSurveyRouterTestSuite(t *testing.T) {
 	suite.Run(t, new(SurveyRouterTestSuite))
+}
+
+func (suite *SurveyRouterTestSuite) TestSurveyIsNotFoundWhileTurnedOff() {
+	coursePhaseID := uuid.New()
+	_, err := suite.surveyService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO matching_config (course_phase_id, survey_enabled) VALUES ($1, FALSE)`, coursePhaseID)
+	suite.Require().NoError(err)
+
+	for _, request := range []struct{ method, body string }{{"GET", ""}, {"POST", `{"teamPreferences":[],"skillResponses":[]}`}} {
+		path := "/api/course_phase/" + coursePhaseID.String() + "/survey/form"
+		if request.method == "POST" {
+			path = "/api/course_phase/" + coursePhaseID.String() + "/survey/answers"
+		}
+		req, _ := http.NewRequest(request.method, path, bytes.NewBufferString(request.body))
+		resp := httptest.NewRecorder()
+		suite.router.ServeHTTP(resp, req)
+		suite.Equal(http.StatusNotFound, resp.Code, request.method)
+		suite.JSONEq(`{"error":"survey not active"}`, resp.Body.String())
+	}
+}
+
+func (suite *SurveyRouterTestSuite) TestSubmitOutsideTheSurveyWindowIsAClientError() {
+	coursePhaseID := uuid.New()
+	_, err := suite.surveyService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO matching_config (course_phase_id, preference_mode, skills_enabled) VALUES ($1, 'none', FALSE)`, coursePhaseID)
+	suite.Require().NoError(err)
+	submit := func() *httptest.ResponseRecorder {
+		req, _ := http.NewRequest("POST", "/api/course_phase/"+coursePhaseID.String()+"/survey/answers", bytes.NewBufferString(`{}`))
+		resp := httptest.NewRecorder()
+		suite.router.ServeHTTP(resp, req)
+		return resp
+	}
+
+	suite.Equal(http.StatusNotFound, submit().Code, "no timeframe")
+
+	suite.Require().NoError(suite.surveyService.SetSurveyTimeframe(suite.suiteCtx, coursePhaseID, time.Now().Add(time.Hour), time.Now().Add(2*time.Hour)))
+	suite.Equal(http.StatusBadRequest, submit().Code, "not started")
+
+	suite.Require().NoError(suite.surveyService.SetSurveyTimeframe(suite.suiteCtx, coursePhaseID, time.Now().Add(-2*time.Hour), time.Now().Add(-time.Hour)))
+	suite.Equal(http.StatusBadRequest, submit().Code, "deadline passed")
+}
+
+func (suite *SurveyRouterTestSuite) TestSetSurveyTimeframeWithDeadlineBeforeStart() {
+	body, _ := json.Marshal(surveyDTO.SurveyTimeframe{
+		SurveyStart:    time.Date(2030, 1, 2, 0, 0, 0, 0, time.UTC),
+		SurveyDeadline: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC),
+	})
+	req, _ := http.NewRequest("PUT", "/api/course_phase/"+uuid.NewString()+"/survey/timeframe", bytes.NewBuffer(body))
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+
+	suite.Equal(http.StatusBadRequest, resp.Code)
+	suite.Contains(resp.Body.String(), "survey start must be before survey deadline")
 }

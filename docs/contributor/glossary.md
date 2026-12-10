@@ -134,9 +134,9 @@ Assigns accepted students to projects or courses based on submitted preferences.
 
 ### Team Allocation
 
-Algorithmic team formation from skill surveys and team-mate preferences.
+Native team matching with a live, shared draft: optional survey, constraints, a Go solver, save and publish. See [Team Matching](team-matching.md).
 
-- Skill, Survey, Team Preference, Allocation, Tutor, Timeframe
+- Skill, Survey, Team Preference, Constraint, Matching Run, Draft, Saved, Published, Waitlist, Lock, Exclusion, Tutor
 - Code: client `clients/team_allocation_component/`, server `servers/team_allocation/`
 
 ### Self Team Allocation

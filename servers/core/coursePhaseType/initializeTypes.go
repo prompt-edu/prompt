@@ -155,7 +155,10 @@ func (s *CoursePhaseTypeService) initInterview() error {
 			return err
 		}
 
-		err = qtx.CreateRequiredApplicationAnswers(ctx, newInterviewPhase.ID)
+		err = qtx.CreateRequiredApplicationAnswers(ctx, db.CreateRequiredApplicationAnswersParams{
+			CoursePhaseTypeID: newInterviewPhase.ID,
+			Optional:          false,
+		})
 		if err != nil {
 			log.Error("failed to create required application answers: ", err)
 			return err
@@ -471,25 +474,45 @@ func (s *CoursePhaseTypeService) initTeamAllocation() error {
 		}
 
 		// 2.) Create the required input meta data
+		// Team Allocation works without any of them, so all are optional
 
 		// Languages from the application
-		err = qtx.CreateRequiredApplicationAnswers(ctx, newTeamAllocation.ID)
+		err = qtx.CreateRequiredApplicationAnswers(ctx, db.CreateRequiredApplicationAnswersParams{
+			CoursePhaseTypeID: newTeamAllocation.ID,
+			Optional:          true,
+		})
 		if err != nil {
 			log.Error("failed to create required application answers: ", err)
 			return err
 		}
 
 		// devices from the intro course
-		err = qtx.CreateRequiredDevices(ctx, newTeamAllocation.ID)
+		err = qtx.CreateRequiredDevices(ctx, db.CreateRequiredDevicesParams{
+			CoursePhaseTypeID: newTeamAllocation.ID,
+			Optional:          true,
+		})
 		if err != nil {
 			log.Error("failed to create required devices: ", err)
 			return err
 		}
 
 		// score level from the intro course
-		err = qtx.InsertAssessmentScoreRequiredInput(ctx, newTeamAllocation.ID)
+		err = qtx.InsertAssessmentScoreRequiredInput(ctx, db.InsertAssessmentScoreRequiredInputParams{
+			CoursePhaseTypeID: newTeamAllocation.ID,
+			Optional:          true,
+		})
 		if err != nil {
 			log.Error("failed to create required score level: ", err)
+			return err
+		}
+
+		// score from the application
+		err = qtx.CreateRequiredScore(ctx, db.CreateRequiredScoreParams{
+			CoursePhaseTypeID: newTeamAllocation.ID,
+			Optional:          true,
+		})
+		if err != nil {
+			log.Error("failed to create required score: ", err)
 			return err
 		}
 

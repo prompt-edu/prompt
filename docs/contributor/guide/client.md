@@ -37,6 +37,8 @@ For each (sub-)component, use the following folder structure:
 - `utils`
 - `zustand`
 
+Order the sidebar subpages of a phase the same way everywhere: Participants first, then the phase's own pages, Statistics second to last, and Settings last. The settings page is called Settings in the route (`/settings`), the sidebar, and the page header.
+
 ## 3. Installing Packages
 
 When adding packages, follow these guidelines:

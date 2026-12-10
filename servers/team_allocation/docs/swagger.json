@@ -16,7 +16,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get all team allocations for a course phase",
+                "description": "Get all team allocations for a course phase. Students get only their own published one.",
                 "produces": [
                     "application/json"
                 ],
@@ -46,28 +46,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -80,7 +71,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get the team allocation for a specific course participation",
+                "description": "Get the team allocation for a specific course participation: the saved one, or the published one for students, who may only ask for their own. Without a team, teamAllocation is null.",
                 "produces": [
                     "application/json"
                 ],
@@ -114,37 +105,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -201,55 +174,37 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "502": {
                         "description": "Bad Gateway",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -291,46 +246,1275 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/attributes": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The student attributes constraints can use, with the values present in the phase.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Get the attribute catalog",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/matchingDTO.AttributeDef"
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/config": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Get the matching configuration",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.MatchingConfig"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Changes that affect the matching make a finished proposal stale.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Update the matching configuration",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Matching configuration",
+                        "name": "config",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.MatchingConfigInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.MatchingConfig"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/constraints": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "List the matching constraints",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/matchingDTO.Constraint"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Create a matching constraint",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Constraint",
+                        "name": "constraint",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ConstraintInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.Constraint"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/constraints/{constraintID}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The origin of a constraint never changes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Update a matching constraint",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Constraint UUID",
+                        "name": "constraintID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Constraint",
+                        "name": "constraint",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ConstraintInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.Constraint"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Delete a matching constraint",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Constraint UUID",
+                        "name": "constraintID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/events": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Server-sent events: hello, ops, workspace, presence, run, saved and published.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Stream matching events",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "event stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/me": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Get the caller's published placement",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.MyPlacement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/ops": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Applies the ops in one transaction under one new workspace version.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Change the matching draft",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Ops",
+                        "name": "ops",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.OpsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.OpsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/publish": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Students see the saved state, students whose placement changed get a mail and students in a team pass the phase.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Publish the saved team allocation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Publish options",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.PublishRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.PublishResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "code unsaved_changes",
+                        "schema": {
+                            "$ref": "#/definitions/matching.conflictResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/publish/preview": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Preview a publish",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.PublishPreview"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/run": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns null when the phase has no run since the service started.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Get the latest matching run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.RunStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Solves the current draft in the background. Progress and the result arrive as run events.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Start a matching run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.RunStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Cancels a running run, or discards the proposal of a finished one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Cancel or discard the matching run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.RunStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/run/apply": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Students changed by hand since the run started keep their place.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Apply the matching proposal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Run to apply",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ApplyRunRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ApplyResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "code stale, or the run has no proposal",
+                        "schema": {
+                            "$ref": "#/definitions/matching.conflictResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/save": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Copies the draft into the allocations and the waitlist. Students do not see it before publishing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Save the matching draft",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.SaveResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/value-lists": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Named lists of values, like countries, that inList constraints refer to.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "List the matching value lists",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/matchingDTO.ValueList"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The values are two-letter ISO 3166 country codes. Names are unique per phase, ignoring case.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Create a matching value list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Value list",
+                        "name": "valueList",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueListInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/value-lists/{valueListID}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "New values apply to every constraint that uses the list and make a proposal stale.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Update a matching value list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Value list UUID",
+                        "name": "valueListID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Value list",
+                        "name": "valueList",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueListInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.ValueList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "A list that a constraint uses cannot be deleted: 409 with code in_use and a message naming the projects.",
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Delete a matching value list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Value list UUID",
+                        "name": "valueListID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "code in_use",
+                        "schema": {
+                            "$ref": "#/definitions/matching.conflictResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/waitlist": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The saved waitlist of the phase's participants, ordered by position.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Get the saved waitlist",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/matchingDTO.WaitlistEntry"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/waitlist/close": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Every student on the saved waitlist gets the pass status \"failed\".",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Close the waitlist",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.WaitlistCloseResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/matching/workspace": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Config, teams, constraints, students, the draft, the latest run and who is editing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matching"
+                ],
+                "summary": "Get the matching workspace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/matchingDTO.Workspace"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -373,19 +1557,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -432,19 +1610,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -500,19 +1672,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -554,19 +1720,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -606,19 +1766,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -629,7 +1783,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Create or update the authenticated student's survey answers",
+                "description": "Create or update the authenticated student's survey answers. What they must contain follows the phase's preference mode and skills setting.",
                 "consumes": [
                     "application/json"
                 ],
@@ -665,19 +1819,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -690,7 +1844,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get available survey data (teams, skills, and deadline) for a course phase",
+                "description": "Get available survey data (teams, skills, deadline and what to answer) for a course phase. 404 when the survey is off.",
                 "produces": [
                     "application/json"
                 ],
@@ -717,19 +1871,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -769,19 +1923,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -821,19 +1969,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -880,19 +2022,13 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -905,7 +2041,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get all teams for a course phase",
+                "description": "Get all teams for a course phase\nStudents see only their own team, with the members of the last publish. Everyone else sees every team with the saved members.",
                 "produces": [
                     "application/json"
                 ],
@@ -930,7 +2066,7 @@
                             "additionalProperties": {
                                 "type": "array",
                                 "items": {
-                                    "$ref": "#/definitions/promptTypes.Team"
+                                    "$ref": "#/definitions/teamDTO.Team"
                                 }
                             }
                         }
@@ -938,28 +2074,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -970,7 +2097,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Create one or more new teams for a course phase",
+                "description": "Create one or more new teams for a course phase, optionally all with the same hard size bounds and description",
                 "consumes": [
                     "application/json"
                 ],
@@ -990,7 +2117,7 @@
                         "required": true
                     },
                     {
-                        "description": "Team names to create",
+                        "description": "Team names to create and their sizes",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1006,19 +2133,95 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/team/import": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The format is documented in docs/user/team_allocation_projects.md: a name column, optional description, min_size and max_size, and constraint columns like gender, ~study_program, question:\u003ctitle\u003e, skill:\u003cname\u003e, skills or country_list, each with an optional \"\u003ccolumn\u003e count\". Projects are matched by name, ignoring case. An import replaces the constraints an earlier import set for a project, constraints added by hand stay. Any row error writes nothing; errors and warnings carry their line.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "team"
+                ],
+                "summary": "Import teams from a CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only validate",
+                        "name": "dryRun",
+                        "in": "query"
+                    },
+                    {
+                        "description": "CSV content",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/teamDTO.TeamImportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/teamDTO.TeamImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1067,19 +2270,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1122,28 +2325,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1193,19 +2387,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1245,37 +2439,31 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1288,7 +2476,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get a specific team by its ID",
+                "description": "Get a specific team by its ID. Students only get it once the allocation is published.",
                 "produces": [
                     "application/json"
                 ],
@@ -1316,34 +2504,31 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/promptTypes.Team"
+                            "$ref": "#/definitions/teamDTO.Team"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1354,7 +2539,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Update a team name",
+                "description": "Replace a team's name and hard size bounds, and its description when given. A missing size clears it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1381,7 +2566,7 @@
                         "required": true
                     },
                     {
-                        "description": "New team name",
+                        "description": "New team name and sizes",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1397,19 +2582,19 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1420,7 +2605,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Delete a team by its ID",
+                "description": "Delete a team by its ID. A team with saved or published members cannot be deleted (409).",
                 "produces": [
                     "application/json"
                 ],
@@ -1451,233 +2636,25 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/tease/course_phase/{coursePhaseID}/save": {
-            "post": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "Save the TEASE workspace and replace the published allocation set",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "tease"
-                ],
-                "summary": "Publish TEASE allocations",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Course Phase UUID",
-                        "name": "coursePhaseID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "TEASE workspace and allocations",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/teaseDTO.TeaseSaveRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/teaseDTO.TeaseWorkspace"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "413": {
-                        "description": "Request Entity Too Large",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/tease/course_phase/{coursePhaseID}/workspace": {
-            "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "Get the persisted TEASE workspace for a course phase",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "tease"
-                ],
-                "summary": "Get TEASE workspace",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Course Phase UUID",
-                        "name": "coursePhaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/teaseDTO.TeaseWorkspace"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            },
-            "put": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "Upsert the TEASE workspace snapshot without publishing allocations",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "tease"
-                ],
-                "summary": "Save TEASE workspace draft",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Course Phase UUID",
-                        "name": "coursePhaseID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "TEASE workspace",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/teaseDTO.TeaseWorkspaceRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/teaseDTO.TeaseWorkspace"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "413": {
-                        "description": "Request Entity Too Large",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     }
                 }
@@ -1732,6 +2709,1036 @@
                 "SkillLevelVeryGood"
             ]
         },
+        "matching.conflictResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.Actor": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.ApplyResult": {
+            "type": "object",
+            "properties": {
+                "kept": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "stats": {
+                    "$ref": "#/definitions/matchingDTO.RunStats"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.ApplyRunRequest": {
+            "type": "object",
+            "required": [
+                "runId"
+            ],
+            "properties": {
+                "force": {
+                    "type": "boolean"
+                },
+                "runId": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.AttributeDef": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "profile",
+                        "application",
+                        "phase",
+                        "survey"
+                    ]
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "category",
+                        "multi",
+                        "level",
+                        "number",
+                        "language"
+                    ]
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.AttributeValue"
+                    }
+                }
+            }
+        },
+        "matchingDTO.AttributeValue": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.Constraint": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "attributeKey": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "every": {
+                    "description": "Every means every member must match. Min and Max are null then.",
+                    "type": "boolean"
+                },
+                "hard": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "max": {
+                    "type": "integer"
+                },
+                "min": {
+                    "type": "integer"
+                },
+                "operator": {
+                    "type": "string",
+                    "enum": [
+                        "eq",
+                        "neq",
+                        "gte",
+                        "lte",
+                        "in",
+                        "inList"
+                    ]
+                },
+                "origin": {
+                    "description": "Origin is read on create only and never changes afterwards.",
+                    "type": "string",
+                    "enum": [
+                        "project",
+                        "matching"
+                    ]
+                },
+                "source": {
+                    "description": "Source is read on create only, like Origin. Empty means manual.",
+                    "type": "string",
+                    "enum": [
+                        "manual",
+                        "import"
+                    ]
+                },
+                "teamIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "value": {
+                    "description": "Value is the compared value, or the value list id for inList. Empty for in.",
+                    "type": "string"
+                },
+                "values": {
+                    "description": "Values are the accepted values of in, empty for every other operator.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "weight": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.ConstraintInput": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "attributeKey": {
+                    "type": "string"
+                },
+                "every": {
+                    "description": "Every means every member must match. Min and Max are null then.",
+                    "type": "boolean"
+                },
+                "hard": {
+                    "type": "boolean"
+                },
+                "max": {
+                    "type": "integer"
+                },
+                "min": {
+                    "type": "integer"
+                },
+                "operator": {
+                    "type": "string",
+                    "enum": [
+                        "eq",
+                        "neq",
+                        "gte",
+                        "lte",
+                        "in",
+                        "inList"
+                    ]
+                },
+                "origin": {
+                    "description": "Origin is read on create only and never changes afterwards.",
+                    "type": "string",
+                    "enum": [
+                        "project",
+                        "matching"
+                    ]
+                },
+                "source": {
+                    "description": "Source is read on create only, like Origin. Empty means manual.",
+                    "type": "string",
+                    "enum": [
+                        "manual",
+                        "import"
+                    ]
+                },
+                "teamIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "value": {
+                    "description": "Value is the compared value, or the value list id for inList. Empty for in.",
+                    "type": "string"
+                },
+                "values": {
+                    "description": "Values are the accepted values of in, empty for every other operator.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "weight": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.Diagnosis": {
+            "type": "object",
+            "properties": {
+                "feasible": {
+                    "type": "boolean"
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.DiagnosisIssue"
+                    }
+                }
+            }
+        },
+        "matchingDTO.DiagnosisIssue": {
+            "type": "object",
+            "properties": {
+                "constraintId": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "teamId": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.Exclusion": {
+            "type": "object",
+            "properties": {
+                "courseParticipationId": {
+                    "type": "string"
+                },
+                "teamId": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.MailTemplate": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.MatchingConfig": {
+            "type": "object",
+            "properties": {
+                "cardAttributes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "changeMail": {
+                    "$ref": "#/definitions/matchingDTO.MailTemplate"
+                },
+                "constraintWeight": {
+                    "type": "integer"
+                },
+                "levelSource": {
+                    "type": "string",
+                    "enum": [
+                        "assessment",
+                        "application",
+                        "none"
+                    ]
+                },
+                "lotSeed": {
+                    "type": "integer"
+                },
+                "preferenceMode": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "top_k",
+                        "all"
+                    ]
+                },
+                "preferenceWeight": {
+                    "type": "integer"
+                },
+                "publishMail": {
+                    "$ref": "#/definitions/matchingDTO.MailTemplate"
+                },
+                "seatPriority": {
+                    "type": "string",
+                    "enum": [
+                        "level",
+                        "lot"
+                    ]
+                },
+                "showWaitlistPosition": {
+                    "type": "boolean"
+                },
+                "skillsEnabled": {
+                    "type": "boolean"
+                },
+                "surveyEnabled": {
+                    "type": "boolean"
+                },
+                "timeLimitSeconds": {
+                    "type": "integer"
+                },
+                "topK": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "waitlistAllowed": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "matchingDTO.MatchingConfigInput": {
+            "type": "object",
+            "properties": {
+                "cardAttributes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "changeMail": {
+                    "$ref": "#/definitions/matchingDTO.MailTemplate"
+                },
+                "constraintWeight": {
+                    "type": "integer"
+                },
+                "levelSource": {
+                    "type": "string",
+                    "enum": [
+                        "assessment",
+                        "application",
+                        "none"
+                    ]
+                },
+                "preferenceMode": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "top_k",
+                        "all"
+                    ]
+                },
+                "preferenceWeight": {
+                    "type": "integer"
+                },
+                "publishMail": {
+                    "$ref": "#/definitions/matchingDTO.MailTemplate"
+                },
+                "seatPriority": {
+                    "type": "string",
+                    "enum": [
+                        "level",
+                        "lot"
+                    ]
+                },
+                "showWaitlistPosition": {
+                    "type": "boolean"
+                },
+                "skillsEnabled": {
+                    "type": "boolean"
+                },
+                "surveyEnabled": {
+                    "type": "boolean"
+                },
+                "timeLimitSeconds": {
+                    "type": "integer"
+                },
+                "topK": {
+                    "type": "integer"
+                },
+                "waitlistAllowed": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "matchingDTO.MatchingStudent": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "courseParticipationId": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "firstName": {
+                    "type": "string"
+                },
+                "gender": {
+                    "type": "string"
+                },
+                "lastName": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "integer"
+                },
+                "nationality": {
+                    "type": "string"
+                },
+                "preferences": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.TeamPreference"
+                    }
+                },
+                "semester": {
+                    "type": "integer"
+                },
+                "studentId": {
+                    "type": "string"
+                },
+                "studyDegree": {
+                    "type": "string"
+                },
+                "studyProgram": {
+                    "type": "string"
+                },
+                "surveySubmitted": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "matchingDTO.MatchingTeam": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "maxSize": {
+                    "type": "integer"
+                },
+                "minSize": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.MyPlacement": {
+            "type": "object",
+            "properties": {
+                "published": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "team",
+                        "waitlist",
+                        "none"
+                    ]
+                },
+                "surveyEnabled": {
+                    "type": "boolean"
+                },
+                "team": {
+                    "$ref": "#/definitions/matchingDTO.PlacementTeam"
+                },
+                "waitlistPosition": {
+                    "description": "WaitlistPosition and WaitlistTotal are null when the phase hides waitlist positions.",
+                    "type": "integer"
+                },
+                "waitlistTotal": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.Op": {
+            "type": "object",
+            "properties": {
+                "courseParticipationId": {
+                    "type": "string"
+                },
+                "courseParticipationIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "excluded": {
+                    "type": "boolean"
+                },
+                "locked": {
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "unlocked",
+                        "saved"
+                    ]
+                },
+                "teamId": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "move",
+                        "waitlist",
+                        "lock",
+                        "exclude",
+                        "reset"
+                    ]
+                }
+            }
+        },
+        "matchingDTO.OpsRequest": {
+            "type": "object",
+            "properties": {
+                "ops": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Op"
+                    }
+                }
+            }
+        },
+        "matchingDTO.OpsResponse": {
+            "type": "object",
+            "properties": {
+                "exclusions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Exclusion"
+                    }
+                },
+                "placements": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Placement"
+                    }
+                },
+                "unpublishedChanges": {
+                    "type": "integer"
+                },
+                "unsavedChanges": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.Placement": {
+            "type": "object",
+            "properties": {
+                "changeSource": {
+                    "type": "string",
+                    "enum": [
+                        "manual",
+                        "run",
+                        "migration"
+                    ]
+                },
+                "changedBy": {
+                    "description": "ChangedBy is the name of whoever made the last change by hand, null for runs and the migration.",
+                    "type": "string"
+                },
+                "courseParticipationId": {
+                    "type": "string"
+                },
+                "locked": {
+                    "type": "boolean"
+                },
+                "teamId": {
+                    "type": "string"
+                },
+                "waitlistManual": {
+                    "type": "boolean"
+                },
+                "waitlistPosition": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.PlacementMember": {
+            "type": "object",
+            "properties": {
+                "firstName": {
+                    "type": "string"
+                },
+                "lastName": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.PlacementTeam": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.PlacementMember"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.PublishPreview": {
+            "type": "object",
+            "properties": {
+                "changedTeam": {
+                    "type": "integer"
+                },
+                "firstPublish": {
+                    "type": "boolean"
+                },
+                "mails": {
+                    "description": "Mails counts the emails a publish with mails on would send now, failed ones from before included.",
+                    "type": "integer"
+                },
+                "newlyPlaced": {
+                    "type": "integer"
+                },
+                "removed": {
+                    "type": "integer"
+                },
+                "removedButPassed": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "unchanged": {
+                    "type": "integer"
+                },
+                "unplaced": {
+                    "type": "integer"
+                },
+                "unsavedChanges": {
+                    "type": "integer"
+                },
+                "waitlisted": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.PublishRequest": {
+            "type": "object",
+            "properties": {
+                "sendMail": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "matchingDTO.PublishResult": {
+            "type": "object",
+            "properties": {
+                "mailFailures": {
+                    "type": "integer"
+                },
+                "mailed": {
+                    "type": "integer"
+                },
+                "passed": {
+                    "type": "integer"
+                },
+                "publishedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.RunStats": {
+            "type": "object",
+            "properties": {
+                "assigned": {
+                    "type": "integer"
+                },
+                "hardViolations": {
+                    "type": "integer"
+                },
+                "rankHistogram": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "softPenalty": {
+                    "type": "number"
+                },
+                "unassigned": {
+                    "type": "integer"
+                },
+                "waitlisted": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.RunStatus": {
+            "type": "object",
+            "properties": {
+                "diagnosis": {
+                    "$ref": "#/definitions/matchingDTO.Diagnosis"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "finishedAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "progress": {
+                    "type": "number"
+                },
+                "proposal": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Placement"
+                    }
+                },
+                "stale": {
+                    "type": "boolean"
+                },
+                "startVersion": {
+                    "type": "integer"
+                },
+                "startedAt": {
+                    "type": "string"
+                },
+                "startedBy": {
+                    "$ref": "#/definitions/matchingDTO.Actor"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "running",
+                        "done",
+                        "failed",
+                        "cancelled",
+                        "applied",
+                        "discarded"
+                    ]
+                },
+                "stats": {
+                    "$ref": "#/definitions/matchingDTO.RunStats"
+                },
+                "violations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Violation"
+                    }
+                }
+            }
+        },
+        "matchingDTO.SaveResult": {
+            "type": "object",
+            "properties": {
+                "allocations": {
+                    "type": "integer"
+                },
+                "lastSavedAt": {
+                    "type": "string"
+                },
+                "savedVersion": {
+                    "type": "integer"
+                },
+                "waitlist": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.TeamPreference": {
+            "type": "object",
+            "properties": {
+                "rank": {
+                    "type": "integer"
+                },
+                "teamId": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.ValueList": {
+            "type": "object",
+            "properties": {
+                "attributeKey": {
+                    "type": "string",
+                    "enum": [
+                        "nationality"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "matchingDTO.ValueListInput": {
+            "type": "object",
+            "properties": {
+                "attributeKey": {
+                    "type": "string",
+                    "enum": [
+                        "nationality"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "matchingDTO.Violation": {
+            "type": "object",
+            "properties": {
+                "constraintId": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "hard": {
+                    "type": "boolean"
+                },
+                "max": {
+                    "type": "integer"
+                },
+                "min": {
+                    "type": "integer"
+                },
+                "teamId": {
+                    "type": "string"
+                }
+            }
+        },
+        "matchingDTO.WaitlistCloseResult": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.WaitlistEntry": {
+            "type": "object",
+            "properties": {
+                "courseParticipationId": {
+                    "type": "string"
+                },
+                "manuallyMoved": {
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                }
+            }
+        },
+        "matchingDTO.Workspace": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.AttributeDef"
+                    }
+                },
+                "config": {
+                    "$ref": "#/definitions/matchingDTO.MatchingConfig"
+                },
+                "constraints": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Constraint"
+                    }
+                },
+                "constraintsChangedAt": {
+                    "type": "string"
+                },
+                "exclusions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Exclusion"
+                    }
+                },
+                "lastPublishedAt": {
+                    "type": "string"
+                },
+                "lastRunAt": {
+                    "type": "string"
+                },
+                "lastSavedAt": {
+                    "type": "string"
+                },
+                "placements": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Placement"
+                    }
+                },
+                "presence": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.Actor"
+                    }
+                },
+                "published": {
+                    "type": "boolean"
+                },
+                "run": {
+                    "$ref": "#/definitions/matchingDTO.RunStatus"
+                },
+                "savedVersion": {
+                    "type": "integer"
+                },
+                "students": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.MatchingStudent"
+                    }
+                },
+                "teams": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.MatchingTeam"
+                    }
+                },
+                "unpublishedChanges": {
+                    "type": "integer"
+                },
+                "unsavedChanges": {
+                    "type": "integer"
+                },
+                "valueLists": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.ValueList"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "promptTypes.Person": {
             "type": "object",
             "properties": {
@@ -1754,36 +3761,6 @@
                 "universityLogin": {
                     "description": "UniversityLogin is the person's username for university systems and services.\nIt is empty when the source does not provide it.",
                     "type": "string"
-                }
-            }
-        },
-        "promptTypes.Team": {
-            "type": "object",
-            "required": [
-                "name"
-            ],
-            "properties": {
-                "id": {
-                    "description": "ID is the unique identifier for the team.\nThe uuid.UUID type ensures type safety and automatic validation during JSON unmarshaling.",
-                    "type": "string"
-                },
-                "members": {
-                    "description": "Members contains the list of students who are part of this team.\nThese are the primary participants who will be working together on team activities.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/promptTypes.Person"
-                    }
-                },
-                "name": {
-                    "description": "Name is the display name of the team, used for identification and communication.\nThis could be assigned automatically (e.g., \"Team 1\") or chosen by team members.",
-                    "type": "string"
-                },
-                "tutors": {
-                    "description": "Tutors contains the list of tutors, coaches, or teaching assistants assigned to guide this team.\nTutors provide mentorship, feedback, and academic support to the team members.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/promptTypes.Person"
-                    }
                 }
             }
         },
@@ -1891,23 +3868,47 @@
                 "deadline": {
                     "type": "string"
                 },
+                "preferenceMode": {
+                    "description": "PreferenceMode is none, top_k (rank exactly min(topK, teams) teams) or all (rank every team).",
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "top_k",
+                        "all"
+                    ]
+                },
                 "skills": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/skillDTO.Skill"
                     }
                 },
+                "skillsEnabled": {
+                    "type": "boolean"
+                },
                 "teams": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/promptTypes.Team"
+                        "$ref": "#/definitions/surveyDTO.SurveyTeam"
                     }
+                },
+                "topK": {
+                    "type": "integer"
                 }
             }
         },
         "surveyDTO.SurveyStatistics": {
             "type": "object",
             "properties": {
+                "preferenceMode": {
+                    "description": "PreferenceMode and TopK tell how to read the team statistics: with top_k a team nobody ranked\nhas no average, and with none there are no preferences at all.",
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "top_k",
+                        "all"
+                    ]
+                },
                 "respondentCount": {
                     "type": "integer"
                 },
@@ -1922,6 +3923,23 @@
                     "items": {
                         "$ref": "#/definitions/surveyDTO.TeamPopularityStats"
                     }
+                },
+                "topK": {
+                    "type": "integer"
+                }
+            }
+        },
+        "surveyDTO.SurveyTeam": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },
@@ -1969,6 +3987,15 @@
         "teamDTO.CreateTeamsRequest": {
             "type": "object",
             "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "maxSize": {
+                    "type": "integer"
+                },
+                "minSize": {
+                    "type": "integer"
+                },
                 "teamNames": {
                     "type": "array",
                     "items": {
@@ -1995,6 +4022,116 @@
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/teamDTO.StudentName"
+                    }
+                }
+            }
+        },
+        "teamDTO.Team": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the unique identifier for the team.\nThe uuid.UUID type ensures type safety and automatic validation during JSON unmarshaling.",
+                    "type": "string"
+                },
+                "maxSize": {
+                    "type": "integer"
+                },
+                "members": {
+                    "description": "Members contains the list of students who are part of this team.\nThese are the primary participants who will be working together on team activities.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/promptTypes.Person"
+                    }
+                },
+                "minSize": {
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name is the display name of the team, used for identification and communication.\nThis could be assigned automatically (e.g., \"Team 1\") or chosen by team members.",
+                    "type": "string"
+                },
+                "tutors": {
+                    "description": "Tutors contains the list of tutors, coaches, or teaching assistants assigned to guide this team.\nTutors provide mentorship, feedback, and academic support to the team members.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/promptTypes.Person"
+                    }
+                }
+            }
+        },
+        "teamDTO.TeamImportError": {
+            "type": "object",
+            "properties": {
+                "line": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "teamDTO.TeamImportProject": {
+            "type": "object",
+            "properties": {
+                "constraints": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/matchingDTO.ConstraintInput"
+                    }
+                },
+                "exists": {
+                    "type": "boolean"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "teamDTO.TeamImportRequest": {
+            "type": "object",
+            "properties": {
+                "csv": {
+                    "type": "string"
+                }
+            }
+        },
+        "teamDTO.TeamImportResult": {
+            "type": "object",
+            "properties": {
+                "constraints": {
+                    "type": "integer"
+                },
+                "created": {
+                    "type": "integer"
+                },
+                "errors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/teamDTO.TeamImportError"
+                    }
+                },
+                "projects": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/teamDTO.TeamImportProject"
+                    }
+                },
+                "updated": {
+                    "type": "integer"
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/teamDTO.TeamImportError"
                     }
                 }
             }
@@ -2039,88 +4176,26 @@
         "teamDTO.UpdateTeamRequest": {
             "type": "object",
             "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "maxSize": {
+                    "type": "integer"
+                },
+                "minSize": {
+                    "type": "integer"
+                },
                 "newTeamName": {
                     "type": "string"
                 }
             }
         },
-        "teaseDTO.Allocation": {
+        "utils.ErrorResponse": {
             "type": "object",
             "properties": {
-                "projectId": {
-                    "type": "string"
-                },
-                "students": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "teaseDTO.TeaseSaveRequest": {
-            "type": "object",
-            "properties": {
-                "algorithmType": {
-                    "type": "string"
-                },
-                "allocations": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/teaseDTO.Allocation"
-                    }
-                },
-                "constraints": {
-                    "type": "object"
-                },
-                "lockedStudents": {
-                    "type": "object"
-                }
-            }
-        },
-        "teaseDTO.TeaseWorkspace": {
-            "type": "object",
-            "properties": {
-                "algorithmType": {
-                    "type": "string"
-                },
-                "allocationsDraft": {
-                    "type": "object"
-                },
-                "constraints": {
-                    "type": "object"
-                },
-                "coursePhaseId": {
-                    "type": "string"
-                },
-                "lastExportedAt": {
-                    "type": "string"
-                },
-                "lastSavedAt": {
-                    "type": "string"
-                },
-                "lockedStudents": {
-                    "type": "object"
-                },
-                "updatedBy": {
-                    "type": "string"
-                }
-            }
-        },
-        "teaseDTO.TeaseWorkspaceRequest": {
-            "type": "object",
-            "properties": {
-                "algorithmType": {
-                    "type": "string"
-                },
-                "allocationsDraft": {
-                    "type": "object"
-                },
-                "constraints": {
-                    "type": "object"
-                },
-                "lockedStudents": {
-                    "type": "object"
+                "error": {
+                    "type": "string",
+                    "example": "Something went wrong"
                 }
             }
         }

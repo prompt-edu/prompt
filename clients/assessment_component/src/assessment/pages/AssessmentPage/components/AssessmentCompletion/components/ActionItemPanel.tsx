@@ -41,7 +41,7 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   // Action items are written once the assessment decision is made, so completing the assessment
   // does not lock them; releasing the results does.
   const resultsReleased = coursePhaseConfig?.resultsReleased ?? false
-  const completed = readOnly || (!!assessmentCompletion?.completed && resultsReleased)
+  const locked = readOnly || (!!assessmentCompletion?.completed && resultsReleased)
   const showSuggestions =
     !readOnly &&
     !!coursePhaseConfig?.aiAvailable &&
@@ -63,7 +63,7 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   const resolvedActionItems = readOnly ? (actionItems ?? []) : fetchedActionItems
 
   const handleAddActionItem = async () => {
-    if (completed) return
+    if (locked) return
 
     await createActionItem({
       courseParticipationID: courseParticipationID ?? '',
@@ -76,7 +76,7 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   }
 
   const handleTextBlur = (itemId: string) => {
-    if (completed) return
+    if (locked) return
 
     const item = resolvedActionItems.find((it) => it.id === itemId)
     const value = itemValues[itemId]
@@ -102,7 +102,7 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   }
 
   const openDeleteDialog = (itemId: string) => {
-    if (!completed) {
+    if (!locked) {
       setItemToDelete(itemId)
       setDeleteDialogOpen(true)
     }
@@ -161,18 +161,18 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
               onDelete={openDeleteDialog}
               isSaving={savingItemId === item.id}
               isPending={isPending}
-              isDisabled={completed || readOnly}
+              isDisabled={locked || readOnly}
             />
           ))}
 
-          {!completed && (
+          {!locked && (
             <Button
               variant='outline'
               className='w-full border-dashed flex items-center justify-center p-6 hover:bg-muted/50 transition-colors'
               onClick={handleAddActionItem}
-              disabled={isPending || completed}
+              disabled={isPending || locked}
               title={
-                completed ? 'Results released - cannot add new action items' : 'Add new action item'
+                locked ? 'Results released - cannot add new action items' : 'Add new action item'
               }
             >
               {isCreatePending ? (

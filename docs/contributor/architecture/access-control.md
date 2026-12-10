@@ -60,7 +60,7 @@ In this flow:
 * The course phase service contacts the Core Server to resolve the `coursePhaseID` into a role name.
 * It checks the JWT for the corresponding role before allowing access.
 
-Note: This role mapping is public and not user-specific. Therefore, it does **not** require authentication and can be **cached safely**.
+Note: The mapping endpoint requires the caller's token. For a course in an org it also lists the org's Admin role, but only for a token issued after the org was created (see [Slug Reuse](#slug-reuse)). The mapping therefore depends on the caller's token and must **not** be cached across callers.
 
 ---
 
@@ -104,6 +104,175 @@ Example: A course phase service may define team roles (`team-1`, `team-2`) and u
 
 ---
 
+## 🏢 Org Roles
+
+An **org** is an organizational unit, typically a university chair. A course belongs to at most one org (`course.org_id`), and orgs can be nested (`org.parent_org_id`); see [Orgs in the Core Database](./data-storage#the-org-table) for the schema and the [admin guide](../../admin/orgs) for the UI. An org has two roles, **Org Admin** and **Org Member**. Membership lives in Keycloak only: PROMPT stores no copy, and the JWT stays the single source of truth for authorization.
+
+### Deployment Sizes
+
+Orgs are optional, so the same model fits every supported installation:
+
+* **Single chair:** one org, or none at all. Without orgs, PROMPT behaves exactly as before they existed.
+* **Several chairs on one instance:** one top-level org per chair. Each chair onboards its own staff through its Org Admin instead of a PROMPT administrator.
+* **University-wide:** nested orgs, such as university → school → chair. Because [nesting grants nothing](#nesting-grants-nothing), rights stay with the org that owns a course, usually the chair.
+
+Courses without an org remain valid in all of them. Only `PROMPT_Admin` and `PROMPT_Lecturer` create such courses.
+
+### Use Cases
+
+```text
+                     +------------------------------ PROMPT core ------------------------------+
+                     |                                                                         |
+ PROMPT_Admin -------+--( Create orgs, sub-orgs included; change an org's parent; delete orgs ) |
+                     +--( Assign a course to an org, change its org, or remove it from its org )|
+                     +--( Do everything an Org Admin does, in every org )                      |
+                     |                                                                         |
+ Org Admin ----------+--( Edit the org's details )                                             |
+ org-<slug>-Admin    +--( Add and remove the org's members, change their role )                |
+                     +--( Act as Lecturer on every course and template of the org )            |
+                     +--( Create courses in the org )                                          |
+                     |                                                                         |
+ Org Member ---------+--( View the org's details )                                             |
+ org-<slug>-Member   +--( See the org's templates and create courses in the org from them )    |
+                     +--( Create courses in the org )                                          |
+                     |                                                                         |
+ PROMPT_Lecturer ----+--( Create courses without an org )                                      |
+ (legacy, unscoped)  +--( View student history across all courses )                            |
+                     +-------------------------------------------------------------------------+
+```
+
+### Semantics Matrix
+
+"Own org" means the one org whose role the user holds; a user holds at most one role per org.
+
+| Capability                                                              | `PROMPT_Admin` | Org Admin                 | Org Member | `PROMPT_Lecturer` |
+| ----------------------------------------------------------------------- | -------------- | ------------------------- | ---------- | ----------------- |
+| Create orgs (sub-orgs included), change an org's parent, delete orgs    | Yes            | No                        | No         | No                |
+| View the org's details                                                  | Every org      | Own org                   | Own org    | No                |
+| Edit the org's details                                                  | Every org      | Own org                   | No         | No                |
+| List and change the org's members                                       | Every org      | Own org, not their own    | No         | No                |
+| Create a course in the org                                              | Every org      | Own org                   | Own org    | No                |
+| Create a course without an org                                          | Yes            | No                        | No         | Yes               |
+| See the org's templates and copy them into the org                      | Every org      | Own org                   | Own org    | No                |
+| Lecturer rights on the org's courses, in core and every phase service   | Every course   | Own org's courses         | No         | No                |
+| Assign a course to an org, change or remove its org                     | Yes            | No                        | No         | No                |
+| Rights on the courses, templates, and members of descendant orgs        | Yes (global)   | None                      | None       | None              |
+
+Rules the matrix implies:
+
+* **Org Admin inherits nothing from `PROMPT_Admin`.** It is scoped to its own org and exists so that onboarding a new member does not need a platform administrator (typical holder: the chair's office). Creating an org does not make the creating `PROMPT_Admin` its Org Admin.
+* **Org Admins are Lecturer-equivalent on their org's courses**, grading included, but they hold no course role: a course's Lecturers and Editors are still its Keycloak course groups.
+* **Editor stays a course-level role.** No org role grants or implies Editor rights.
+* **Org Members gain nothing on existing courses** other than seeing and copying the org's templates. Whoever creates a course becomes its Lecturer, as before.
+* **Nobody but a `PROMPT_Admin` changes their own org membership**, so an Org Admin cannot lock the org out of its last Admin by accident.
+* **Only `PROMPT_Admin` assigns courses to orgs**, so nobody claims a course that is not theirs for their org.
+
+### Role Names and Keycloak Groups
+
+Org roles follow the same pattern as course roles: client roles on the `prompt-server` client, each mapped to a Keycloak group, so that group membership puts the role into the token.
+
+|            | Course                                                                         | Org                          |
+| ---------- | ------------------------------------------------------------------------------ | ---------------------------- |
+| Role names | `<semester>-<course>-Lecturer`, `<semester>-<course>-Editor`, custom roles `<semester>-<course>-cg-<name>` | `org-<slug>-Admin`, `org-<slug>-Member` |
+| Groups     | `/Prompt/<semester>-<course>/{Lecturer,Editor}`                                | `/Orgs/<slug>/{Admin,Member}` |
+| Built by   | `permissionValidation.CourseRoleName`                                          | `permissionValidation.OrgRoleName` |
+
+The role suffixes `Admin` and `Member` are fixed. Renaming the Member role, for example to "Lecturer", can only change display labels, never the Keycloak name (see the next section).
+
+### Slugs
+
+A slug is 2–50 characters of lowercase letters and digits separated by single hyphens (`^[a-z0-9]+(-[a-z0-9]+)*$`), must not contain a `cg` segment, and is unique across all orgs, nested ones included. `permissionValidation.ValidateOrgSlug` checks these rules, and the `check_org_slug_format` and `unique_org_slug` constraints of the `org` table enforce them again.
+
+* **Keycloak names use the readable slug, not the org UUID.** Role and group names appear in the Keycloak admin console and in every token, where `org-aet-Admin` tells an administrator or a developer reading a token which org it is about, and a UUID does not.
+* **The slug is immutable.** It is part of the org's role and group names and of every issued token. Changing it would mean renaming roles and groups in Keycloak while tokens that carry the old names stay valid. The org's display name is a separate column and can change at any time.
+
+### Collision Avoidance
+
+Course roles, custom roles, and org roles share one namespace, the client roles of `prompt-server`, and some checks match roles by pattern. Four rules keep an org role from ever reading as a course or custom role, or the other way round:
+
+1. **An org role suffix can never be `Lecturer`** (nor `Editor` or `Student`). Routes without an ID in the URL use `CheckAccessControlByRole`, which matches `CourseLecturer`, `CourseEditor`, and `CourseStudent` with `strings.HasSuffix`. A role `org-<slug>-Lecturer` would pass every `CourseLecturer`-guarded core route of that kind.
+2. **Org roles are never matched by suffix alone.** A custom role `<semester>-<course>-cg-<name>` chooses `<name>` freely, so `ws25-ios-cg-Admin` ends in `-Admin`. `CheckAccessControlByRole` therefore matches `OrgAdmin` and `OrgMember` through `ParseOrgRole`, never through `HasSuffix`.
+3. **A prefix and suffix match is not enough either, so slugs cannot contain a `cg` segment.** A course `ios` in semester `org` with a custom group `Admin` has the role `org-ios-cg-Admin`: it starts with `org-` and ends with `-Admin`. Its would-be slug `ios-cg` contains a `cg` segment, which no valid slug does. Every other course role ends in `Lecturer`, `Editor`, or `Student`, so the `cg` ban is the only rule needed to tell the two apart.
+4. **The course-list queries only parse course roles.** `GetAllActiveCoursesRestricted` and `GetTemplateCoursesRestricted` split each role with `split_part(role, '-', n)` into semester, course, and role. Without a filter, `org-aet-Admin` would read as the role `Admin` in course `aet` of semester `org`. Both queries keep only roles whose third segment is `Lecturer`, `Editor`, `Student`, or `cg`. The third segment of an org role is either `Admin`/`Member` (single-segment slug) or a slug segment, which is lowercase and so never `Lecturer`, `Editor`, or `Student`, and never `cg` by rule 3. No org role passes the filter (#1781).
+
+The exact predicate is `permissionValidation.ParseOrgRole`. A role is an org role if and only if it is `org-` + a slug that passes `ValidateOrgSlug` + `-Admin` or `-Member`. It cuts the prefix and the suffix and validates what is left; it never splits on `-`, since slugs contain hyphens (`org-applied-education-Admin` has the slug `applied-education`).
+
+### Nesting Grants Nothing
+
+* A parent org's Admins and Members get no rights on its descendant orgs, their courses, their templates, or their members. Every check compares the roles of the course's own org only (`courseOrgRoles` in `permissionValidation/checkPermission.go`).
+* Only `PROMPT_Admin` creates orgs, sub-orgs included, and changes an org's parent (`PUT /api/orgs/:orgID/parent`).
+* The Keycloak tree stays flat: every org gets `/Orgs/<slug>`, whatever its depth, and the parent is recorded in the core database only. Keycloak subgroups inherit their parent group's role mappings, so nesting the groups would grant inheritance silently, and moving an org would mean moving its groups.
+* If inheritance is ever added, it is resolved in core through the recursive ancestor query over `parent_org_id` (`GetOrgAncestorIDs`, see [The Recursive Ancestor Query](./data-storage#the-recursive-ancestor-query)), not through Keycloak subgroups (#1789, question 2).
+
+### Enforcement in Core
+
+| Check | Where | What it does with org roles |
+| ----- | ----- | --------------------------- |
+| Routes with a course, phase, or participation ID | `CheckAccessControlByID` → `checkUserRole` | The permission-string query also returns the course's org slug and creation time. The org's Admin passes wherever `CourseLecturer` is allowed. The org's Member passes where `OrgMember` is listed, which only the copy routes do, and only for a template. |
+| Routes with an org ID | `CheckOrgPermission` | `OrgAdmin` and `OrgMember` mean the role of exactly the org in the URL. |
+| Routes without an ID | `CheckAccessControlByRole` | `OrgAdmin` or `OrgMember` admits a holder of that role in **any** org. The handler must scope the request to the caller's orgs with `permissionValidation.OwnOrgs`/`OwnOrgIDs`, as course creation (`AuthorizeNewCourseOrg`), the course and template lists, and student enrollments do. |
+
+`checkUserRole` sets `CtxCourseOrgAdmin` when the caller holds the Admin role of the course's org, and `CtxCourseAccessViaOrg` when an org role was the only reason the check passed. A handler that looks for `<semester>-<course>-Lecturer` in the token itself, such as the restricted-data check in `coursePhase/router.go`, must also accept `CtxCourseOrgAdmin`.
+
+The org routes:
+
+| Method | Path | Authorization |
+| :--- | :--- | :--- |
+| `GET` | `/api/orgs/` | `PROMPT_Admin` |
+| `POST` | `/api/orgs/` | `PROMPT_Admin` |
+| `GET` | `/api/orgs/self` | Any user; returns the orgs whose roles the token holds |
+| `GET` | `/api/orgs/:orgID` | `PROMPT_Admin`, or the org's Admin or Member |
+| `PUT` | `/api/orgs/:orgID` | `PROMPT_Admin` or the org's Admin |
+| `PUT` | `/api/orgs/:orgID/parent` | `PROMPT_Admin` |
+| `DELETE` | `/api/orgs/:orgID` | `PROMPT_Admin` |
+| `GET` | `/api/orgs/:orgID/members` | `PROMPT_Admin` or the org's Admin |
+| `POST`, `PUT`, `DELETE` | `/api/orgs/:orgID/members/:userID` | `PROMPT_Admin` or the org's Admin; nobody but a `PROMPT_Admin` changes their own membership |
+| `PUT` | `/api/courses/:uuid/org` | `PROMPT_Admin` |
+
+### Org Admins in Phase Services
+
+Phase services honor Org Admins without any per-service route change:
+
+1. The core role-mapping endpoint `GET /api/auth/course_phase/:coursePhaseID/roles` returns, next to `courseLecturerRole`, `courseEditorRole`, and `customRolePrefix`, the field `orgAdminRoles`: the Admin role of the course's org, such as `["org-aet-Admin"]`. It is omitted for a course without an org and for a token issued before the org was created.
+2. `prompt-sdk` (v1.8.0 or later) sets `TokenUser.IsLecturer` when the token holds the course's Lecturer role **or** one of `orgAdminRoles`, so `AuthenticationMiddleware(promptSDK.CourseLecturer)` admits the org's Admins. `IsEditor` is unaffected.
+
+A phase service must therefore read `TokenUser.IsLecturer` instead of comparing role strings itself. An older SDK ignores the field, so its service answers Org Admins with `403`; external phase services need the SDK bump as well.
+
+### Keycloak Provisioning Lifecycle
+
+Every step is safe to retry: Keycloak objects are created with get-or-create, and the database transaction commits only once Keycloak is in the matching state.
+
+**Creating an org** (`OrgService.CreateOrg`, `KeycloakRealmService.CreateOrgGroupsAndRoles`):
+
+1. Insert the `org` row in a transaction.
+2. Get or create the group `/Orgs`, the group `/Orgs/<slug>`, the roles `org-<slug>-Admin` and `org-<slug>-Member`, and the subgroups `Admin` and `Member`, and map each role to its subgroup. A retry after a partial failure reuses whatever already exists.
+3. Stamp `created_at` with the current time, now that Keycloak is provisioned (see [Slug Reuse](#slug-reuse)).
+4. Commit.
+
+If Keycloak or the stamp fails, core deletes the org's groups and roles on a best-effort basis (a failure is only logged) and the transaction rolls back. If the commit fails, core checks whether the row exists and cleans up Keycloak only when it does not.
+
+**Deleting an org** (`OrgService.DeleteOrg`) removes the database row first and the Keycloak groups and roles second:
+
+1. Take the org's membership lock (a PostgreSQL advisory lock) on a dedicated connection and hold it until the end, so a concurrent membership change is refused instead of being lost.
+2. Delete the row in a transaction. The `ON DELETE RESTRICT` foreign keys refuse the deletion while the org has child orgs or courses.
+3. Read the org's members, then delete its roles and groups in Keycloak.
+4. Commit.
+
+If Keycloak fails while the groups still exist, core recreates the groups and roles, puts the members back, and rolls back. If Keycloak removed them despite the error, the deletion goes on. If the commit fails and the row still exists, core restores the groups, roles, and members. Members it cannot re-add are named in the server log and reported to the caller.
+
+**Changing membership** takes the same lock with `pg_try_advisory_xact_lock`. A change that finds it taken, by another change or a deletion of the same org, is refused rather than queued, so slow Keycloak calls cannot tie up the connection pool. A role change adds the new role before it removes the old one, which is why two changes of one org must not overlap.
+
+### Operational Semantics
+
+* **New roles appear only after a token refresh.** The core client refreshes its token when it expires (`accessTokenLifespan`, 300 seconds in `keycloakConfig.json`), at the latest at the next login.
+* **Removing a member does not invalidate tokens already issued.** The removed user keeps the role until their current access token expires; the refreshed token no longer carries it.
+
+#### Slug Reuse
+
+Role names embed the slug, so a token of a deleted org's member carries the same `org-<slug>-Admin` string as the Admin role of a new org with that slug. Core therefore ignores the org roles of a token issued at or before the org's `created_at` (`permissionValidation.TokenPostdatesOrg`), in `CheckOrgPermission`, in the course checks, in `OwnOrgs`, and in the role-mapping endpoint for phase services. `created_at` is stamped after the new org's Keycloak provisioning, by when the old org's roles are gone. The issue time has whole seconds, so a token from the second the org was created is ignored as well. The members of a new org need a token issued after its creation anyway, since only that one carries their new role.
+
+---
+
 ## ✅ Summary
 
 | Role Type            | Defined In  | Scope        | Validated Using       |
@@ -113,6 +282,8 @@ Example: A course phase service may define team roles (`team-1`, `team-2`) and u
 | Course Lecturer      | PROMPT Core | Per Course   | Mapped role + JWT     |
 | Course Editor        | PROMPT Core | Per Course   | Mapped role + JWT     |
 | Course Student       | PROMPT Core | Per Phase    | Membership endpoint   |
+| Org Admin            | PROMPT Core | Per Org      | Org role + JWT        |
+| Org Member           | PROMPT Core | Per Org      | Org role + JWT        |
 | Custom Role          | Keycloak    | Custom Logic | Service-defined usage |
 
 ---
@@ -156,4 +327,3 @@ course-staff audit: caller=<sub> action=<add|remove> target=<userID> group=<grou
 ### Service-Account Requirements
 
 The Core server uses its `prompt-server` Keycloak client's service account for these calls. The required `realm-management` role mappings are documented in the [admin guide](../../admin/keycloak-prod#9-user-management-service-account). The `GET /api/keycloak/status` endpoint probes each of them and powers the **Keycloak** card on the admin **System Status** page.
-

@@ -228,7 +228,8 @@ gives no grade and no judgement about the outcome, because your decision is alre
   to the model
 - Every request and what you did with each suggestion is recorded in the AI audit log, which
   admins can open under **AI Calls**
-- Course lecturers, admins and tutors (for their own teams) can use it
+- Course lecturers and admins can use it. Tutors don't see it yet, because the redaction needs the
+  names and logins of the whole course staff, which tutors cannot read
 
 ---
 

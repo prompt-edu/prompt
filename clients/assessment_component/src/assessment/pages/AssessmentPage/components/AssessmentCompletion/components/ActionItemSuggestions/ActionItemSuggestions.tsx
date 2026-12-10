@@ -220,7 +220,7 @@ export function ActionItemSuggestions({
                     return (
                       <Tooltip key={label}>
                         <TooltipTrigger asChild>
-                          <Badge variant='secondary' className='cursor-help'>
+                          <Badge variant='secondary' className='cursor-help' tabIndex={0}>
                             {label}
                           </Badge>
                         </TooltipTrigger>

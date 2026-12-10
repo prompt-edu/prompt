@@ -37,8 +37,10 @@ test.describe('core API: courses', () => {
     expect(course.restrictedData).toEqual({})
 
     const admin = await apiAs('admin')
-    const adminCourse = await (await admin.get(path)).json()
-    expect(adminCourse.restrictedData).not.toEqual({})
+    const adminRes = await admin.get(path)
+    expect(adminRes.status()).toBe(200)
+    const adminCourse = await adminRes.json()
+    expect(adminCourse.restrictedData.icon).toBe('graduation-cap')
   })
 
   test('GET /api/courses without a token is rejected', async () => {

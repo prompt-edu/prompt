@@ -110,6 +110,21 @@ test.describe('AI action item suggestions', () => {
     expect(await res.text()).toContain('once the assessment is complete')
   })
 
+  // Tutors cannot get a complete redaction directory yet (#2510): the config hides the action and
+  // the route refuses them before anything reaches the AI server.
+  test('is not offered to tutors yet', async ({ apiAs }) => {
+    const editor = await apiAs('course-editor')
+
+    const config = await (await editor.get(assessmentUrl('config'))).json()
+    expect(config).toMatchObject({ aiProviderKeyConfigured: true, aiAvailable: false })
+
+    const res = await editor.post(suggestionUrl(STAN))
+    expect(res.status()).toBe(403)
+    expect(await res.json()).toEqual({
+      error: 'action item suggestions are not available to tutors yet',
+    })
+  })
+
   test('is not offered to students', async ({ apiAs }) => {
     const student = await apiAs('student')
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -21,6 +22,8 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/aiProviderKey"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/testutils"
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -48,6 +51,9 @@ type fakeAIServer struct {
 	requests    []recordedRequest
 	errorStatus int
 	eventStatus int
+	// streamEnd, when set, replaces the end of the stream: the fake sends the first chunk, then
+	// waits for the client to go away ("hang") or drops the connection ("break").
+	streamEnd string
 }
 
 func newFakeAIServer() *fakeAIServer {
@@ -56,7 +62,7 @@ func newFakeAIServer() *fakeAIServer {
 		body, _ := io.ReadAll(r.Body)
 		fake.mu.Lock()
 		fake.requests = append(fake.requests, recordedRequest{path: r.URL.Path, header: r.Header.Clone(), body: body})
-		errorStatus, eventStatus := fake.errorStatus, fake.eventStatus
+		errorStatus, eventStatus, streamEnd := fake.errorStatus, fake.eventStatus, fake.streamEnd
 		fake.mu.Unlock()
 
 		switch {
@@ -69,7 +75,20 @@ func newFakeAIServer() *fakeAIServer {
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set(ai.CallIDHeader, fake.callID.String())
-			_, _ = w.Write([]byte(streamedAnswer))
+			if streamEnd == "" {
+				_, _ = w.Write([]byte(streamedAnswer))
+				return
+			}
+			_, _ = w.Write([]byte(streamedAnswer[:20]))
+			w.(http.Flusher).Flush()
+			if streamEnd == "hang" {
+				<-r.Context().Done()
+				return
+			}
+			connection, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = connection.Close()
+			}
 		case strings.HasSuffix(r.URL.Path, "/events"):
 			w.WriteHeader(eventStatus)
 		default:
@@ -85,6 +104,7 @@ func (f *fakeAIServer) reset() {
 	f.requests = nil
 	f.errorStatus = 0
 	f.eventStatus = http.StatusCreated
+	f.streamEnd = ""
 }
 
 func (f *fakeAIServer) recorded() []recordedRequest {
@@ -104,7 +124,8 @@ type SuggestionRouterTestSuite struct {
 	ai       *fakeAIServer
 	router   *gin.Engine
 
-	peopleErr error
+	peopleErr   error
+	peopleCalls *int
 }
 
 func (s *SuggestionRouterTestSuite) SetupSuite() {
@@ -132,6 +153,9 @@ func (s *SuggestionRouterTestSuite) SetupSuite() {
 	gateway := aiGateway.New(client, testModel, *testDB.Queries, s.box)
 
 	people := func(context.Context, string, uuid.UUID) ([]Person, error) {
+		if s.peopleCalls != nil {
+			*s.peopleCalls++
+		}
 		if s.peopleErr != nil {
 			return nil, s.peopleErr
 		}
@@ -150,6 +174,7 @@ func (s *SuggestionRouterTestSuite) TearDownSuite() {
 func (s *SuggestionRouterTestSuite) SetupTest() {
 	s.ai.reset()
 	s.peopleErr = nil
+	s.peopleCalls = nil
 }
 
 func TestSuggestionRouterTestSuite(t *testing.T) {
@@ -173,17 +198,22 @@ func (s *SuggestionRouterTestSuite) newPhase(options phaseOptions) (uuid.UUID, [
 	var itemIDs []uuid.UUID
 	if options.feedback {
 		// Inserted out of order: the suggestions cite self before peer, whatever the creation order.
+		// The tutor item is a student's rating of their tutor, keyed by the tutor's participation, so
+		// it is never cited even if it shares the participation id.
 		for _, item := range []struct {
 			kind, tone, text string
 			author           uuid.UUID
 		}{
+			{"tutor", "positive", "Explains the tutor's tasks well", teammateID},
 			{"peer", "negative", "Ada Lovelace missed two standups, Grace covered for her", teammateID},
 			{"self", "positive", "I kept the board tidy", subjectID},
 		} {
 			var id uuid.UUID
 			s.Require().NoError(s.conn.QueryRow(s.ctx, `INSERT INTO feedback_items (feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, type)
 				VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, item.tone, item.text, subjectID, phaseID, item.author, item.kind).Scan(&id))
-			itemIDs = append([]uuid.UUID{id}, itemIDs...)
+			if item.kind != "tutor" {
+				itemIDs = append([]uuid.UUID{id}, itemIDs...)
+			}
 		}
 	}
 
@@ -257,6 +287,8 @@ func (s *SuggestionRouterTestSuite) TestSendsARedactedCallWithThePhaseKey() {
 	user := chat.Messages[1].Content
 	s.Contains(user, "[F1] self-evaluation, positive, by the student: I kept the board tidy")
 	s.Contains(user, "[F2] peer evaluation, negative, by Peer 1: [the student] missed two standups, [another person] covered for her")
+	s.NotContains(user, "tutor", "tutor items rate the tutor, not the student")
+	s.NotContains(user, "[F3]")
 	for _, identifier := range []string{"Ada", "Lovelace", "Grace", teammateID.String(), subjectID.String()} {
 		s.NotContains(string(request.body), identifier)
 	}
@@ -297,6 +329,45 @@ func (s *SuggestionRouterTestSuite) TestPassesTheAIServersRefusalOn() {
 	s.JSONEq(`{"error":"model not allowed"}`, response.Body.String())
 }
 
+// streamWarnings runs a suggestion request whose stream ends as streamEnd says, cancels the request
+// after cancelAfter when it is set, and returns the warnings logged.
+func (s *SuggestionRouterTestSuite) streamWarnings(streamEnd string, cancelAfter time.Duration) []*logrus.Entry {
+	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
+	s.ai.mu.Lock()
+	s.ai.streamEnd = streamEnd
+	s.ai.mu.Unlock()
+	hook := logtest.NewGlobal()
+	defer hook.Reset()
+
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	if cancelAfter > 0 {
+		time.AfterFunc(cancelAfter, cancel)
+	}
+	request := httptest.NewRequestWithContext(ctx, http.MethodPost, suggestionPath(phaseID, subjectID), nil)
+	request.Header.Set("Authorization", s.lecturer(phaseID))
+	s.router.ServeHTTP(httptest.NewRecorder(), request)
+
+	var warnings []*logrus.Entry
+	for _, entry := range hook.AllEntries() {
+		if entry.Level == logrus.WarnLevel {
+			warnings = append(warnings, entry)
+		}
+	}
+	return warnings
+}
+
+func (s *SuggestionRouterTestSuite) TestStaysQuietWhenTheReviewerAborts() {
+	s.Empty(s.streamWarnings("hang", 300*time.Millisecond))
+}
+
+func (s *SuggestionRouterTestSuite) TestWarnsWhenTheAIServerBreaksOffTheStream() {
+	warnings := s.streamWarnings("break", 0)
+
+	s.Require().Len(warnings, 1)
+	s.Equal("The AI server's stream ended early", warnings[0].Message)
+}
+
 func (s *SuggestionRouterTestSuite) TestAuthorizationMatrix() {
 	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
 	phase := phaseID.String()
@@ -320,6 +391,21 @@ func (s *SuggestionRouterTestSuite) TestAuthorizationMatrix() {
 		s.Equal(expected, s.post(eventPath(phaseID, uuid.New()), token, `{"type":"shown"}`).Code, "events: %s", name)
 	}
 	s.Len(s.ai.recorded(), before, "no refused request may reach the AI server")
+}
+
+// Tutors cannot get a complete redaction directory yet (#2510), so they are refused before anything
+// is loaded or sent, whatever team the student is in.
+func (s *SuggestionRouterTestSuite) TestRefusesTutorsBeforeAnyAICall() {
+	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
+	peopleCalls := 0
+	s.peopleCalls = &peopleCalls
+
+	response := s.post(suggestionPath(phaseID, subjectID), s.identity.Token(uuid.NewString(), testutils.EditorRole(phaseID.String())), "")
+
+	s.Equal(http.StatusForbidden, response.Code)
+	s.JSONEq(`{"error":"action item suggestions are not available to tutors yet"}`, response.Body.String())
+	s.Zero(peopleCalls, "the directory is not even loaded")
+	s.Empty(s.ai.recorded(), "no request reaches the AI server")
 }
 
 func (s *SuggestionRouterTestSuite) TestForwardsOversightEvents() {

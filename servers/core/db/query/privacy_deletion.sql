@@ -99,11 +99,13 @@ VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: ResetFailedDeletionSubrequests :many
+-- A failed request has no run in flight, so a pending subrequest of it is one whose
+-- outcome was never recorded. It is retried together with the failed ones.
 UPDATE privacy_deletion_subrequest
 SET status        = 'pending',
     completed_at  = NULL,
     error_message = ''
-WHERE deletion_request_id = $1 AND status = 'failed'
+WHERE deletion_request_id = $1 AND status IN ('failed', 'pending')
 RETURNING *;
 
 -- name: SetDeletionSubrequestStatus :one

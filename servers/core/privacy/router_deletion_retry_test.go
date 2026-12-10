@@ -58,10 +58,10 @@ func (suite *RouterTestSuite) insertStudentWithParticipation() (uuid.UUID, uuid.
 			VALUES ($1, 'Rita', 'Retry', $4, '', '', false, 'female')
 		), c AS (
 			INSERT INTO course (id, name, start_date, end_date, semester_tag, course_type, ects)
-			VALUES ($2, 'Retry course', '2024-10-01', '2025-01-01', 'ios2425', 'practical course', 10)
+			VALUES ($2, $5, '2024-10-01', '2025-01-01', 'ios2425', 'practical course', 10)
 		)
 		INSERT INTO course_participation (id, course_id, student_id) VALUES ($3, $2, $1)`,
-		studentID, courseID, participationID, studentID.String()+"@example.com")
+		studentID, courseID, participationID, studentID.String()+"@example.com", "Retry course "+courseID.String())
 	suite.Require().NoError(err)
 	return studentID, participationID
 }
@@ -165,6 +165,40 @@ func (suite *RouterTestSuite) TestRetryReachesTheFailedModuleAfterCoreDeletedThe
 	suite.False(suite.listedAsRetryable(router, record.ID), "a succeeded request is not retryable")
 
 	suite.Equal(http.StatusConflict, postRetry(router, record.ID.String()).Code, "a succeeded request cannot be retried")
+}
+
+func (suite *RouterTestSuite) TestRetryRerunsSubrequestsWhoseOutcomeWasNeverRecorded() {
+	module := &flakyModule{failing: true}
+	server := httptest.NewServer(module)
+	defer server.Close()
+	privacyService := newPrivacyService(suite.testDB, privacyexport.NewExportStorage(&storage.MockStorageAdapter{}),
+		standaloneModule.Module{Name: "Flaky", BaseURL: server.URL})
+	router := setupRouter(privacyService)
+
+	studentID, _ := suite.insertStudentWithParticipation()
+	record := suite.insertDeletionRequest(studentID)
+
+	state, err := privacyService.PrepareDataDeletion(suite.ctx, record)
+	suite.Require().NoError(err)
+	privacyService.RunDataDeletion(suite.ctx, "", state)
+	suite.Require().Equal(db.PrivacyDeletionRequestStatusFailed, suite.deletionRequest(record.ID).Status)
+
+	// The module call failed, but writing that outcome failed too, so the subrequest is
+	// still pending while the request as a whole is failed.
+	_, err = suite.testDB.Conn.Exec(suite.ctx, `
+		UPDATE privacy_deletion_subrequest SET status = 'pending', completed_at = NULL, error_message = ''
+		WHERE deletion_request_id = $1 AND source_name = 'Flaky'`, record.ID)
+	suite.Require().NoError(err)
+
+	module.recover()
+	w := postRetry(router, record.ID.String())
+	suite.Require().Equal(http.StatusOK, w.Code, w.Body.String())
+
+	suite.Eventually(func() bool {
+		return suite.deletionRequest(record.ID).Status == db.PrivacyDeletionRequestStatusSucceeded
+	}, 10*time.Second, 50*time.Millisecond)
+	suite.Len(module.requests(), 2, "the module is asked again")
+	suite.Equal(db.PrivacyDeletionSubrequestStatusSucceeded, suite.subrequestsBySource(record.ID)["Flaky"].Status)
 }
 
 func (suite *RouterTestSuite) TestRetryRejectsRequestsThatCannotBeRetried() {

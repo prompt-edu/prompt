@@ -369,10 +369,12 @@ UPDATE privacy_deletion_subrequest
 SET status        = 'pending',
     completed_at  = NULL,
     error_message = ''
-WHERE deletion_request_id = $1 AND status = 'failed'
+WHERE deletion_request_id = $1 AND status IN ('failed', 'pending')
 RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url
 `
 
+// A failed request has no run in flight, so a pending subrequest of it is one whose
+// outcome was never recorded. It is retried together with the failed ones.
 func (q *Queries) ResetFailedDeletionSubrequests(ctx context.Context, deletionRequestID uuid.UUID) ([]PrivacyDeletionSubrequest, error) {
 	rows, err := q.db.Query(ctx, resetFailedDeletionSubrequests, deletionRequestID)
 	if err != nil {

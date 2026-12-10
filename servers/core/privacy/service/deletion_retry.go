@@ -35,7 +35,7 @@ func (s *PrivacyService) PrepareDeletionRetry(ctx context.Context, requestID uui
 		return Deletion{}, fmt.Errorf("failed to parse stored subject identifiers: %w", err)
 	}
 
-	failedSubrequests, err := txQueries.ResetFailedDeletionSubrequests(ctx, requestID)
+	retriedSubrequests, err := txQueries.ResetFailedDeletionSubrequests(ctx, requestID)
 	if err != nil {
 		return Deletion{}, fmt.Errorf("failed to reset failed subrequests: %w", err)
 	}
@@ -47,9 +47,9 @@ func (s *PrivacyService) PrepareDeletionRetry(ctx context.Context, requestID uui
 	state := Deletion{
 		Record:            privacyDTO.GetPrivacyDeletionRequestDTOFromDBModel(record),
 		Subject:           subject,
-		ExternalDeletions: make([]ServiceDeletionRequest, 0, len(failedSubrequests)),
+		ExternalDeletions: make([]ServiceDeletionRequest, 0, len(retriedSubrequests)),
 	}
-	for _, sub := range failedSubrequests {
+	for _, sub := range retriedSubrequests {
 		retry := pendingServiceDeletionRequest(sub)
 		if sub.SourceName == coreDeletionSource {
 			state.CoreDeletion = &retry

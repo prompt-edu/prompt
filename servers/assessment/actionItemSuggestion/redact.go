@@ -24,6 +24,8 @@ type Person struct {
 	Email               string
 	UniversityLogin     string
 	MatriculationNumber string
+	// Username is the Keycloak username of course staff, which need not be their university login.
+	Username string
 }
 
 // term is one identifier to redact. Lone first and last names match only in their exact case, so a
@@ -47,6 +49,7 @@ func (p Person) terms() []term {
 		{text: p.Email},
 		{text: p.UniversityLogin},
 		{text: p.MatriculationNumber},
+		{text: p.Username},
 	}
 	// Only a name with both parts is a full name: a lone part keeps its exact case.
 	if strings.TrimSpace(p.FirstName) != "" && strings.TrimSpace(p.LastName) != "" {

@@ -107,6 +107,7 @@ describe('assessmentKeys', () => {
   it('builds the remaining phase keys', () => {
     expect(assessmentKeys.scoreLevels(PHASE)).toEqual(['scoreLevels', PHASE])
     expect(assessmentKeys.coursePhaseConfig(PHASE)).toEqual(['coursePhaseConfig', PHASE])
+    expect(assessmentKeys.aiProviderKey(PHASE)).toEqual(['aiProviderKey', PHASE])
     expect(assessmentKeys.teams(PHASE)).toEqual(['teams', PHASE])
     expect(assessmentKeys.myParticipation(PHASE)).toEqual(['course_phase_participation', PHASE])
   })

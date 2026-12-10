@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -17,7 +18,9 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseDTO"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/resolution"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/core/meta"
+	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -28,6 +31,7 @@ type RouterTestSuite struct {
 	ctx                context.Context
 	cleanup            func()
 	coursePhaseService *CoursePhaseService
+	validation         *permissionValidation.ValidationService
 }
 
 func (suite *RouterTestSuite) SetupSuite() {
@@ -41,6 +45,7 @@ func (suite *RouterTestSuite) SetupSuite() {
 
 	suite.cleanup = cleanup
 	suite.coursePhaseService = NewCoursePhaseService(*testDB.Queries, testDB.Conn, resolution.NewResolutionService("localhost:8080"))
+	suite.validation = permissionValidation.NewValidationService(*testDB.Queries)
 
 	suite.router = setupRouter(suite.coursePhaseService)
 }
@@ -76,6 +81,48 @@ func (suite *RouterTestSuite) TestGetCoursePhaseByID() {
 	assert.Equal(suite.T(), uuid.MustParse("3f42d322-e5bf-4faa-b576-51f2cab14c2e"), coursePhase.CourseID, "Expected CourseID to match")
 	assert.Equal(suite.T(), uuid.MustParse("7dc1c4e8-4255-4874-80a0-0c12b958744b"), coursePhase.CoursePhaseTypeID, "Expected CoursePhaseTypeID to match")
 	assert.Equal(suite.T(), "test-value", coursePhase.RestrictedData["test-key"], "Expected MetaData to match")
+}
+
+// The Admins of a course's org are Lecturer-equivalent on it, so they see its restricted data. The
+// Admins of its parent org or of another org see the phase as its students do, without it.
+func (suite *RouterTestSuite) TestGetCoursePhaseByIDRestrictedDataForOrgAdmins() {
+	const labPhaseID = "4b7e0c2a-1f3d-4e5a-9b6c-7d8e9f0a1b24"
+	const labStudent = "ws2526-Lab-" + permissionValidation.CourseStudent
+
+	tests := []struct {
+		name               string
+		roles              []string
+		seesRestrictedData bool
+	}{
+		{name: "admin of the course's org", roles: []string{"org-ase-lab-Admin"}, seesRestrictedData: true},
+		{name: "admin of the parent org", roles: []string{"org-ase-Admin", labStudent}},
+		{name: "admin of another org", roles: []string{"org-other-Admin", labStudent}},
+	}
+
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			router := gin.New()
+			authMiddleware := func() gin.HandlerFunc {
+				return func(c *gin.Context) {
+					c.Set(keycloakTokenVerifier.CtxTokenIssuedAt, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+					sdkTestUtils.MockAuthMiddleware(tc.roles)(c)
+				}
+			}
+			RegisterRoutes(router.Group("/api"), suite.coursePhaseService, authMiddleware, suite.validation.CheckCoursePhasePermission, suite.validation.CheckCoursePermission)
+
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/course_phases/"+labPhaseID, nil))
+
+			suite.Require().Equal(http.StatusOK, w.Code)
+			var coursePhase coursePhaseDTO.CoursePhase
+			suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &coursePhase))
+			if tc.seesRestrictedData {
+				suite.Equal("lab-value", coursePhase.RestrictedData["lab-key"])
+			} else {
+				suite.Empty(coursePhase.RestrictedData)
+			}
+		})
+	}
 }
 
 func (suite *RouterTestSuite) TestCreateCoursePhase() {

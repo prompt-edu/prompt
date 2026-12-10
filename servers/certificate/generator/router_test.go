@@ -186,7 +186,7 @@ func (s *GeneratorRouterTestSuite) staffRouter() *gin.Engine {
 	RegisterRoutes(api, s.service, func(allowedRoles ...string) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			keycloakTokenVerifier.SetTokenUser(c, keycloakTokenVerifier.TokenUser{
-				Roles: map[string]bool{keycloakTokenVerifier.CourseLecturer: true},
+				IsLecturer: true,
 			})
 			c.Next()
 		}

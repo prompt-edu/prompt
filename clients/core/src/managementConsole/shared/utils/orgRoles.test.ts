@@ -1,5 +1,17 @@
+import type { CourseOrg, OwnOrg } from '@core/interfaces/org'
+import type { Course } from '@tumaet/prompt-shared-state'
 import { describe, expect, it } from 'vitest'
-import { hasAnyOrgRole, orgRolesOf, parseOrgRole } from './orgRoles'
+import {
+  hasAnyOrgRole,
+  isNewCourseOrgRequired,
+  orgLecturerPermissions,
+  orgRolesOf,
+  parseOrgRole,
+} from './orgRoles'
+
+const course = (name: string, orgID?: string): Course =>
+  ({ name, semesterTag: 'ws2526', orgID }) as Course & CourseOrg
+const ownOrg = (id: string, role: OwnOrg['role']): OwnOrg => ({ id, role }) as OwnOrg
 
 describe('parseOrgRole', () => {
   it.each([
@@ -62,5 +74,50 @@ describe('orgRolesOf', () => {
 
   it('is empty without org roles', () => {
     expect(orgRolesOf(['PROMPT_Admin', 'ws25-ase-Lecturer'])).toEqual([])
+  })
+})
+
+describe('orgLecturerPermissions', () => {
+  it('gives an org Admin the Lecturer role of every course of the org', () => {
+    const courses = [
+      course('Agile', 'ase'),
+      course('Lab', 'ase'),
+      course('Other', 'aet'),
+      course('Free'),
+    ]
+
+    expect(orgLecturerPermissions(courses, [ownOrg('ase', 'Admin')])).toEqual([
+      'ws2526-Agile-Lecturer',
+      'ws2526-Lab-Lecturer',
+    ])
+  })
+
+  it('gives an org Member nothing', () => {
+    expect(orgLecturerPermissions([course('Agile', 'ase')], [ownOrg('ase', 'Member')])).toEqual([])
+  })
+})
+
+describe('isNewCourseOrgRequired', () => {
+  it.each([
+    ['an org Member creating a course', ['org-ase-Member'], undefined, true],
+    ['a user without org roles', ['ws2526-Agile-Lecturer'], undefined, false],
+    ['a PROMPT admin with an org role', ['PROMPT_Admin', 'org-ase-Member'], undefined, false],
+    ['a PROMPT lecturer with an org role', ['PROMPT_Lecturer', 'org-ase-Member'], undefined, false],
+    ['an org Admin copying an org course', ['org-ase-Admin'], course('Agile', 'ase'), true],
+    [
+      'the Lecturer of the copied org course',
+      ['org-ase-Admin', 'ws2526-Agile-Lecturer'],
+      course('Agile', 'ase'),
+      false,
+    ],
+    [
+      'a PROMPT lecturer copying through an org role',
+      ['PROMPT_Lecturer', 'org-ase-Admin'],
+      course('Agile', 'ase'),
+      true,
+    ],
+    ['an org Member copying an ungrouped course', ['org-ase-Member'], course('Free'), false],
+  ])('is %s: %j -> %s', (_case, token, source, required) => {
+    expect(isNewCourseOrgRequired(token, source)).toBe(required)
   })
 })

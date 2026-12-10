@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"path"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 )
 

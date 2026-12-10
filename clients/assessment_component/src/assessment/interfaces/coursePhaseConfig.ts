@@ -23,6 +23,9 @@ export interface CoursePhaseConfig {
   resultsReleased: boolean
   tutorDisplayName: string
   independentAssessmentEnabled: boolean
+  // Reported by the server, not part of the saved config
+  aiEnabled: boolean
+  aiProviderKeyConfigured: boolean
 }
 
 export interface CreateOrUpdateCoursePhaseConfigRequest {

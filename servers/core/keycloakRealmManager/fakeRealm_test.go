@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 )
 
@@ -239,7 +239,7 @@ func (f *fakeRealm) startWithQueries(t *testing.T, queries db.Queries) *Keycloak
 		children := []gocloak.Group{}
 		for _, group := range f.groups {
 			if group.parentID == r.PathValue("id") {
-				children = append(children, gocloak.Group{ID: gocloak.StringP(group.id), Name: gocloak.StringP(group.name)})
+				children = append(children, gocloak.Group{ID: new(group.id), Name: new(group.name)})
 			}
 		}
 		slices.SortFunc(children, func(a, b gocloak.Group) int { return strings.Compare(*a.Name, *b.Name) })
@@ -268,7 +268,7 @@ func (f *fakeRealm) startWithQueries(t *testing.T, queries db.Queries) *Keycloak
 			notFound(w)
 			return
 		}
-		writeJSON(w, http.StatusOK, gocloak.Role{ID: gocloak.StringP("role-" + name), Name: &name})
+		writeJSON(w, http.StatusOK, gocloak.Role{ID: new("role-" + name), Name: &name})
 	})
 	handle("GET /admin/realms/prompt/clients/{client}/roles/{name}/groups", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -279,7 +279,7 @@ func (f *fakeRealm) startWithQueries(t *testing.T, queries db.Queries) *Keycloak
 		groups := []gocloak.Group{}
 		for _, group := range f.groups {
 			if slices.Contains(group.roles, name) {
-				groups = append(groups, gocloak.Group{ID: gocloak.StringP(group.id), Name: gocloak.StringP(group.name), Path: gocloak.StringP("/" + f.pathOf(group))})
+				groups = append(groups, gocloak.Group{ID: new(group.id), Name: new(group.name), Path: new("/" + f.pathOf(group))})
 			}
 		}
 		slices.SortFunc(groups, func(a, b gocloak.Group) int { return strings.Compare(*a.Path, *b.Path) })

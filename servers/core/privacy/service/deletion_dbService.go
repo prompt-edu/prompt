@@ -114,9 +114,10 @@ func CreateDeletionSubrequest(ctx context.Context, q *db.Queries, deletionReques
 
 func pendingServiceDeletionRequest(sub db.PrivacyDeletionSubrequest) ServiceDeletionRequest {
 	return ServiceDeletionRequest{
-		APIURL:     sub.ApiUrl,
-		Subrequest: privacyDTO.GetPrivacyDeletionSubrequestDTOFromDBModel(sub),
-		Result:     db.PrivacyDeletionSubrequestStatusPending,
+		APIURL:         sub.ApiUrl,
+		Subrequest:     privacyDTO.GetPrivacyDeletionSubrequestDTOFromDBModel(sub),
+		Result:         db.PrivacyDeletionSubrequestStatusPending,
+		PendingFileIDs: sub.PendingFileIds,
 	}
 }
 

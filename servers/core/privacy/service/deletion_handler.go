@@ -23,6 +23,8 @@ type ServiceDeletionRequest struct {
 	APIURL     string
 	Subrequest privacyDTO.PrivacyDeletionSubrequest
 	Result     db.PrivacyDeletionSubrequestStatus
+	// PendingFileIDs are the files an earlier run failed to delete. Only Core has them.
+	PendingFileIDs []uuid.UUID
 }
 
 type Deletion struct {
@@ -101,8 +103,8 @@ func (s *PrivacyService) RunDataDeletion(ctx context.Context, authHeader string,
 
 	if state.CoreDeletion != nil {
 		wg.Go(func() {
-			err := s.ExecuteCoreDeletion(ctx, state.Subject)
-			s.updateSubrequestStatus(context.WithoutCancel(ctx), state.CoreDeletion.Subrequest.ID, err)
+			remainingFileIDs, err := s.ExecuteCoreDeletion(ctx, state.Subject, state.CoreDeletion.PendingFileIDs)
+			s.updateSubrequestStatus(context.WithoutCancel(ctx), state.CoreDeletion.Subrequest.ID, err, remainingFileIDs)
 			mu.Lock()
 			state.CoreDeletion.Result = subrequestStatusFromError(err)
 			mu.Unlock()
@@ -113,7 +115,7 @@ func (s *PrivacyService) RunDataDeletion(ctx context.Context, authHeader string,
 		i := i
 		wg.Go(func() {
 			err := RequestDeletionFromCPM(ctx, state.ExternalDeletions[i].APIURL, state.Subject, authHeader)
-			s.updateSubrequestStatus(context.WithoutCancel(ctx), state.ExternalDeletions[i].Subrequest.ID, err)
+			s.updateSubrequestStatus(context.WithoutCancel(ctx), state.ExternalDeletions[i].Subrequest.ID, err, nil)
 			mu.Lock()
 			state.ExternalDeletions[i].Result = subrequestStatusFromError(err)
 			mu.Unlock()
@@ -126,15 +128,16 @@ func (s *PrivacyService) RunDataDeletion(ctx context.Context, authHeader string,
 	s.sendDeletionConfirmationMail(context.WithoutCancel(ctx), state.Record.ID, state.Record.RecipientEmail, finalStatus)
 }
 
-func (s *PrivacyService) updateSubrequestStatus(ctx context.Context, subrequestID uuid.UUID, callErr error) {
+func (s *PrivacyService) updateSubrequestStatus(ctx context.Context, subrequestID uuid.UUID, callErr error, pendingFileIDs []uuid.UUID) {
 	errMsg := ""
 	if callErr != nil {
 		errMsg = callErr.Error()
 	}
 	if _, err := s.queries.SetDeletionSubrequestStatus(ctx, db.SetDeletionSubrequestStatusParams{
-		ID:           subrequestID,
-		Status:       subrequestStatusFromError(callErr),
-		ErrorMessage: errMsg,
+		ID:             subrequestID,
+		Status:         subrequestStatusFromError(callErr),
+		ErrorMessage:   errMsg,
+		PendingFileIds: pendingFileIDs,
 	}); err != nil {
 		log.WithError(err).Error("failed to update deletion subrequest status")
 	}

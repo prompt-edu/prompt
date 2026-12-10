@@ -116,7 +116,7 @@ func (q *Queries) CreateNewDeletionRequest(ctx context.Context, arg CreateNewDel
 const createNewDeletionSubrequest = `-- name: CreateNewDeletionSubrequest :one
 INSERT INTO privacy_deletion_subrequest (id, deletion_request_id, source_name, api_url, status)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url
+RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url, pending_file_ids
 `
 
 type CreateNewDeletionSubrequestParams struct {
@@ -145,6 +145,7 @@ func (q *Queries) CreateNewDeletionSubrequest(ctx context.Context, arg CreateNew
 		&i.CompletedAt,
 		&i.ErrorMessage,
 		&i.ApiUrl,
+		&i.PendingFileIds,
 	)
 	return i, err
 }
@@ -370,7 +371,7 @@ SET status        = 'pending',
     completed_at  = NULL,
     error_message = ''
 WHERE deletion_request_id = $1 AND status IN ('failed', 'pending')
-RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url
+RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url, pending_file_ids
 `
 
 // A failed request has no run in flight, so a pending subrequest of it is one whose
@@ -393,6 +394,7 @@ func (q *Queries) ResetFailedDeletionSubrequests(ctx context.Context, deletionRe
 			&i.CompletedAt,
 			&i.ErrorMessage,
 			&i.ApiUrl,
+			&i.PendingFileIds,
 		); err != nil {
 			return nil, err
 		}
@@ -475,11 +477,16 @@ func (q *Queries) SetDeletionRequestAuditor(ctx context.Context, arg SetDeletion
 }
 
 const setDeletionRequestStatus = `-- name: SetDeletionRequestStatus :one
+WITH cleared_subrequests AS (
+  UPDATE privacy_deletion_subrequest
+  SET pending_file_ids = '{}'
+  WHERE deletion_request_id = $1 AND $2::privacy_deletion_request_status = 'succeeded'
+)
 UPDATE privacy_deletion_request
 SET status              = $2,
     completed_at        = CASE WHEN $2::privacy_deletion_request_status IN ('rejected', 'succeeded', 'failed') THEN now() ELSE completed_at END,
     subject_identifiers = CASE WHEN $2::privacy_deletion_request_status = 'succeeded' THEN NULL ELSE subject_identifiers END
-WHERE id = $1
+WHERE privacy_deletion_request.id = $1
 RETURNING id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, recipient_email, completed_at, subject_identifiers
 `
 
@@ -488,6 +495,7 @@ type SetDeletionRequestStatusParams struct {
 	Status PrivacyDeletionRequestStatus `json:"status"`
 }
 
+// A succeeded request needs no retry, so it drops the identifiers and file IDs kept for one.
 func (q *Queries) SetDeletionRequestStatus(ctx context.Context, arg SetDeletionRequestStatusParams) (PrivacyDeletionRequest, error) {
 	row := q.db.QueryRow(ctx, setDeletionRequestStatus, arg.ID, arg.Status)
 	var i PrivacyDeletionRequest
@@ -561,21 +569,30 @@ func (q *Queries) SetDeletionRequestSubjectIdentifiers(ctx context.Context, arg 
 
 const setDeletionSubrequestStatus = `-- name: SetDeletionSubrequestStatus :one
 UPDATE privacy_deletion_subrequest
-SET status        = $2,
-    completed_at  = CASE WHEN $2::privacy_deletion_subrequest_status IN ('succeeded', 'failed') THEN now() ELSE completed_at END,
-    error_message = $3
+SET status           = $2,
+    completed_at     = CASE WHEN $2::privacy_deletion_subrequest_status IN ('succeeded', 'failed') THEN now() ELSE completed_at END,
+    error_message    = $3,
+    pending_file_ids = COALESCE($4::uuid[], '{}')
 WHERE id = $1
-RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url
+RETURNING id, deletion_request_id, source_name, status, created_at, completed_at, error_message, api_url, pending_file_ids
 `
 
 type SetDeletionSubrequestStatusParams struct {
-	ID           uuid.UUID                       `json:"id"`
-	Status       PrivacyDeletionSubrequestStatus `json:"status"`
-	ErrorMessage string                          `json:"error_message"`
+	ID             uuid.UUID                       `json:"id"`
+	Status         PrivacyDeletionSubrequestStatus `json:"status"`
+	ErrorMessage   string                          `json:"error_message"`
+	PendingFileIds []uuid.UUID                     `json:"pending_file_ids"`
 }
 
+// pending_file_ids lists the files whose cleanup failed, so a retry deletes them even once
+// the subject's records no longer lead to them.
 func (q *Queries) SetDeletionSubrequestStatus(ctx context.Context, arg SetDeletionSubrequestStatusParams) (PrivacyDeletionSubrequest, error) {
-	row := q.db.QueryRow(ctx, setDeletionSubrequestStatus, arg.ID, arg.Status, arg.ErrorMessage)
+	row := q.db.QueryRow(ctx, setDeletionSubrequestStatus,
+		arg.ID,
+		arg.Status,
+		arg.ErrorMessage,
+		arg.PendingFileIds,
+	)
 	var i PrivacyDeletionSubrequest
 	err := row.Scan(
 		&i.ID,
@@ -586,6 +603,7 @@ func (q *Queries) SetDeletionSubrequestStatus(ctx context.Context, arg SetDeleti
 		&i.CompletedAt,
 		&i.ErrorMessage,
 		&i.ApiUrl,
+		&i.PendingFileIds,
 	)
 	return i, err
 }

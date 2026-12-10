@@ -1,14 +1,18 @@
 package privacy
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	sdkTypes "github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
@@ -199,6 +203,68 @@ func (suite *RouterTestSuite) TestRetryRerunsSubrequestsWhoseOutcomeWasNeverReco
 	}, 10*time.Second, 50*time.Millisecond)
 	suite.Len(module.requests(), 2, "the module is asked again")
 	suite.Equal(db.PrivacyDeletionSubrequestStatusSucceeded, suite.subrequestsBySource(record.ID)["Flaky"].Status)
+}
+
+func (suite *RouterTestSuite) TestRetryDeletesTheFilesWhoseCleanupFailed() {
+	var blobDeletionFails atomic.Bool
+	blobDeletionFails.Store(true)
+	fileStorage := &storage.MockStorageAdapter{DeleteFunc: func(context.Context, string) error {
+		if blobDeletionFails.Load() {
+			return errors.New("storage unavailable")
+		}
+		return nil
+	}}
+	privacyService := newPrivacyServiceWithFileStorage(suite.testDB, privacyexport.NewExportStorage(&storage.MockStorageAdapter{}), fileStorage)
+	router := setupRouter(privacyService)
+
+	// The picture is only found through the student's university login, as for an
+	// admin-initiated request that knows no account.
+	studentID, fileID, userID := uuid.New(), uuid.New(), uuid.New()
+	login := studentID.String()[:8]
+	_, err := suite.testDB.Conn.Exec(suite.ctx, `
+		WITH s AS (
+			INSERT INTO student (id, first_name, last_name, email, matriculation_number, university_login, has_university_account, gender)
+			VALUES ($1, 'Pia', 'Picture', $4, '', $3, true, 'female')
+		), f AS (
+			INSERT INTO files (id, filename, original_filename, content_type, size_bytes, storage_key, uploaded_by_user_id)
+			VALUES ($2, 'pia.jpg', 'profile-picture.jpg', 'image/jpeg', 2048, $6, $7)
+		)
+		INSERT INTO profile_picture (user_id, university_login, file_id) VALUES ($5, $3, $2)`,
+		studentID, fileID, login, studentID.String()+"@example.com", userID,
+		"profile-picture/"+fileID.String()+".jpg", userID.String())
+	suite.Require().NoError(err)
+	record := suite.insertDeletionRequest(studentID)
+
+	state, err := privacyService.PrepareDataDeletion(suite.ctx, record)
+	suite.Require().NoError(err)
+	privacyService.RunDataDeletion(suite.ctx, "", state)
+
+	suite.Equal(db.PrivacyDeletionRequestStatusFailed, suite.deletionRequest(record.ID).Status)
+	_, err = suite.testDB.Queries.GetStudent(suite.ctx, studentID)
+	suite.Error(err, "the student is deleted before the files are")
+	_, err = suite.testDB.Queries.GetFileByID(suite.ctx, fileID)
+	suite.NoError(err, "the file whose blob deletion failed keeps its record")
+	suite.Equal([]uuid.UUID{fileID}, suite.corePendingFileIDs(record.ID))
+
+	blobDeletionFails.Store(false)
+	w := postRetry(router, record.ID.String())
+	suite.Require().Equal(http.StatusOK, w.Code, w.Body.String())
+
+	suite.Eventually(func() bool {
+		return suite.deletionRequest(record.ID).Status == db.PrivacyDeletionRequestStatusSucceeded
+	}, 10*time.Second, 50*time.Millisecond)
+	_, err = suite.testDB.Queries.GetFileByID(suite.ctx, fileID)
+	suite.ErrorIs(err, pgx.ErrNoRows, "the retry deletes the stored file")
+	suite.Empty(suite.corePendingFileIDs(record.ID))
+}
+
+func (suite *RouterTestSuite) corePendingFileIDs(requestID uuid.UUID) []uuid.UUID {
+	var fileIDs []uuid.UUID
+	err := suite.testDB.Conn.QueryRow(suite.ctx, `
+		SELECT pending_file_ids FROM privacy_deletion_subrequest
+		WHERE deletion_request_id = $1 AND source_name = 'Core'`, requestID).Scan(&fileIDs)
+	suite.Require().NoError(err)
+	return fileIDs
 }
 
 func (suite *RouterTestSuite) TestRetryNeverSendsASecondConfirmationMail() {

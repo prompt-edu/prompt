@@ -864,6 +864,7 @@ type PrivacyDeletionSubrequest struct {
 	CompletedAt       pgtype.Timestamptz              `json:"completed_at"`
 	ErrorMessage      string                          `json:"error_message"`
 	ApiUrl            string                          `json:"api_url"`
+	PendingFileIds    []uuid.UUID                     `json:"pending_file_ids"`
 }
 
 type PrivacyExport struct {

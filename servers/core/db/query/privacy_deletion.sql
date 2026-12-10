@@ -52,11 +52,17 @@ SET auditor_id           = $2,
 WHERE id = $1;
 
 -- name: SetDeletionRequestStatus :one
+-- A succeeded request needs no retry, so it drops the identifiers and file IDs kept for one.
+WITH cleared_subrequests AS (
+  UPDATE privacy_deletion_subrequest
+  SET pending_file_ids = '{}'
+  WHERE deletion_request_id = $1 AND $2::privacy_deletion_request_status = 'succeeded'
+)
 UPDATE privacy_deletion_request
 SET status              = $2,
     completed_at        = CASE WHEN $2::privacy_deletion_request_status IN ('rejected', 'succeeded', 'failed') THEN now() ELSE completed_at END,
     subject_identifiers = CASE WHEN $2::privacy_deletion_request_status = 'succeeded' THEN NULL ELSE subject_identifiers END
-WHERE id = $1
+WHERE privacy_deletion_request.id = $1
 RETURNING *;
 
 -- name: SetDeletionRequestSubjectIdentifiers :exec
@@ -109,9 +115,12 @@ WHERE deletion_request_id = $1 AND status IN ('failed', 'pending')
 RETURNING *;
 
 -- name: SetDeletionSubrequestStatus :one
+-- pending_file_ids lists the files whose cleanup failed, so a retry deletes them even once
+-- the subject's records no longer lead to them.
 UPDATE privacy_deletion_subrequest
-SET status        = $2,
-    completed_at  = CASE WHEN $2::privacy_deletion_subrequest_status IN ('succeeded', 'failed') THEN now() ELSE completed_at END,
-    error_message = $3
+SET status           = $2,
+    completed_at     = CASE WHEN $2::privacy_deletion_subrequest_status IN ('succeeded', 'failed') THEN now() ELSE completed_at END,
+    error_message    = $3,
+    pending_file_ids = COALESCE(sqlc.narg(pending_file_ids)::uuid[], '{}')
 WHERE id = $1
 RETURNING *;

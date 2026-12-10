@@ -22,17 +22,85 @@ A service that starts through `promptSDK.Bootstrap` is traced completely:
 
 `/info`, `/hello`, `/health` and CORS preflights are not traced.
 
-## Look at a trace
+## Use traces locally
 
-`make db` starts Jaeger together with the databases. Open [http://127.0.0.1:16686](http://127.0.0.1:16686), pick a
-service and press **Find Traces**. In a worktree, `make stack` prints the Jaeger address of its
-stack.
+Tracing is on in local development. You need no account and no extra setup.
 
-Every response to a traced request carries its trace ID in the `X-Trace-Id` header. To find the trace of one request,
-copy the header from the browser's network tab into the search field at the top of Jaeger. The
-same ID is the `trace_id` field of the request's log line, see [Logging](logging.md).
+1. **Start the stack.** `make db` starts Jaeger together with the databases and Keycloak. Start
+   the servers with `make servers` (or one with `make server-<name>`).
+2. **Make a request.** Click through the client or call the API. Every traced request leaves a
+   trace within a few seconds.
+3. **Open Jaeger** at [http://127.0.0.1:16686](http://127.0.0.1:16686). In a worktree, `make stack`
+   prints the Jaeger address of its stack.
 
-To turn tracing off locally, set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env.dev`.
+Servers that run in Docker (`docker compose up`) send their traces to the same Jaeger.
+
+### Find the trace of one request
+
+You rarely browse traces. You start from a request and want its trace. There are three ways:
+
+- **From the browser.** Every response to a traced request carries its trace ID in the
+  `X-Trace-Id` header. Copy it from the network tab into the search field at the top of Jaeger.
+- **From a log line.** The request line of every server has a `trace_id` field, and so does the
+  line of a failed request, see [Logging](logging.md). Search Jaeger for that ID.
+- **From Jaeger's search.** Pick a **Service**, optionally an **Operation** (the route, for example
+  `GET /assessment/api/course_phase/:coursePhaseID/config`), and press **Find Traces**.
+
+The **Tags** field of the search narrows the result. Useful tags:
+
+| Tag | Finds |
+| --- | --- |
+| `error=true` | requests that failed with a 5xx |
+| `http.response.status_code=403` | requests with this status |
+| `user.id=<uuid>` | everything one user did |
+| `prompt.course_phase.id=<uuid>` | everything in one course phase |
+
+**Min Duration** (for example `200ms`) finds slow requests.
+
+### Read a trace
+
+A trace is a tree of spans. Time runs from left to right, and a child span is a step inside its
+parent.
+
+| Span | What it is |
+| --- | --- |
+| `GET /assessment/api/course_phase/:coursePhaseID/config` | a request a server handled, named after its route |
+| `GET` with a `url.full` tag | a call this server made to another service |
+| `SELECT`, `INSERT`, `UPDATE`, `DELETE` | a database query. The `db.query.text` tag holds the SQL, and its first line is the name of the sqlc query |
+| a name in plain words, such as `copy phase configurations` | a span somebody added by hand, see below |
+
+Each service has its own color. A request that crosses services shows as one trace: the span of
+the outgoing call in the first service is the parent of the request span in the second.
+
+A red span failed. Click it: the tags and the **Logs** section show the error that the handler
+passed to `sdkUtils.HandleError`. The span of the call that received a 4xx or 5xx is red as well,
+so you can follow the red spans down to the service where the error started.
+
+### What traces are good for
+
+- **"Why does this request return a 500?"** Take the `X-Trace-Id` of the response, open the trace
+  and follow the red spans. The error text is on the deepest one.
+- **"Why is this page slow?"** Open the trace of the slow request and look for the widest span.
+  Many short query spans of the same kind in a row are a query in a loop.
+- **"Which services does this feature touch?"** One trace shows every service and every query of
+  the request.
+- **"Did my change add queries?"** Compare the number of spans of the same request before and
+  after. Jaeger shows the count in the trace list, and **Compare** puts two traces side by side.
+
+### When a trace is missing or broken
+
+| What you see | Likely cause |
+| --- | --- |
+| No trace at all | Jaeger is not running (`make db`), or `OTEL_EXPORTER_OTLP_ENDPOINT` is empty in `.env.dev`. With an empty endpoint the responses carry no `X-Trace-Id` either. Restart the server after you change it. |
+| The response has no `X-Trace-Id` | The route is `/info`, `/hello` or `/health`, or the request is a CORS preflight. |
+| The called service shows up as a trace of its own | The call did not use `tracing.NewHTTPClient`, or it did not get the request's context. See rule 2 below. |
+| Queries show up as traces of their own | The code passed `context.Background()` instead of the request's context. See rule 1 below. |
+| Work in a goroutine is missing | The goroutine used the request's context after the handler returned. See rule 3 below. |
+
+### Turn it off
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env.dev` and restart the servers. Tests do not
+need Jaeger.
 
 ## Three rules that keep a trace in one piece
 

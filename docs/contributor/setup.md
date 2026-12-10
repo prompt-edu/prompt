@@ -567,7 +567,7 @@ Start the core server (port `8080`):
 make server
 ```
 
-The target loads `.env` and `.env.dev`, downloads Go dependencies on demand, and applies pending migrations on startup. Watch the log output: failures to reach PostgreSQL or Keycloak show up right there.
+The target loads `.env` and `.env.dev`, downloads Go dependencies on demand, and applies pending migrations on startup. Watch the log output: failures to reach PostgreSQL or Keycloak show up right there. Every request also leaves a trace in the local Jaeger at [http://127.0.0.1:16686](http://127.0.0.1:16686), see [Tracing](./guide/tracing.md).
 
 Phase services have their own targets — `make server-assessment`, `make server-interview`, `make server-team-allocation`, `make server-self-team-allocation`, `make server-example`, `make server-certificate`, `make server-presentation`, `make server-infrastructure-setup` — and `make servers` starts the core server together with all of them.
 

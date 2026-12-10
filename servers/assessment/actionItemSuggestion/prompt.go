@@ -54,7 +54,8 @@ var kindNames = map[db.AssessmentType]string{
 
 // BuildSources labels the items [F1] to [Fn] in the order given. Authors become "the student" for
 // the self-evaluation and "Peer n" otherwise, numbered by first appearance, so the model can tell
-// authors apart without learning who they are.
+// authors apart without learning who they are. Each text is cleaned before it is redacted, so the
+// redactor sees it exactly as the model will.
 func BuildSources(items []db.FeedbackItem, redactor *Redactor) []Source {
 	if len(items) > maxSources {
 		items = items[:maxSources]
@@ -68,7 +69,7 @@ func BuildSources(items []db.FeedbackItem, redactor *Redactor) []Source {
 			Kind:   kindNames[item.Type],
 			Tone:   string(item.FeedbackType),
 			Author: pseudonym(item, peers),
-			Text:   cleanText(redactor.Redact(item.FeedbackText)),
+			Text:   redactor.Redact(cleanText(item.FeedbackText)),
 		})
 	}
 	return sources
@@ -86,10 +87,13 @@ func pseudonym(item db.FeedbackItem, peers map[uuid.UUID]string) string {
 	return name
 }
 
-// cleanText keeps each item on one line and its text from closing the feedback block early.
+var angleBrackets = strings.NewReplacer("<", "&lt;", ">", "&gt;")
+
+// cleanText keeps each item on one line and escapes its angle brackets, so no text can open or
+// close a tag like the feedback block, whatever its case or nesting. Escaping never deletes text, so
+// it cannot join the parts of a name either.
 func cleanText(text string) string {
-	text = strings.NewReplacer("<feedback>", "", "</feedback>", "").Replace(text)
-	return strings.Join(strings.Fields(text), " ")
+	return strings.Join(strings.Fields(angleBrackets.Replace(text)), " ")
 }
 
 func userMessage(sources []Source) string {

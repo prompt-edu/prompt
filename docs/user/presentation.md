@@ -75,7 +75,7 @@ Course editors, lecturers, and administrators can evaluate a presentation using 
 - In **Independent** mode, each instructor owns a private draft and submits it independently.
 - In **Shared** mode, instructors edit the same category responses. If two people change the same category at once, PROMPT detects the revision conflict instead of silently overwriting work.
 
-Drafts are never released. When all intended evaluations have been submitted, a lecturer or administrator can release a named feedback snapshot. A release can be withdrawn, revised, and released again when corrections are needed.
+Once at least one evaluation has been submitted, a lecturer or administrator can release a named feedback snapshot. The release contains only submitted evaluations. Drafts that remain stay hidden from students and cannot be edited while the feedback is released. A release can be withdrawn, revised, and released again when corrections are needed, which also lets the authors of remaining drafts finish and submit them.
 
 ## View Feedback as a Student
 

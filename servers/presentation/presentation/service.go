@@ -1564,8 +1564,8 @@ func (s *Service) ReleaseFeedback(
 	if releaseName == "" {
 		return apiError(400, "invalid_release_name", "Feedback release name must not be empty", nil)
 	}
-	// The exclusive lock is what makes the draft check meaningful: it waits out any
-	// in-flight feedback mutation holding the shared lock, and blocks later ones.
+	// The exclusive lock waits out any in-flight feedback mutation holding the shared lock
+	// and blocks later ones, so a submit cannot land between the count and the release.
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin feedback release: %w", err)
@@ -1587,13 +1587,9 @@ func (s *Service) ReleaseFeedback(
 		// Answering 204 here would have the caller believe their release name was stored.
 		return apiError(409, "feedback_already_released", "Feedback has already been released", nil)
 	}
-	draftCount, err := qtx.CountDraftFeedbackForms(ctx, presentationID)
-	if err != nil {
-		return fmt.Errorf("count feedback drafts: %w", err)
-	}
-	if draftCount > 0 {
-		return apiError(409, "feedback_drafts_exist", "All instructor drafts must be submitted or deleted before release", nil)
-	}
+	// Drafts do not block a release. Presenters only ever read submitted forms, and every
+	// feedback mutation refuses while released, so a draft stays hidden and frozen until
+	// the release is withdrawn.
 	submittedCount, err := qtx.CountSubmittedFeedbackForms(ctx, presentationID)
 	if err != nil {
 		return fmt.Errorf("count submitted feedback: %w", err)

@@ -210,6 +210,46 @@ func (s *FeedbackDBTestSuite) TestSubmitCannotLandAfterRelease() {
 	assert.Equal(s.T(), "Final", released.FeedbackReleaseName.String)
 }
 
+// A forgotten draft used to block the release, and only a full reset could clear another
+// instructor's draft. Release now publishes the submitted forms and leaves drafts behind.
+func (s *FeedbackDBTestSuite) TestReleaseSkipsDrafts() {
+	phaseID := individualPhaseID
+	presentationID := uuid.MustParse("40000000-0000-0000-0000-000000000004")
+	lecturer := instructor("draft-release-lecturer")
+	lecturer.CanRelease = true
+	tutor := instructor("draft-release-tutor")
+
+	_, err := s.service.PutFeedbackAnswer(
+		s.ctx, phaseID, presentationID, deliveryCategory, lecturer,
+		PutAnswerRequest{Value: "submitted verdict", ExpectedRevision: 0},
+	)
+	require.NoError(s.T(), err)
+	require.NoError(s.T(), s.service.SubmitFeedback(s.ctx, phaseID, presentationID, lecturer))
+	_, err = s.service.PutFeedbackAnswer(
+		s.ctx, phaseID, presentationID, deliveryCategory, tutor,
+		PutAnswerRequest{Value: "unfinished thought", ExpectedRevision: 0},
+	)
+	require.NoError(s.T(), err)
+
+	require.NoError(s.T(), s.service.ReleaseFeedback(s.ctx, phaseID, presentationID, lecturer, "Final"))
+
+	presenter := User{ID: "grace", CourseParticipationID: uuid.MustParse("50000000-0000-0000-0000-000000000004")}
+	document, err := s.service.GetFeedback(s.ctx, "", phaseID, presentationID, presenter)
+	require.NoError(s.T(), err)
+	require.Len(s.T(), document.Forms, 1, "the draft must not be released")
+	require.Len(s.T(), document.Forms[0].Answers, 1)
+	assert.Equal(s.T(), "submitted verdict", document.Forms[0].Answers[0].Value)
+
+	// The draft stays frozen while the feedback is released.
+	_, err = s.service.PutFeedbackAnswer(
+		s.ctx, phaseID, presentationID, deliveryCategory, tutor,
+		PutAnswerRequest{Value: "late addition", ExpectedRevision: 1},
+	)
+	var apiErr *APIError
+	require.True(s.T(), errors.As(err, &apiErr))
+	assert.Equal(s.T(), "feedback_released", apiErr.Code)
+}
+
 // The delete is scoped to the shared form in shared mode, so an instructor who means to
 // discard their own writing would take the whole group's evaluation with them.
 func (s *FeedbackDBTestSuite) TestSharedEvaluationDeleteIsLecturerOnly() {

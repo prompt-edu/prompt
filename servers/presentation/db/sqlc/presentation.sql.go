@@ -156,17 +156,6 @@ func (q *Queries) CompletePresentationMaterial(ctx context.Context, arg Complete
 	return i, err
 }
 
-const countDraftFeedbackForms = `-- name: CountDraftFeedbackForms :one
-SELECT count(*) FROM feedback_form WHERE presentation_id = $1 AND status = 'draft'
-`
-
-func (q *Queries) CountDraftFeedbackForms(ctx context.Context, presentationID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countDraftFeedbackForms, presentationID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countFeedbackFormsByPhase = `-- name: CountFeedbackFormsByPhase :one
 SELECT count(*) FROM feedback_form f
 JOIN presentation p ON p.id = f.presentation_id

@@ -87,13 +87,15 @@ RSPACK_VERSION="$(json_value clients/package.json '@rspack/cli')"
 PACKAGE_MANAGER="$(json_value clients/package.json packageManager)"
 [[ -n "$VERSION" && -n "$RSPACK_VERSION" && -n "$PACKAGE_MANAGER" ]] \
   || die "could not read version, @rspack/cli, or packageManager from clients/package.json"
+POSTGRES_IMAGE="$(perl -ne 'print $1 and exit if /^    image: "(postgres:[^"]+)"/' docker-compose.yml)"
+[[ -n "$POSTGRES_IMAGE" ]] || die "could not read the postgres image from docker-compose.yml"
 
 # render <template> — prints a template from scripts/new-course-phase with placeholders filled
 render() {
   T_NAME="$NAME" T_KEBAB="$KEBAB" T_UPPER="$UPPER" T_PASCAL="$PASCAL" T_READABLE="$READABLE" \
   T_READABLE_LOWER="$READABLE_LOWER" T_CLIENT_PORT="$CLIENT_PORT" T_SERVER_PORT="$SERVER_PORT" \
   T_DB_PORT="$DB_PORT" T_VERSION="$VERSION" T_RSPACK_VERSION="$RSPACK_VERSION" \
-  T_PACKAGE_MANAGER="$PACKAGE_MANAGER" \
+  T_PACKAGE_MANAGER="$PACKAGE_MANAGER" T_POSTGRES_IMAGE="$POSTGRES_IMAGE" \
     perl -pe 's/\{\{(\w+)\}\}/exists $ENV{"T_\U$1"} ? $ENV{"T_\U$1"} : die("unknown placeholder $1\n")/ge' \
     "$TEMPLATES/$1"
 }

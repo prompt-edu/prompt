@@ -1,5 +1,5 @@
   db-{{kebab}}-server:
-    image: "postgres:15.19-alpine"
+    image: "{{postgres_image}}"
     container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-{{kebab}}-server
     environment:
       - POSTGRES_USER=${DB_{{upper}}_USER:-prompt-postgres}

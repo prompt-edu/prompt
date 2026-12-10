@@ -148,6 +148,22 @@ to `servers/ai/feature/registry.go`.
 | --- | --- | --- |
 | `assessment.*` | 730 days | yes |
 
+### Action Item Suggestions
+
+`assessment.action_item_suggestions` condenses the self and peer feedback items about one student
+into action item suggestions once the assessment is complete. Tutor feedback items rate the tutor,
+not the student, so they are left out. Before the prompt is built, the assessment server replaces
+every direct identifier in the feedback with `[the student]` or `[another person]`, from a
+directory it loads with the caller's token: the participants of the phase and of the phase that
+provides its teams, every team member and tutor with the tutors' logins, and the course's lecturers
+and editors. If any of these sources does not answer, the request fails with `502` and nothing
+reaches the AI server.
+
+The tutors' logins and the course staff come from routes only lecturers and admins may read, so a
+tutor's request could not build a complete directory. Until a service-only directory route lands
+(#2510), course editors get `403` from the suggestion route and `aiAvailable: false` from the
+assessment config, so the client hides the action from them.
+
 ## Audit Records
 
 | Table | Contents | Retention |
@@ -223,5 +239,5 @@ shard `ai` runs the stack with the AI server, the AI client and aimock as the pr
   the AI Act's logging duties; restricting instead of deleting high-risk content during its
   retention; a pseudonymized study export, only if the aggregate is not enough.
 - Follow-ups: prompt-mcp (#2285), the AI chat (#2286), a shared key for configuration tasks
-  (#2289), the role model and per-request role lookups (#2288), and the assessment key pilot
-  (#2291).
+  (#2289), the role model and per-request role lookups (#2288), the assessment key pilot
+  (#2291), and action item suggestions for tutors (#2510).

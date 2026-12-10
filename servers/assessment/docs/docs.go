@@ -77,7 +77,7 @@ const docTemplate = `{
         },
         "/course_phase/{coursePhaseID}/ai/action-item-suggestions/course-participation/{courseParticipationID}": {
             "post": {
-                "description": "Condenses the student's self and peer feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete.",
+                "description": "Condenses the student's self and peer feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete, and only for lecturers and admins.",
                 "produces": [
                     "text/event-stream"
                 ],
@@ -120,6 +120,15 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Also for course editors, who cannot request suggestions yet",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -6202,7 +6211,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "aiAvailable": {
-                    "description": "Set by the config endpoint, not stored: whether the phase's AI features can run right now,\nthat is AI is on, the phase has a key and the AI server answers healthy.",
+                    "description": "Set by the config endpoint, not stored: whether the caller can use the phase's AI features\nright now, that is AI is on, the phase has a key, the caller is a lecturer or admin and the\nAI server answers healthy. Tutors cannot use them yet (#2510).",
                     "type": "boolean"
                 },
                 "aiEnabled": {

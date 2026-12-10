@@ -36,13 +36,22 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ActionItemSuggestionS
 	aiRouter := routerGroup.Group("/ai", audit.Skip())
 	reviewers := authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor)
 
-	aiRouter.POST("/action-item-suggestions/course-participation/:courseParticipationID", reviewers, teamScope.RequireParticipant(), service.streamSuggestions)
+	aiRouter.POST("/action-item-suggestions/course-participation/:courseParticipationID", reviewers, refuseTutors, teamScope.RequireParticipant(), service.streamSuggestions)
 	aiRouter.POST("/calls/:callID/events", reviewers, service.postEvent)
+}
+
+// refuseTutors stops course editors before anything is loaded or sent: the redaction directory
+// needs routes only lecturers and admins may read, and an incomplete one could let a name through.
+// The team scope check stays behind it for when tutors get a complete directory (#2510).
+func refuseTutors(c *gin.Context) {
+	if !teamScope.LecturerOrAdmin(c) {
+		c.AbortWithStatusJSON(http.StatusForbidden, sdkUtils.ErrorResponse{Error: ErrNotForTutors.Error()})
+	}
 }
 
 // streamSuggestions godoc
 // @Summary Stream action item suggestions
-// @Description Condenses the student's self and peer feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete.
+// @Description Condenses the student's self and peer feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete, and only for lecturers and admins.
 // @Tags action_item_suggestions
 // @Produce text/event-stream
 // @Param coursePhaseID path string true "Course phase ID"
@@ -51,6 +60,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ActionItemSuggestionS
 // @Header 200 {string} X-Prompt-AI-Call-ID "The id of the recorded AI call. Keep it to report oversight events on the call."
 // @Header 200 {string} X-Assessment-Feedback-Item-IDs "The feedback item ids the citations [F1] to [Fn] refer to, comma-separated and in that order."
 // @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string "Also for course editors, who cannot request suggestions yet"
 // @Failure 409 {object} map[string]string
 // @Failure 502 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/ai/action-item-suggestions/course-participation/{courseParticipationID} [post]

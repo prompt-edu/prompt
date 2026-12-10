@@ -73,7 +73,6 @@ func scopedRoutes(participant uuid.UUID) []scopedRoute {
 		{http.MethodDelete, "/student-assessment/completed/course-participation/" + id, ""},
 		{http.MethodGet, "/evaluation/completed", ""},
 		{http.MethodGet, "/evaluation/feedback-items/course-participation/" + id, ""},
-		{http.MethodPost, "/ai/action-item-suggestions/course-participation/" + id, ""},
 	}
 }
 
@@ -143,6 +142,17 @@ func TestEveryEditorParticipantRouteResolvesTheTeamScope(t *testing.T) {
 	for _, route := range scopedRoutes(scopeOutsider) {
 		assert.Equal(t, http.StatusBadGateway, serve(router, route), route.method+" "+route.path)
 	}
+}
+
+// Tutors are refused before their team scope is even resolved, for their own team too: the
+// suggestions cannot get a complete redaction directory for them yet (#2510).
+func TestTutorsCannotRequestActionItemSuggestions(t *testing.T) {
+	startTeamPhase(t, http.StatusInternalServerError)
+
+	resp := serveRecorded(tutorRouter(), scopedRoute{http.MethodPost, "/ai/action-item-suggestions/course-participation/" + scopeMember.String(), ""})
+
+	assert.Equal(t, http.StatusForbidden, resp.Code)
+	assert.JSONEq(t, `{"error":"`+actionItemSuggestion.ErrNotForTutors.Error()+`"}`, resp.Body.String())
 }
 
 func TestTutorCannotReachParticipantsOutsideTheirTeam(t *testing.T) {

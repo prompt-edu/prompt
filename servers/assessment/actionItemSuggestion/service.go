@@ -21,6 +21,8 @@ var (
 	ErrAssessmentNotCompleted = errors.New("suggestions are only available once the assessment is complete")
 	ErrNoFeedback             = errors.New("the student has no feedback items to condense")
 	ErrPeopleUnavailable      = errors.New("the participants could not be loaded, so the feedback cannot be redacted")
+	// ErrNotForTutors refuses course editors until they get a complete redaction directory (#2510).
+	ErrNotForTutors = errors.New("action item suggestions are not available to tutors yet")
 )
 
 // PeopleFetcher loads everyone whose identifiers must not reach the model. FetchPeople is the one

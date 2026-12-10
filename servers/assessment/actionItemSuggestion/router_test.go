@@ -124,7 +124,8 @@ type SuggestionRouterTestSuite struct {
 	ai       *fakeAIServer
 	router   *gin.Engine
 
-	peopleErr error
+	peopleErr   error
+	peopleCalls *int
 }
 
 func (s *SuggestionRouterTestSuite) SetupSuite() {
@@ -152,6 +153,9 @@ func (s *SuggestionRouterTestSuite) SetupSuite() {
 	gateway := aiGateway.New(client, testModel, *testDB.Queries, s.box)
 
 	people := func(context.Context, string, uuid.UUID) ([]Person, error) {
+		if s.peopleCalls != nil {
+			*s.peopleCalls++
+		}
 		if s.peopleErr != nil {
 			return nil, s.peopleErr
 		}
@@ -170,6 +174,7 @@ func (s *SuggestionRouterTestSuite) TearDownSuite() {
 func (s *SuggestionRouterTestSuite) SetupTest() {
 	s.ai.reset()
 	s.peopleErr = nil
+	s.peopleCalls = nil
 }
 
 func TestSuggestionRouterTestSuite(t *testing.T) {
@@ -386,6 +391,21 @@ func (s *SuggestionRouterTestSuite) TestAuthorizationMatrix() {
 		s.Equal(expected, s.post(eventPath(phaseID, uuid.New()), token, `{"type":"shown"}`).Code, "events: %s", name)
 	}
 	s.Len(s.ai.recorded(), before, "no refused request may reach the AI server")
+}
+
+// Tutors cannot get a complete redaction directory yet (#2510), so they are refused before anything
+// is loaded or sent, whatever team the student is in.
+func (s *SuggestionRouterTestSuite) TestRefusesTutorsBeforeAnyAICall() {
+	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
+	peopleCalls := 0
+	s.peopleCalls = &peopleCalls
+
+	response := s.post(suggestionPath(phaseID, subjectID), s.identity.Token(uuid.NewString(), testutils.EditorRole(phaseID.String())), "")
+
+	s.Equal(http.StatusForbidden, response.Code)
+	s.JSONEq(`{"error":"action item suggestions are not available to tutors yet"}`, response.Body.String())
+	s.Zero(peopleCalls, "the directory is not even loaded")
+	s.Empty(s.ai.recorded(), "no request reaches the AI server")
 }
 
 func (s *SuggestionRouterTestSuite) TestForwardsOversightEvents() {

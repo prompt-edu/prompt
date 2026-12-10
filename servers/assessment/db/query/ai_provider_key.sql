@@ -22,3 +22,9 @@ RETURNING course_phase_id, key_suffix, set_by, set_at;
 DELETE
 FROM ai_provider_key
 WHERE course_phase_id = $1;
+
+-- name: GetSealedAIProviderKey :one
+-- The sealed key, for the AI calls of the phase. Only aiGateway opens it.
+SELECT encrypted_key
+FROM ai_provider_key
+WHERE course_phase_id = $1;

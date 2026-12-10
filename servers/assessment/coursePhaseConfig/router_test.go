@@ -31,6 +31,7 @@ type CoursePhaseConfigRouterTestSuite struct {
 	cleanup                  func()
 	coursePhaseConfigService *CoursePhaseConfigService
 	testCoursePhaseID        uuid.UUID
+	conn                     *pgxpool.Pool
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) SetupSuite() {
@@ -49,6 +50,7 @@ func (suite *CoursePhaseConfigRouterTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
+	suite.conn = testDB.Conn
 	suite.coursePhaseConfigService = NewCoursePhaseConfigService(
 		*testDB.Queries,
 		testDB.Conn,
@@ -151,6 +153,33 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfig() {
 	suite.router.ServeHTTP(resp, req)
 
 	assert.True(suite.T(), resp.Code == http.StatusOK || resp.Code == http.StatusInternalServerError)
+}
+
+func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigReportsTheAIState() {
+	coursePhaseID := uuid.New()
+	getConfig := func() coursePhaseConfigDTO.CoursePhaseConfig {
+		req, _ := http.NewRequest("GET", fmt.Sprintf("/api/course_phase/%s/config", coursePhaseID), nil)
+		resp := httptest.NewRecorder()
+		suite.router.ServeHTTP(resp, req)
+		suite.Require().Equal(http.StatusOK, resp.Code, resp.Body.String())
+		var config coursePhaseConfigDTO.CoursePhaseConfig
+		suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &config))
+		return config
+	}
+
+	suite.T().Setenv("AI_ENABLED", "false")
+	config := getConfig()
+	suite.False(config.AIEnabled)
+	suite.False(config.AIProviderKeyConfigured)
+
+	suite.T().Setenv("AI_ENABLED", "true")
+	suite.True(getConfig().AIEnabled)
+
+	_, err := suite.conn.Exec(suite.suiteCtx,
+		`INSERT INTO ai_provider_key (course_phase_id, encrypted_key, key_suffix, set_by) VALUES ($1, '\x01'::bytea, 'abcd', 'Lecturer')`,
+		coursePhaseID)
+	suite.Require().NoError(err)
+	suite.True(getConfig().AIProviderKeyConfigured)
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigInvalidID() {

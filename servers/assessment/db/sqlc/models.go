@@ -152,6 +152,14 @@ type ActionItem struct {
 	Author                string           `json:"author"`
 }
 
+type AiProviderKey struct {
+	CoursePhaseID uuid.UUID          `json:"course_phase_id"`
+	EncryptedKey  []byte             `json:"encrypted_key"`
+	KeySuffix     string             `json:"key_suffix"`
+	SetBy         string             `json:"set_by"`
+	SetAt         pgtype.Timestamptz `json:"set_at"`
+}
+
 type Assessment struct {
 	ID                    uuid.UUID          `json:"id"`
 	CourseParticipationID uuid.UUID          `json:"course_participation_id"`

@@ -9774,6 +9774,10 @@ const docTemplate = `{
                 "requested_at": {
                     "type": "string"
                 },
+                "retryable": {
+                    "description": "Retryable is true when the request stored the subject identifiers a retry needs.\nRequests that failed before those were stored cannot be retried.",
+                    "type": "boolean"
+                },
                 "status": {
                     "$ref": "#/definitions/db.PrivacyDeletionRequestStatus"
                 },

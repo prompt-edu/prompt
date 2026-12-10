@@ -4,8 +4,10 @@ SELECT
   v.*,
   s.first_name AS student_first_name,
   s.last_name  AS student_last_name,
-  s.email      AS student_email
+  s.email      AS student_email,
+  (r.subject_identifiers IS NOT NULL)::boolean AS retryable
 FROM privacy_deletion_request_with_subrequests v
+JOIN privacy_deletion_request r ON r.id = v.id
 LEFT JOIN student s ON s.id = v.student_id
 ORDER BY (v.status = 'pending_approval') DESC, v.requested_at DESC;
 

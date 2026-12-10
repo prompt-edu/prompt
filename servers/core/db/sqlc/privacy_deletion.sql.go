@@ -154,8 +154,10 @@ SELECT
   v.id, v.user_id, v.student_id, v.requested_at, v.status, v.auditor_id, v.auditor_name, v.auditor_email, v.auditor_responded_at, v.auditor_note, v.recipient_email, v.completed_at, v.subrequests,
   s.first_name AS student_first_name,
   s.last_name  AS student_last_name,
-  s.email      AS student_email
+  s.email      AS student_email,
+  (r.subject_identifiers IS NOT NULL)::boolean AS retryable
 FROM privacy_deletion_request_with_subrequests v
+JOIN privacy_deletion_request r ON r.id = v.id
 LEFT JOIN student s ON s.id = v.student_id
 ORDER BY (v.status = 'pending_approval') DESC, v.requested_at DESC
 `
@@ -177,6 +179,7 @@ type GetAllDeletionRequestsRow struct {
 	StudentFirstName   pgtype.Text                  `json:"student_first_name"`
 	StudentLastName    pgtype.Text                  `json:"student_last_name"`
 	StudentEmail       pgtype.Text                  `json:"student_email"`
+	Retryable          bool                         `json:"retryable"`
 }
 
 func (q *Queries) GetAllDeletionRequests(ctx context.Context) ([]GetAllDeletionRequestsRow, error) {
@@ -205,6 +208,7 @@ func (q *Queries) GetAllDeletionRequests(ctx context.Context) ([]GetAllDeletionR
 			&i.StudentFirstName,
 			&i.StudentLastName,
 			&i.StudentEmail,
+			&i.Retryable,
 		); err != nil {
 			return nil, err
 		}

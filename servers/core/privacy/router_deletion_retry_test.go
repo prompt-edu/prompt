@@ -105,6 +105,24 @@ func postRetry(router *gin.Engine, requestID string) *httptest.ResponseRecorder 
 	return w
 }
 
+// listedAsRetryable reports the retryable flag the admin list shows for a request.
+func (suite *RouterTestSuite) listedAsRetryable(router *gin.Engine, requestID uuid.UUID) bool {
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/api/privacy/admin/data-deletions", nil)
+	router.ServeHTTP(w, req)
+	suite.Require().Equal(http.StatusOK, w.Code, w.Body.String())
+
+	var listed []privacyDTO.AdminPrivacyDeletionRequest
+	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &listed))
+	for _, request := range listed {
+		if request.ID == requestID {
+			return request.Retryable
+		}
+	}
+	suite.FailNow("deletion request missing from the admin list", requestID.String())
+	return false
+}
+
 func (suite *RouterTestSuite) TestRetryReachesTheFailedModuleAfterCoreDeletedTheStudent() {
 	module := &flakyModule{failing: true}
 	server := httptest.NewServer(module)
@@ -124,6 +142,7 @@ func (suite *RouterTestSuite) TestRetryReachesTheFailedModuleAfterCoreDeletedThe
 	_, err = suite.testDB.Queries.GetStudent(suite.ctx, studentID)
 	suite.Error(err, "core deletes the student even though the module failed")
 	coreDoneAt := suite.subrequestsBySource(record.ID)["Core"].CompletedAt
+	suite.True(suite.listedAsRetryable(router, record.ID), "a failed request with stored identifiers is retryable")
 
 	module.recover()
 	w := postRetry(router, record.ID.String())
@@ -143,6 +162,7 @@ func (suite *RouterTestSuite) TestRetryReachesTheFailedModuleAfterCoreDeletedThe
 	suite.Equal(db.PrivacyDeletionSubrequestStatusSucceeded, subrequests["Flaky"].Status)
 	suite.Equal(coreDoneAt, subrequests["Core"].CompletedAt, "the succeeded core deletion is not run again")
 	suite.Nil(suite.deletionRequest(record.ID).SubjectIdentifiers, "the identifiers are dropped once the request succeeded")
+	suite.False(suite.listedAsRetryable(router, record.ID), "a succeeded request is not retryable")
 
 	suite.Equal(http.StatusConflict, postRetry(router, record.ID.String()).Code, "a succeeded request cannot be retried")
 }
@@ -158,6 +178,8 @@ func (suite *RouterTestSuite) TestRetryRejectsRequestsThatCannotBeRetried() {
 	suite.Require().NoError(err)
 	suite.Equal(http.StatusConflict, postRetry(suite.router, inProgress.ID.String()).Code,
 		"a request that failed without stored subject identifiers cannot be retried")
+	suite.False(suite.listedAsRetryable(suite.router, inProgress.ID),
+		"the admin list hides the retry of a request without stored subject identifiers")
 
 	suite.Equal(http.StatusConflict, postRetry(suite.router, uuid.New().String()).Code)
 	suite.Equal(http.StatusBadRequest, postRetry(suite.router, "not-a-uuid").Code)

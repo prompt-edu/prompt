@@ -2,17 +2,19 @@ import { type AdminPrivacyDeletionRequest, DeletionRequestStatus } from '@core/i
 import { coreApi } from '@core/network/api'
 import { coreCache } from '@core/network/cache'
 import type { QueryClient } from '@tanstack/react-query'
-import type { RowAction } from '@tumaet/prompt-ui-components'
+import type { RowAction, useToast } from '@tumaet/prompt-ui-components'
 import { RefreshCw, ShieldCheck } from 'lucide-react'
 
 interface PassedDeps {
   onReview: (request: AdminPrivacyDeletionRequest) => void
   queryClient: QueryClient
+  toast: ReturnType<typeof useToast>['toast']
 }
 
 export function getAdminDeletionActions({
   onReview,
   queryClient,
+  toast,
 }: PassedDeps): RowAction<AdminPrivacyDeletionRequest>[] {
   return [
     {
@@ -26,10 +28,19 @@ export function getAdminDeletionActions({
       label: 'Retry',
       icon: <RefreshCw className='w-4 h-4' />,
       onAction: async (rows) => {
-        await Promise.allSettled(rows.map((r) => coreApi.privacy.retryDeletion(r.id)))
+        const results = await Promise.allSettled(
+          rows.map((r) => coreApi.privacy.retryDeletion(r.id)),
+        )
         coreCache.privacyDeletionsChanged(queryClient)
+        const failed = results.filter((r) => r.status === 'rejected').length
+        if (failed > 0) {
+          toast({
+            title: `Failed to retry ${failed} of ${rows.length} deletion requests`,
+            variant: 'destructive',
+          })
+        }
       },
-      hide: (rows) => rows.some((r) => r.status !== DeletionRequestStatus.failed),
+      hide: (rows) => rows.some((r) => r.status !== DeletionRequestStatus.failed || !r.retryable),
     },
   ]
 }

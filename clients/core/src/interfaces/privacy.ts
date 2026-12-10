@@ -97,6 +97,7 @@ export interface AdminPrivacyDeletionRequest extends Omit<PrivacyDeletionRequest
   student_first_name: string | null
   student_last_name: string | null
   student_email: string | null
+  retryable: boolean
 }
 
 export type AuditorDecision = 'approve' | 'reject'

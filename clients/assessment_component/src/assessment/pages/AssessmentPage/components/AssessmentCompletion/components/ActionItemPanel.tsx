@@ -185,7 +185,10 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
           )}
 
           {showSuggestions && (
+            // The page stays mounted when switching participants, so the key starts the
+            // suggestions afresh and one student's suggestions are never added to another.
             <ActionItemSuggestions
+              key={courseParticipationID}
               courseParticipationID={courseParticipationID ?? ''}
               onAdd={(action) =>
                 createActionItemAsync({

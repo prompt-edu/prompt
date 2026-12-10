@@ -1,6 +1,7 @@
 package actionItemSuggestion
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -26,7 +27,10 @@ func TestRedactReplacesTheStudentAndEveryoneElse(t *testing.T) {
 
 	tests := map[string]string{
 		"Ada Lovelace led the sprint":           "[the student] led the sprint",
-		"ada was late, LOVELACE apologized":     "[the student] was late, [the student] apologized",
+		"ADA LOVELACE and ada lovelace":         "[the student] and [the student]",
+		"Ada was late, Lovelace apologized":     "[the student] was late, [the student] apologized",
+		"ada and LOVELACE are lone names":       "ada and LOVELACE are lone names",
+		"GE12ADA and Ada@TUM.de":                "[the student] and [the student]",
 		"Grace Hopper helped Ada":               "[another person] helped [the student]",
 		"Mail ada@tum.de or grace@tum.de":       "Mail [the student] or [another person]",
 		"Logins ge12ada/ge34gra, 03712345":      "Logins [the student]/[another person], [the student]",
@@ -54,4 +58,40 @@ func TestRedactSkipsEmptyFields(t *testing.T) {
 	redactor := NewRedactor(subjectID, []Person{{ID: subjectID, FirstName: "Ada"}})
 
 	assert.Equal(t, "[the student] wrote this", redactor.Redact("Ada wrote this"))
+}
+
+// Lone first and last names match only in their exact case, so a short name leaves ordinary words
+// alone. Full names and every other identifier still ignore case.
+func TestRedactMatchesLoneNamesInTheirExactCase(t *testing.T) {
+	people := []Person{
+		{ID: subjectID, FirstName: "Ada", LastName: "Lovelace"},
+		{ID: teammateID, FirstName: "Wei", LastName: "He", UniversityLogin: "ge56wei"},
+	}
+	redactor := NewRedactor(subjectID, people)
+
+	tests := map[string]string{
+		"he said Ada helped":           "he said [the student] helped",
+		"He covered for Ada":           "[another person] covered for [the student]",
+		"wei he and WEI HE reviewed":   "[another person] and [another person] reviewed",
+		"Wei reviewed, wei did not":    "[another person] reviewed, wei did not",
+		"GE56WEI asked whether he can": "[another person] asked whether he can",
+	}
+	for input, expected := range tests {
+		assert.Equal(t, expected, redactor.Redact(input), input)
+	}
+}
+
+// A person's id is an identifier too, in any case.
+func TestRedactReplacesIDs(t *testing.T) {
+	redactor := NewRedactor(subjectID, testPeople())
+
+	assert.Equal(t, "See [the student] and [another person].",
+		redactor.Redact("See "+subjectID.String()+" and "+strings.ToUpper(teammateID.String())+"."))
+	assert.Equal(t, "No id in ordinary text", redactor.Redact("No id in ordinary text"))
+}
+
+func TestRedactSkipsANilID(t *testing.T) {
+	redactor := NewRedactor(subjectID, []Person{{FirstName: "Ada"}})
+
+	assert.Equal(t, uuid.Nil.String()+" by [another person]", redactor.Redact(uuid.Nil.String()+" by Ada"))
 }

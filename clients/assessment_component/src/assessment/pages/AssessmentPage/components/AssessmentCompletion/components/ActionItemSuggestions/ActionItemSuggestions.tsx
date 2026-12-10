@@ -35,6 +35,13 @@ interface ActionItemSuggestionsProps {
 interface SuggestionDraft extends Suggestion {
   key: string
   draft: string
+  // The audit call of the stream the suggestion came from.
+  callId?: string
+}
+
+interface SuggestionEventRequest {
+  callId?: string
+  event: SuggestionEvent
 }
 
 // Real suggestions run over several lines, so each field grows to show its whole text.
@@ -65,15 +72,14 @@ export function ActionItemSuggestions({
 
   const [streamed, setStreamed] = useState('')
   const [drafts, setDrafts] = useState<SuggestionDraft[]>([])
-  const [callId, setCallId] = useState<string>()
   const [targets, setTargets] = useState<Record<string, string>>({})
   const [eventError, setEventError] = useState(false)
 
   const postEvent = useMutation({
-    mutationFn: (event: SuggestionEvent) =>
+    mutationFn: ({ callId, event }: SuggestionEventRequest) =>
       callId
         ? assessmentApi.actionItemSuggestions.postEvent(coursePhaseID, callId, event)
-        : Promise.resolve(),
+        : Promise.reject(new Error('The suggestion has no audit call to record the event on')),
     onError: () => setEventError(true),
   })
 
@@ -85,7 +91,6 @@ export function ActionItemSuggestions({
     onMutate: () => {
       setStreamed('')
       setDrafts([])
-      setCallId(undefined)
       setEventError(false)
     },
     onSuccess: (result) => {
@@ -97,9 +102,9 @@ export function ActionItemSuggestions({
           ...suggestion,
           key: `${result.callId ?? 'call'}-${index}`,
           draft: suggestion.text,
+          callId: result.callId,
         })),
       )
-      setCallId(result.callId)
       if (result.callId) {
         assessmentApi.actionItemSuggestions
           .postEvent(coursePhaseID, result.callId, { type: 'shown' })
@@ -128,9 +133,10 @@ export function ActionItemSuggestions({
     try {
       await onAdd(action)
       const distance = editDistance(suggestion.text, action)
-      postEvent.mutate(
-        distance === 0 ? { type: 'accepted' } : { type: 'edited', editDistance: distance },
-      )
+      postEvent.mutate({
+        callId: suggestion.callId,
+        event: distance === 0 ? { type: 'accepted' } : { type: 'edited', editDistance: distance },
+      })
       remove(suggestion.key)
     } finally {
       setAddingKey(undefined)
@@ -138,7 +144,7 @@ export function ActionItemSuggestions({
   }
 
   const dismiss = (suggestion: SuggestionDraft) => {
-    postEvent.mutate({ type: 'rejected' })
+    postEvent.mutate({ callId: suggestion.callId, event: { type: 'rejected' } })
     remove(suggestion.key)
   }
 

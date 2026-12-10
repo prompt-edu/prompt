@@ -12,7 +12,7 @@ import (
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *ParticipantsService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	participantsRouter := routerGroup.Group("/participants")
 
-	participantsRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), service.getParticipants)
+	participantsRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getParticipants)
 }
 
 func (s *ParticipantsService) getParticipants(c *gin.Context) {

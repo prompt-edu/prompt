@@ -25,7 +25,7 @@ services:
     hostname: ${CORE_HOST}
 
   maintenance:
-    image: nginx:alpine
+    image: nginx:1.30.8-alpine
     container_name: prompt-maintenance
     restart: unless-stopped
     volumes:
@@ -47,7 +47,7 @@ services:
     networks:
       - prompt-network
     healthcheck:
-      # BusyBox wget in nginx:alpine does not support --spider/--tries flags; use simple fetch instead
+      # Relies on BusyBox wget, so keep the -alpine variant. It does not support --spider/--tries flags; use simple fetch instead
       test:
         ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
       interval: 30s
@@ -119,6 +119,7 @@ services:
   server-team-allocation:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-team-allocation:${SERVER_TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-server-team-allocation
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-team-allocation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/team-allocation/api`)"
@@ -155,6 +156,7 @@ services:
   server-self-team-allocation:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-self-team-allocation:${SERVER_SELF_TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-server-self-team-allocation
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-self-team-allocation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/self-team-allocation/api`)"
@@ -191,6 +193,7 @@ services:
   server-assessment:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-assessment:${SERVER_ASSESSMENT_IMAGE_TAG}"
     container_name: prompt-server-assessment
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-assessment.rule=Host(`${CORE_HOST}`) && PathPrefix(`/assessment/api`)"
@@ -232,6 +235,7 @@ services:
   server-interview:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-interview:${SERVER_INTERVIEW_IMAGE_TAG}"
     container_name: prompt-server-interview
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-interview.rule=Host(`${CORE_HOST}`) && PathPrefix(`/interview/api`)"
@@ -269,6 +273,7 @@ services:
   server-certificate:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-certificate:${SERVER_CERTIFICATE_IMAGE_TAG}"
     container_name: prompt-server-certificate
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-certificate.rule=Host(`${CORE_HOST}`) && PathPrefix(`/certificate/api`)"
@@ -307,6 +312,7 @@ services:
   server-presentation:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-presentation:${SERVER_PRESENTATION_IMAGE_TAG}"
     container_name: prompt-server-presentation
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-presentation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/presentation/api`)"
@@ -355,6 +361,7 @@ services:
   server-infrastructure-setup:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-infrastructure-setup:${SERVER_INFRASTRUCTURE_SETUP_IMAGE_TAG}"
     container_name: prompt-server-infrastructure-setup
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-infrastructure-setup.rule=Host(`${CORE_HOST}`) && PathPrefix(`/infrastructure-setup/api`)"
@@ -391,6 +398,7 @@ services:
   server-ai:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-ai:${SERVER_AI_IMAGE_TAG}"
     container_name: prompt-server-ai
+    restart: unless-stopped
     profiles: [ai]
     labels:
       - "traefik.enable=true"
@@ -430,6 +438,7 @@ services:
   db:
     image: "postgres:15.20-alpine"
     container_name: prompt-db
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -450,6 +459,7 @@ services:
   db-team-allocation:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-team-allocation
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -470,6 +480,7 @@ services:
   db-self-team-allocation:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-self-team-allocation
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -490,6 +501,7 @@ services:
   db-interview:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-interview
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -510,6 +522,7 @@ services:
   db-assessment:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-assessment
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -530,6 +543,7 @@ services:
   db-certificate:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-certificate
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -550,6 +564,7 @@ services:
   db-presentation:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-presentation
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -570,6 +585,7 @@ services:
   db-infrastructure-setup:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-infrastructure-setup
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -590,6 +606,7 @@ services:
   db-ai:
     image: "postgres:15.20-alpine"
     container_name: prompt-db-ai
+    restart: unless-stopped
     profiles: [ai]
     environment:
       - POSTGRES_USER=${DB_USER}
@@ -611,6 +628,7 @@ services:
   client-assessment-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-assessment-component:${ASSESSMENT_IMAGE_TAG}"
     container_name: prompt-client-assessment-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -632,6 +650,7 @@ services:
   client-interview-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-interview-component:${INTERVIEW_IMAGE_TAG}"
     container_name: prompt-client-interview-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -652,6 +671,7 @@ services:
   client-matching-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-matching-component:${MATCHING_IMAGE_TAG}"
     container_name: prompt-client-matching-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -672,6 +692,7 @@ services:
   client-team-allocation-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-team-allocation-component:${TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-client-team-allocation-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -692,6 +713,7 @@ services:
   client-self-team-allocation-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-self-team-allocation-component:${SELF_TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-client-self-team-allocation-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -712,6 +734,7 @@ services:
   client-example-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-example-component:${EXAMPLE_IMAGE_TAG}"
     container_name: prompt-client-example-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -732,6 +755,7 @@ services:
   client-certificate-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-certificate-component:${CERTIFICATE_IMAGE_TAG}"
     container_name: prompt-client-certificate-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -754,6 +778,7 @@ services:
   client-ai-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-ai-component:${AI_IMAGE_TAG}"
     container_name: prompt-client-ai-component
+    restart: unless-stopped
     profiles: [ai]
     environment:
       - TZ=Europe/Berlin
@@ -776,6 +801,7 @@ services:
   client-presentation-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-presentation-component:${PRESENTATION_IMAGE_TAG}"
     container_name: prompt-client-presentation-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -797,6 +823,7 @@ services:
   client-infrastructure-setup-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-infrastructure-setup-component:${INFRASTRUCTURE_SETUP_IMAGE_TAG}"
     container_name: prompt-client-infrastructure-setup-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -818,6 +845,7 @@ services:
   client-core:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-core:${CORE_IMAGE_TAG}"
     container_name: prompt-client-core
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
       - ENVIRONMENT
@@ -855,7 +883,7 @@ services:
 
   # SeaweedFS Master Server
   seaweedfs-master:
-    image: chrislusf/seaweedfs:4.54
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-master
     command: "master -ip=seaweedfs-master -ip.bind=0.0.0.0"
     volumes:
@@ -876,7 +904,7 @@ services:
 
   # SeaweedFS Volume Server
   seaweedfs-volume:
-    image: chrislusf/seaweedfs:4.54
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-volume
     command: "volume -mserver=seaweedfs-master:9333 -ip=seaweedfs-volume -ip.bind=0.0.0.0 -port=8080"
     volumes:
@@ -899,7 +927,7 @@ services:
 
   # SeaweedFS Filer (required for S3)
   seaweedfs-filer:
-    image: chrislusf/seaweedfs:4.54
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-filer
     command: "filer -master=seaweedfs-master:9333 -ip=seaweedfs-filer -ip.bind=0.0.0.0"
     volumes:
@@ -919,7 +947,7 @@ services:
 
   # SeaweedFS S3 Gateway (public access via presigned URLs only)
   seaweedfs-s3:
-    image: chrislusf/seaweedfs:4.54
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-s3
     entrypoint:
       - /bin/sh

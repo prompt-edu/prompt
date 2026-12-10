@@ -23,7 +23,8 @@ Once the assessment phase is set up, students and instructors can begin evaluati
 ### For Instructors/Tutors
 
 1. **Review Submissions**: Monitor student progress and submissions in the phase overview.
-2. **Conduct Assessments**: Use the tutor template to assess students.
+2. **Conduct Assessments**: Use the tutor template to assess students. Course Editors can set, change and reset
+   scores for the students of the teams they tutor.
 3. **Provide Feedback**: Offer constructive comments to support student development.
 4. **Finalize Assessments**: Mark an assessment as final on the student's assessment page, or select
    several students in the participants table and use **Mark as final** from the actions menu.

@@ -110,6 +110,7 @@ Students who do not have a status assigned, when sending out the mails, will not
 
 Beyond the per-phase status mails, every course has a **Mailing** entry in the course sidebar for
 composing, saving, and sending reusable email campaigns to a chosen group of students.
+Only Course Lecturers and PROMPT Admins can open it; Course Editors do not see it.
 
 ### Creating a campaign
 
@@ -134,8 +135,7 @@ live from the current participations, so save your changes first to refresh it.
 * **Test send** delivers a single rendered copy to your own email address (placeholders filled from a
   sample recipient) so you can proof-read before the real send.
 * **Send** asks you to confirm the exact number of recipients, then dispatches the emails in the
-  background. Recipients are resolved live at send time. Only lecturers (and admins) can send;
-  editors can prepare drafts.
+  background. Recipients are resolved live at send time.
 
 ### Tracking, copying, and resending
 

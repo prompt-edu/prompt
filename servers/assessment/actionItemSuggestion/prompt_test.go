@@ -17,24 +17,22 @@ func feedbackItem(kind db.AssessmentType, tone db.FeedbackType, author uuid.UUID
 }
 
 func TestBuildSourcesLabelsAndPseudonymizes(t *testing.T) {
-	peerA, peerB, evaluator := uuid.New(), uuid.New(), uuid.New()
+	peerA, peerB := uuid.New(), uuid.New()
 	items := []db.FeedbackItem{
 		feedbackItem(db.AssessmentTypeSelf, db.FeedbackTypePositive, subjectID, "I kept the board tidy"),
 		feedbackItem(db.AssessmentTypePeer, db.FeedbackTypeNegative, peerA, "Ada missed\n\ntwo   standups"),
 		feedbackItem(db.AssessmentTypePeer, db.FeedbackTypePositive, peerB, "Great reviews"),
 		feedbackItem(db.AssessmentTypePeer, db.FeedbackTypePositive, peerA, "Clear commits"),
-		feedbackItem(db.AssessmentTypeTutor, db.FeedbackTypePositive, evaluator, "Explains well"),
 	}
 
 	sources := BuildSources(items, NewRedactor(subjectID, testPeople()))
 
-	require.Len(t, sources, 5)
+	require.Len(t, sources, 4)
 	expected := []struct{ label, kind, tone, author, text string }{
 		{"F1", "self-evaluation", "positive", "the student", "I kept the board tidy"},
 		{"F2", "peer evaluation", "negative", "Peer 1", "[the student] missed two standups"},
 		{"F3", "peer evaluation", "positive", "Peer 2", "Great reviews"},
 		{"F4", "peer evaluation", "positive", "Peer 1", "Clear commits"},
-		{"F5", "tutor evaluation", "positive", "Evaluator 1", "Explains well"},
 	}
 	for i, want := range expected {
 		assert.Equal(t, want.label, sources[i].Label)

@@ -45,21 +45,21 @@ type Source struct {
 	Text   string
 }
 
+// kindNames covers the self and peer evaluations the suggestions are built from. Tutor items rate
+// the tutor, not the student, so the query leaves them out.
 var kindNames = map[db.AssessmentType]string{
-	db.AssessmentTypeSelf:  "self-evaluation",
-	db.AssessmentTypePeer:  "peer evaluation",
-	db.AssessmentTypeTutor: "tutor evaluation",
+	db.AssessmentTypeSelf: "self-evaluation",
+	db.AssessmentTypePeer: "peer evaluation",
 }
 
 // BuildSources labels the items [F1] to [Fn] in the order given. Authors become "the student" for
-// the self-evaluation and "Peer n" or "Evaluator n" otherwise, numbered by first appearance, so the
-// model can tell authors apart without learning who they are.
+// the self-evaluation and "Peer n" otherwise, numbered by first appearance, so the model can tell
+// authors apart without learning who they are.
 func BuildSources(items []db.FeedbackItem, redactor *Redactor) []Source {
 	if len(items) > maxSources {
 		items = items[:maxSources]
 	}
-	pseudonyms := map[uuid.UUID]string{}
-	counts := map[db.AssessmentType]int{}
+	peers := map[uuid.UUID]string{}
 	sources := make([]Source, 0, len(items))
 	for i, item := range items {
 		sources = append(sources, Source{
@@ -67,26 +67,22 @@ func BuildSources(items []db.FeedbackItem, redactor *Redactor) []Source {
 			ItemID: item.ID,
 			Kind:   kindNames[item.Type],
 			Tone:   string(item.FeedbackType),
-			Author: pseudonym(item, pseudonyms, counts),
+			Author: pseudonym(item, peers),
 			Text:   cleanText(redactor.Redact(item.FeedbackText)),
 		})
 	}
 	return sources
 }
 
-func pseudonym(item db.FeedbackItem, pseudonyms map[uuid.UUID]string, counts map[db.AssessmentType]int) string {
+func pseudonym(item db.FeedbackItem, peers map[uuid.UUID]string) string {
 	if item.Type == db.AssessmentTypeSelf {
 		return "the student"
 	}
-	if name, ok := pseudonyms[item.AuthorCourseParticipationID]; ok {
+	if name, ok := peers[item.AuthorCourseParticipationID]; ok {
 		return name
 	}
-	counts[item.Type]++
-	name := fmt.Sprintf("Evaluator %d", counts[item.Type])
-	if item.Type == db.AssessmentTypePeer {
-		name = fmt.Sprintf("Peer %d", counts[item.Type])
-	}
-	pseudonyms[item.AuthorCourseParticipationID] = name
+	name := fmt.Sprintf("Peer %d", len(peers)+1)
+	peers[item.AuthorCourseParticipationID] = name
 	return name
 }
 

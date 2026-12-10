@@ -41,7 +41,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ActionItemSuggestionS
 
 // streamSuggestions godoc
 // @Summary Stream action item suggestions
-// @Description Condenses the student's self, peer and tutor feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete.
+// @Description Condenses the student's self and peer feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete.
 // @Tags action_item_suggestions
 // @Produce text/event-stream
 // @Param coursePhaseID path string true "Course phase ID"

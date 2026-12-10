@@ -1166,9 +1166,9 @@ paths:
       - copy
   /course_phase/{coursePhaseID}/ai/action-item-suggestions/course-participation/{courseParticipationID}:
     post:
-      description: Condenses the student's self, peer and tutor feedback items into
-        action item suggestions and streams the model's answer as OpenAI server-sent
-        events. Only once the assessment is complete.
+      description: Condenses the student's self and peer feedback items into action
+        item suggestions and streams the model's answer as OpenAI server-sent events.
+        Only once the assessment is complete.
       parameters:
       - description: Course phase ID
         in: path

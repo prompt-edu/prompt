@@ -94,7 +94,8 @@ SELECT id, feedback_type, feedback_text, course_participation_id, course_phase_i
 FROM feedback_items
 WHERE course_participation_id = $1
   AND course_phase_id = $2
-ORDER BY CASE type WHEN 'self' THEN 0 WHEN 'peer' THEN 1 ELSE 2 END, created_at, id
+  AND type != 'tutor'
+ORDER BY CASE type WHEN 'self' THEN 0 ELSE 1 END, created_at, id
 `
 
 type ListFeedbackItemsAboutParticipantInPhaseParams struct {
@@ -102,8 +103,10 @@ type ListFeedbackItemsAboutParticipantInPhaseParams struct {
 	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
 }
 
-// Every feedback item about the student in the phase, whatever its type, in the order the
-// suggestions cite them: self, then peer, then tutor, each by creation time.
+// The self and peer feedback items about the student in the phase, in the order the suggestions
+// cite them: self, then peer, each by creation time. Tutor items are left out: they are students'
+// ratings of their tutor, keyed by the tutor's course participation, so they never describe the
+// student.
 func (q *Queries) ListFeedbackItemsAboutParticipantInPhase(ctx context.Context, arg ListFeedbackItemsAboutParticipantInPhaseParams) ([]FeedbackItem, error) {
 	rows, err := q.db.Query(ctx, listFeedbackItemsAboutParticipantInPhase, arg.CourseParticipationID, arg.CoursePhaseID)
 	if err != nil {

@@ -173,17 +173,22 @@ func (s *SuggestionRouterTestSuite) newPhase(options phaseOptions) (uuid.UUID, [
 	var itemIDs []uuid.UUID
 	if options.feedback {
 		// Inserted out of order: the suggestions cite self before peer, whatever the creation order.
+		// The tutor item is a student's rating of their tutor, keyed by the tutor's participation, so
+		// it is never cited even if it shares the participation id.
 		for _, item := range []struct {
 			kind, tone, text string
 			author           uuid.UUID
 		}{
+			{"tutor", "positive", "Explains the tutor's tasks well", teammateID},
 			{"peer", "negative", "Ada Lovelace missed two standups, Grace covered for her", teammateID},
 			{"self", "positive", "I kept the board tidy", subjectID},
 		} {
 			var id uuid.UUID
 			s.Require().NoError(s.conn.QueryRow(s.ctx, `INSERT INTO feedback_items (feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, type)
 				VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, item.tone, item.text, subjectID, phaseID, item.author, item.kind).Scan(&id))
-			itemIDs = append([]uuid.UUID{id}, itemIDs...)
+			if item.kind != "tutor" {
+				itemIDs = append([]uuid.UUID{id}, itemIDs...)
+			}
 		}
 	}
 
@@ -257,6 +262,8 @@ func (s *SuggestionRouterTestSuite) TestSendsARedactedCallWithThePhaseKey() {
 	user := chat.Messages[1].Content
 	s.Contains(user, "[F1] self-evaluation, positive, by the student: I kept the board tidy")
 	s.Contains(user, "[F2] peer evaluation, negative, by Peer 1: [the student] missed two standups, [another person] covered for her")
+	s.NotContains(user, "tutor", "tutor items rate the tutor, not the student")
+	s.NotContains(user, "[F3]")
 	for _, identifier := range []string{"Ada", "Lovelace", "Grace", teammateID.String(), subjectID.String()} {
 		s.NotContains(string(request.body), identifier)
 	}

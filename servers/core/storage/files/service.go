@@ -530,16 +530,16 @@ func (s *StorageService) DeleteFile(ctx context.Context, fileID uuid.UUID, hardD
 	defer cancel()
 
 	if hardDelete {
-		// Hard delete from database
-		if err := s.queries.HardDeleteFile(ctxWithTimeout, fileID); err != nil {
-			return fmt.Errorf("failed to delete file record: %w", err)
+		// Delete the blob before the record. A storage failure then keeps the record,
+		// so a later call finds the file and tries again instead of leaving an
+		// orphaned blob behind. Deleting a key that is already gone succeeds, so a
+		// retry after a failed record deletion goes through.
+		if err := s.storageAdapter.Delete(ctx, fileResp.StorageKey); err != nil {
+			return fmt.Errorf("failed to delete file from storage: %w", err)
 		}
 
-		// Delete from storage backend. The record is already gone at this point,
-		// so a failure here leaves an orphaned blob; surface it and let the caller
-		// decide how to handle it rather than silently reporting success.
-		if err := s.storageAdapter.Delete(ctx, fileResp.StorageKey); err != nil {
-			return fmt.Errorf("file record deleted but storage deletion failed (orphaned blob): %w", err)
+		if err := s.queries.HardDeleteFile(ctxWithTimeout, fileID); err != nil {
+			return fmt.Errorf("failed to delete file record: %w", err)
 		}
 
 		log.WithField("fileId", fileID).Info("File hard deleted successfully")

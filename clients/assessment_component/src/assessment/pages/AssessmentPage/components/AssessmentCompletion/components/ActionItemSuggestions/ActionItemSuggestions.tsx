@@ -176,7 +176,7 @@ export function ActionItemSuggestions({
         </Button>
       </div>
       <p className='text-xs text-muted-foreground'>
-        Condensed from this student&apos;s self, peer and tutor feedback after the assessment was
+        Condensed from this student&apos;s self and peer feedback after the assessment was
         completed. Review each suggestion: nothing is added unless you add it.
       </p>
 

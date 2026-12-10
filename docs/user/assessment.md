@@ -216,7 +216,7 @@ this phase. Paste the key and click **Save Key**. Without a key, the phase shows
 
 Once a student's assessment is marked as final, and while the results are not released yet, the
 **Action Items** card on the assessment page offers **Suggest Action Items** if the phase has a Logos
-key. The model condenses the student's self, peer and tutor feedback into short suggestions. It
+key. The model condenses the student's self and peer feedback into short suggestions. It
 gives no grade and no judgement about the outcome, because your decision is already made.
 
 - Each suggestion names the feedback items it is based on (`F1`, `F2`, ...). Hover over one to read

@@ -836,6 +836,7 @@ type PrivacyDeletionRequest struct {
 	AuditorNote        string                       `json:"auditor_note"`
 	RecipientEmail     string                       `json:"recipient_email"`
 	CompletedAt        pgtype.Timestamptz           `json:"completed_at"`
+	SubjectIdentifiers []byte                       `json:"subject_identifiers"`
 }
 
 type PrivacyDeletionRequestWithSubrequest struct {
@@ -862,6 +863,8 @@ type PrivacyDeletionSubrequest struct {
 	CreatedAt         pgtype.Timestamptz              `json:"created_at"`
 	CompletedAt       pgtype.Timestamptz              `json:"completed_at"`
 	ErrorMessage      string                          `json:"error_message"`
+	ApiUrl            string                          `json:"api_url"`
+	PendingFileIds    []uuid.UUID                     `json:"pending_file_ids"`
 }
 
 type PrivacyExport struct {

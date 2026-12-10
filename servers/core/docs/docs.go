@@ -5768,6 +5768,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/privacy/admin/data-deletions/{uuid}/retry": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves a failed request back to in_progress and reruns only its failed subrequests with the subject identifiers stored when it first ran. Returns immediately; the rerun happens in the background.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "privacy"
+                ],
+                "summary": "Retry a failed deletion request (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Deletion Request UUID",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/privacyDTO.PrivacyDeletionRequest"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Request is not failed or predates retries",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/privacy/admin/data-exports": {
             "get": {
                 "security": [
@@ -9721,6 +9773,10 @@ const docTemplate = `{
                 },
                 "requested_at": {
                     "type": "string"
+                },
+                "retryable": {
+                    "description": "Retryable is true when the request stored the subject identifiers a retry needs.\nRequests that failed before those were stored cannot be retried.",
+                    "type": "boolean"
                 },
                 "status": {
                     "$ref": "#/definitions/db.PrivacyDeletionRequestStatus"

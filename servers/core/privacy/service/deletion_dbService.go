@@ -103,16 +103,22 @@ func CreateDeletionSubrequest(ctx context.Context, q *db.Queries, deletionReques
 		ID:                uuid.New(),
 		DeletionRequestID: deletionRequestID,
 		SourceName:        sourceName,
+		ApiUrl:            apiURL,
 		Status:            db.PrivacyDeletionSubrequestStatusPending,
 	})
 	if err != nil {
 		return ServiceDeletionRequest{}, fmt.Errorf("failed to create deletion subrequest: %w", err)
 	}
+	return pendingServiceDeletionRequest(sub), nil
+}
+
+func pendingServiceDeletionRequest(sub db.PrivacyDeletionSubrequest) ServiceDeletionRequest {
 	return ServiceDeletionRequest{
-		APIURL:     apiURL,
-		Subrequest: privacyDTO.GetPrivacyDeletionSubrequestDTOFromDBModel(sub),
-		Result:     db.PrivacyDeletionSubrequestStatusPending,
-	}, nil
+		APIURL:         sub.ApiUrl,
+		Subrequest:     privacyDTO.GetPrivacyDeletionSubrequestDTOFromDBModel(sub),
+		Result:         db.PrivacyDeletionSubrequestStatusPending,
+		PendingFileIDs: sub.PendingFileIds,
+	}
 }
 
 func (s *PrivacyService) AcceptDeletionRequest(c *gin.Context, requestID uuid.UUID, note string) (privacyDTO.PrivacyDeletionRequest, error) {

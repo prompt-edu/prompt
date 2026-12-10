@@ -1906,6 +1906,11 @@ definitions:
         type: string
       requested_at:
         type: string
+      retryable:
+        description: |-
+          Retryable is true when the request stored the subject identifiers a retry needs.
+          Requests that failed before those were stored cannot be retried.
+        type: boolean
       status:
         $ref: '#/definitions/db.PrivacyDeletionRequestStatus'
       student_email:
@@ -6134,6 +6139,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Decide on a deletion request (admin only)
+      tags:
+      - privacy
+  /privacy/admin/data-deletions/{uuid}/retry:
+    post:
+      description: Moves a failed request back to in_progress and reruns only its
+        failed subrequests with the subject identifiers stored when it first ran.
+        Returns immediately; the rerun happens in the background.
+      parameters:
+      - description: Deletion Request UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/privacyDTO.PrivacyDeletionRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Request is not failed or predates retries
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Retry a failed deletion request (admin only)
       tags:
       - privacy
   /privacy/admin/data-deletions/status:

@@ -333,8 +333,8 @@ func (s *ProfilePictureService) discardUpload(ctx context.Context, uploadKey str
 	}
 }
 
-// discardFile hard-deletes a picture file. Failures only leave an orphaned blob behind, so they
-// are logged instead of failing the request that replaced or removed the picture.
+// discardFile hard-deletes a picture file. Failures only leave an unreferenced file behind, so
+// they are logged instead of failing the request that replaced or removed the picture.
 func (s *ProfilePictureService) discardFile(ctx context.Context, fileID uuid.UUID) {
 	if err := s.files.DeleteFile(ctx, fileID, true); err != nil {
 		log.WithError(err).WithField("fileID", fileID).Warn("failed to delete profile picture file")

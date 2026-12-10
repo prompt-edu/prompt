@@ -90,3 +90,21 @@ export const editDistance = (a: string, b: string): number => {
   }
   return previous[b.length]
 }
+
+interface ErrorBody {
+  error?: string | { message?: string }
+}
+
+// Reads the message of a refusal: the server's own {"error": "..."} or an OpenAI-style
+// {"error": {"message": "..."}} passed through from the model gateway.
+export const errorBodyMessage = (raw: string): string | undefined => {
+  try {
+    const body = JSON.parse(raw) as ErrorBody | null
+    const error = body?.error
+    if (typeof error === 'string') return error || undefined
+    if (typeof error?.message === 'string') return error.message || undefined
+  } catch {
+    // Not JSON: the caller shows its generic message.
+  }
+  return undefined
+}

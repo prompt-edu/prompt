@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { citationTargets, editDistance, parseSuggestions, readChatStream } from './utils'
+import {
+  citationTargets,
+  editDistance,
+  errorBodyMessage,
+  parseSuggestions,
+  readChatStream,
+} from './utils'
 
 const event = (content: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`
@@ -70,5 +76,26 @@ describe('editDistance', () => {
     expect(editDistance('same', 'same')).toBe(0)
     expect(editDistance('', 'abc')).toBe(3)
     expect(editDistance('abc', '')).toBe(3)
+  })
+})
+
+describe('errorBodyMessage', () => {
+  it('reads the server error string', () => {
+    expect(errorBodyMessage('{"error":"The assessment is not complete"}')).toBe(
+      'The assessment is not complete',
+    )
+  })
+
+  it('reads the message of an OpenAI-style error object', () => {
+    expect(errorBodyMessage('{"error":{"message":"Rate limit reached","type":"rate_limit"}}')).toBe(
+      'Rate limit reached',
+    )
+  })
+
+  it('returns nothing for bodies without a readable message', () => {
+    expect(errorBodyMessage('Bad Gateway')).toBeUndefined()
+    expect(errorBodyMessage('{"error":{"code":500}}')).toBeUndefined()
+    expect(errorBodyMessage('{"error":""}')).toBeUndefined()
+    expect(errorBodyMessage('null')).toBeUndefined()
   })
 })

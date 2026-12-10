@@ -20,6 +20,7 @@ import { useGetFeedbackItemsForStudent } from '../../../FeedbackItemsPanel/hooks
 import {
   citationTargets,
   editDistance,
+  errorBodyMessage,
   parseSuggestions,
   readChatStream,
   type Suggestion,
@@ -47,15 +48,11 @@ const growToContent = (element: HTMLTextAreaElement | null) => {
 
 // The server answers a refusal as JSON, but the stream is requested as text.
 const errorMessage = (error: unknown): string => {
-  if (isAxiosError(error) && typeof error.response?.data === 'string') {
-    try {
-      const body = JSON.parse(error.response.data) as { error?: string }
-      if (body.error) return body.error
-    } catch {
-      // Not JSON: fall through to the generic message.
-    }
-  }
-  return 'The suggestions could not be loaded. Please try again.'
+  const message =
+    isAxiosError(error) && typeof error.response?.data === 'string'
+      ? errorBodyMessage(error.response.data)
+      : undefined
+  return message ?? 'The suggestions could not be loaded. Please try again.'
 }
 
 export function ActionItemSuggestions({

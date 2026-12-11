@@ -72,6 +72,12 @@ export const coreCache = {
     await queryClient.refetchQueries({ queryKey: coreKeys.courses.all() })
   },
 
+  // The Org card compares its unsaved choice with the saved org, so the save settles only once the
+  // list is back
+  courseOrgChanged: async (queryClient: QueryClient): Promise<void> => {
+    await queryClient.refetchQueries({ queryKey: coreKeys.courses.all() })
+  },
+
   courseCopyabilityChanged: (queryClient: QueryClient, courseId: Id): void =>
     invalidate(queryClient, [coreKeys.courses.copyability(courseId)]),
 

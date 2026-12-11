@@ -293,7 +293,6 @@ func (s *TeamsService) AddTutorToTeam(ctx context.Context, coursePhaseID, teamID
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return promptTypes.Person{}, false, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -334,7 +333,6 @@ func (s *TeamsService) RemoveTutorFromTeam(ctx context.Context, coursePhaseID, t
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil

@@ -12,7 +12,11 @@ test.use({ role: 'student' })
 test.describe('certificate: student journey', () => {
   test.beforeAll(async () => {
     // Lecturer sets up a configured but not-yet-released certificate.
-    await putTemplate(PHASE_ID, E2E_TEMPLATE)
+    // Typst fails the compile, and so the download, unless the student's certificate names the course.
+    await putTemplate(
+      PHASE_ID,
+      `${E2E_TEMPLATE}\n#assert.eq(data.courseName, "${SEEDED_COURSES.fullCourse.name}")`,
+    )
     await setReleaseDate(PHASE_ID, new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString())
   })
 

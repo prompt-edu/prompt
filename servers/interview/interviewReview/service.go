@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/prompt-edu/prompt/servers/interview/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/interview/interviewReview/interviewReviewDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 type InterviewReviewService struct {
@@ -25,7 +24,6 @@ func NewInterviewReviewService(queries db.Queries) *InterviewReviewService {
 func (s *InterviewReviewService) GetInterviewReviews(ctx context.Context, coursePhaseID uuid.UUID) ([]interviewReviewDTO.InterviewReview, error) {
 	reviews, err := s.queries.GetInterviewReviewsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("failed to fetch interview reviews: ", err)
 		return nil, fmt.Errorf("failed to fetch interview reviews: %w", err)
 	}
 	return interviewReviewDTO.GetInterviewReviewsFromDB(reviews), nil
@@ -34,7 +32,6 @@ func (s *InterviewReviewService) GetInterviewReviews(ctx context.Context, course
 func (s *InterviewReviewService) UpsertInterviewReview(ctx context.Context, coursePhaseID, courseParticipationID uuid.UUID, req interviewReviewDTO.UpdateInterviewReviewRequest) (interviewReviewDTO.InterviewReview, error) {
 	answers, err := interviewReviewDTO.EncodeInterviewAnswers(req.InterviewAnswers)
 	if err != nil {
-		log.Error("failed to encode interview answers: ", err)
 		return interviewReviewDTO.InterviewReview{}, fmt.Errorf("failed to encode interview answers: %w", err)
 	}
 
@@ -51,7 +48,6 @@ func (s *InterviewReviewService) UpsertInterviewReview(ctx context.Context, cour
 		InterviewAnswers:      answers,
 	})
 	if err != nil {
-		log.Error("failed to upsert interview review: ", err)
 		return interviewReviewDTO.InterviewReview{}, fmt.Errorf("failed to upsert interview review: %w", err)
 	}
 
@@ -61,7 +57,6 @@ func (s *InterviewReviewService) UpsertInterviewReview(ctx context.Context, cour
 func (s *InterviewReviewService) GetScores(ctx context.Context, coursePhaseID uuid.UUID) ([]interviewReviewDTO.ScoreWithParticipation, error) {
 	reviews, err := s.queries.GetScoredInterviewReviewsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("failed to fetch interview scores: ", err)
 		return nil, fmt.Errorf("failed to fetch interview scores: %w", err)
 	}
 
@@ -81,7 +76,6 @@ func (s *InterviewReviewService) GetScores(ctx context.Context, coursePhaseID uu
 func (s *InterviewReviewService) GetScoreLevels(ctx context.Context, coursePhaseID uuid.UUID) ([]interviewReviewDTO.ScoreLevelWithParticipation, error) {
 	reviews, err := s.queries.GetScoredInterviewReviewsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("failed to fetch interview score levels: ", err)
 		return nil, fmt.Errorf("failed to fetch interview score levels: %w", err)
 	}
 

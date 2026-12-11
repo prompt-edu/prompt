@@ -2,6 +2,7 @@ package survey
 
 import (
 	"errors"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -43,7 +44,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *SurveyService, authMi
 func (s *SurveyService) getSurveyForm(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -55,7 +55,7 @@ func (s *SurveyService) getSurveyForm(c *gin.Context) {
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "survey timeframe not configured"})
 		} else {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		}
 		return
 	}
@@ -78,21 +78,20 @@ func (s *SurveyService) getSurveyForm(c *gin.Context) {
 func (s *SurveyService) getStudentSurveyResponses(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	courseParticipationID, ok := c.Get("courseParticipationID")
 	if !ok {
-		log.Error("Error getting courseParticipationID from context")
+		log.Warn("Error getting courseParticipationID from context")
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	responses, err := s.GetStudentSurveyResponses(c, courseParticipationID.(uuid.UUID), coursePhaseID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, responses)
@@ -116,14 +115,13 @@ func (s *SurveyService) getStudentSurveyResponses(c *gin.Context) {
 func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	courseParticipationID, ok := c.Get("courseParticipationID")
 	if !ok {
-		log.Error("Error getting courseParticipationID from context")
+		log.Warn("Error getting courseParticipationID from context")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "courseParticipationID not found in context"})
 		return
 	}
@@ -143,7 +141,7 @@ func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 
 	err = s.SubmitSurveyResponses(c, courseParticipationID.(uuid.UUID), coursePhaseID, submission)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -167,7 +165,6 @@ func (s *SurveyService) submitSurveyResponses(c *gin.Context) {
 func (s *SurveyService) setSurveyTimeframe(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -180,7 +177,7 @@ func (s *SurveyService) setSurveyTimeframe(c *gin.Context) {
 
 	err = s.SetSurveyTimeframe(c, coursePhaseID, req.SurveyStart, req.SurveyDeadline)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -200,14 +197,13 @@ func (s *SurveyService) setSurveyTimeframe(c *gin.Context) {
 func (s *SurveyService) getSurveyTimeframe(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	timeframe, err := s.GetSurveyTimeframe(c, coursePhaseID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, timeframe)
@@ -227,14 +223,13 @@ func (s *SurveyService) getSurveyTimeframe(c *gin.Context) {
 func (s *SurveyService) getSurveyStatistics(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	statistics, err := s.GetSurveyStatistics(c, coursePhaseID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, statistics)

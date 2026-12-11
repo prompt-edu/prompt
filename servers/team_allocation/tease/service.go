@@ -38,8 +38,7 @@ func (s *TeaseService) GetTeamAllocationCoursePhases(
 	coreURL := sdkUtils.GetCoreUrl()
 	courses, err := coreRequests.GetCourses(ctx, coreURL, authHeader)
 	if err != nil {
-		log.Error("could not get courses from core: ", err)
-		return nil, err
+		return nil, fmt.Errorf("get courses from core: %w", err)
 	}
 
 	// 2. Filter for the courses with a "Team Allocation" course phase and the user has permission
@@ -78,8 +77,7 @@ func (s *TeaseService) GetTeamAllocationCoursePhases(
 					"course_phase_id": coursePhase.CoursePhaseID,
 				}).Warn("no survey deadline found for this course phase, continuing anyway")
 			} else {
-				log.Error("failed to get survey deadline for course phase: ", err)
-				return nil, err
+				return nil, fmt.Errorf("get survey deadline for course phase: %w", err)
 			}
 		}
 
@@ -116,28 +114,24 @@ func (s *TeaseService) GetTeaseStudentsForCoursePhase(ctx context.Context, authH
 	coreURL := sdkUtils.GetCoreUrl()
 	coursePhaseParticipations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
-		log.Error("could not get students from core: ", err)
-		return nil, err
+		return nil, fmt.Errorf("get students from core: %w", err)
 	}
 
 	mappedStudents := make([]teaseDTO.Student, 0, len(coursePhaseParticipations))
 	for _, cp := range coursePhaseParticipations {
 		projectPreferences, err := s.getTeaseProjectPreferences(ctxWithTimeout, coursePhaseID, cp.CourseParticipationID)
 		if err != nil {
-			log.Error("could not get project preferences for course participation: ", err)
-			return nil, err
+			return nil, fmt.Errorf("get project preferences for course participation: %w", err)
 		}
 
 		skillResponses, err := s.getTeaseSkillLevel(ctxWithTimeout, coursePhaseID, cp.CourseParticipationID)
 		if err != nil {
-			log.Error("could not get skill responses for course participation: ", err)
-			return nil, err
+			return nil, fmt.Errorf("get skill responses for course participation: %w", err)
 		}
 
 		student, err := teaseDTO.ConvertCourseParticipationToTeaseStudent(cp, projectPreferences, skillResponses)
 		if err != nil {
-			log.Error("could not convert course participation to tease student: ", err)
-			return nil, err
+			return nil, fmt.Errorf("convert course participation to tease student: %w", err)
 		}
 		mappedStudents = append(mappedStudents, student)
 	}
@@ -151,8 +145,7 @@ func (s *TeaseService) getTeaseProjectPreferences(ctx context.Context, coursePha
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Error("could not get team preferences for course participation: ", err)
-		return nil, err
+		return nil, fmt.Errorf("get team preferences for course participation: %w", err)
 	} else if err != nil && errors.Is(err, sql.ErrNoRows) {
 		log.WithFields(log.Fields{
 			"course_participation_id": courseParticipationID,
@@ -170,8 +163,7 @@ func (s *TeaseService) getTeaseSkillLevel(ctx context.Context, coursePhaseID uui
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Error("could not get skills for course participation: ", err)
-		return nil, err
+		return nil, fmt.Errorf("get skills for course participation: %w", err)
 	} else if err != nil && errors.Is(err, sql.ErrNoRows) {
 		log.WithFields(log.Fields{
 			"course_participation_id": courseParticipationID,
@@ -189,8 +181,7 @@ func (s *TeaseService) GetTeaseSkillsByCoursePhase(ctx context.Context, coursePh
 
 	skills, err := s.queries.GetSkillsByCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("failed to get skills for course phase: ", err)
-		return nil, err
+		return nil, fmt.Errorf("get skills for course phase: %w", err)
 	}
 
 	return teaseDTO.GetTeaseSkillFromDBModel(skills), nil
@@ -202,8 +193,7 @@ func (s *TeaseService) GetTeaseTeamsByCoursePhase(ctx context.Context, coursePha
 
 	teams, err := s.queries.GetTeamsByCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("failed to get teams for course phase: ", err)
-		return nil, err
+		return nil, fmt.Errorf("get teams for course phase: %w", err)
 	}
 
 	return teaseDTO.GetTeaseTeamResponseFromDBModel(teams), nil
@@ -212,7 +202,6 @@ func (s *TeaseService) GetTeaseTeamsByCoursePhase(ctx context.Context, coursePha
 func (s *TeaseService) GetAllocationsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]teaseDTO.Allocation, error) {
 	rows, err := s.queries.GetAggregatedAllocationsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get the allocations from the database: ", err)
 		return nil, fmt.Errorf("could not get the allocations from the database: %w", err)
 	}
 

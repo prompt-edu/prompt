@@ -15,7 +15,6 @@ import (
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/team_allocation/team/teamDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 var (
@@ -44,13 +43,11 @@ func NewTeamsService(queries db.Queries, conn *pgxpool.Pool) *TeamsService {
 func (s *TeamsService) GetAllTeams(ctx context.Context, coursePhaseID uuid.UUID) ([]promptTypes.Team, error) {
 	dbTeams, err := s.queries.GetTeamsWithMembers(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
-		return nil, errors.New("could not get the teams from the database")
+		return nil, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	dtos, err := teamDTO.GetTeamsWithMembersDTOFromDBModel(dbTeams)
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
-		return nil, errors.New("could not get the teams from the database")
+		return nil, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	return dtos, nil
 }
@@ -61,7 +58,6 @@ func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID,
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
 		return promptTypes.Team{}, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	return teamDTO.GetTeamDTOFromDBModel(dbTeam), nil
@@ -82,13 +78,11 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 			CoursePhaseID: coursePhaseID,
 		})
 		if err != nil {
-			log.Error("error creating the teams ", err)
-			return errors.New("error creating the teams")
+			return fmt.Errorf("error creating the teams: %w", err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
@@ -101,8 +95,7 @@ func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uui
 		Name:          newTeamName,
 	})
 	if err != nil {
-		log.Error("could not update the team: ", err)
-		return errors.New("could not update the team")
+		return fmt.Errorf("could not update the team: %w", err)
 	}
 	return nil
 }
@@ -113,8 +106,7 @@ func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uui
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not delete the team: ", err)
-		return errors.New("could not delete the team")
+		return fmt.Errorf("could not delete the team: %w", err)
 	}
 	return nil
 }
@@ -215,7 +207,6 @@ func (s *TeamsService) ImportTutors(ctx context.Context, coursePhaseID uuid.UUID
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -302,7 +293,6 @@ func (s *TeamsService) AddTutorToTeam(ctx context.Context, coursePhaseID, teamID
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return promptTypes.Person{}, false, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -343,7 +333,6 @@ func (s *TeamsService) RemoveTutorFromTeam(ctx context.Context, coursePhaseID, t
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil

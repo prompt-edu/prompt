@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/prompt-edu/prompt-sdk/tracing"
-	"io"
 	"net/http"
 	"time"
 
@@ -54,23 +53,16 @@ func (s *ParticipantsService) GetParticipationsForCoursePhase(ctx context.Contex
 
 	resp, err := s.makeAuthenticatedRequest(ctx, "GET", url, authHeader)
 	if err != nil {
-		log.WithError(err).Error("Failed to fetch participations from core service")
-		return nil, err
+		return nil, fmt.Errorf("fetch participations from core service: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		log.WithFields(log.Fields{
-			"status": resp.Status,
-			"body":   string(body),
-		}).Error("Failed to fetch participations from core service")
-		return nil, fmt.Errorf("failed to fetch participations: %s", resp.Status)
+		return nil, fmt.Errorf("failed to fetch participations from core service: %s", resp.Status)
 	}
 
 	var participationsResp CoursePhaseParticipationsResponse
 	if err := json.NewDecoder(resp.Body).Decode(&participationsResp); err != nil {
-		log.WithError(err).Error("Failed to decode participations response")
 		return nil, fmt.Errorf("failed to decode participations response: %w", err)
 	}
 
@@ -121,23 +113,16 @@ func (s *ParticipantsService) GetCoursePhaseWithCourse(ctx context.Context, auth
 
 	resp, err := s.makeAuthenticatedRequest(ctx, "GET", url, authHeader)
 	if err != nil {
-		log.WithError(err).Error("Failed to fetch course phase info from core service")
-		return nil, err
+		return nil, fmt.Errorf("fetch course phase info from core service: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		log.WithFields(log.Fields{
-			"status": resp.Status,
-			"body":   string(body),
-		}).Error("Failed to fetch course phase info from core service")
-		return nil, fmt.Errorf("failed to fetch course phase info: %s", resp.Status)
+		return nil, fmt.Errorf("failed to fetch course phase info from core service: %s", resp.Status)
 	}
 
 	var coursePhase CoursePhaseWithCourse
 	if err := json.NewDecoder(resp.Body).Decode(&coursePhase); err != nil {
-		log.WithError(err).Error("Failed to decode course phase response")
 		return nil, fmt.Errorf("failed to decode course phase response: %w", err)
 	}
 
@@ -151,23 +136,16 @@ func (s *ParticipantsService) GetStudentInfo(ctx context.Context, authHeader str
 
 	resp, err := s.makeAuthenticatedRequest(ctx, "GET", url, authHeader)
 	if err != nil {
-		log.WithError(err).Error("Failed to fetch students from core service")
-		return nil, err
+		return nil, fmt.Errorf("fetch students from core service: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		log.WithFields(log.Fields{
-			"status": resp.Status,
-			"body":   string(body),
-		}).Error("Failed to fetch students from core service")
-		return nil, fmt.Errorf("failed to fetch students: %s", resp.Status)
+		return nil, fmt.Errorf("failed to fetch students from core service: %s", resp.Status)
 	}
 
 	var students []promptTypes.Student
 	if err := json.NewDecoder(resp.Body).Decode(&students); err != nil {
-		log.WithError(err).Error("Failed to decode students response")
 		return nil, fmt.Errorf("failed to decode students response: %w", err)
 	}
 
@@ -189,23 +167,16 @@ func (s *ParticipantsService) GetOwnStudentInfo(ctx context.Context, authHeader 
 
 	resp, err := s.makeAuthenticatedRequest(ctx, "GET", url, authHeader)
 	if err != nil {
-		log.WithError(err).Error("Failed to fetch own student info from core service")
-		return nil, err
+		return nil, fmt.Errorf("fetch own student info from core service: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		log.WithFields(log.Fields{
-			"status": resp.Status,
-			"body":   string(body),
-		}).Error("Failed to fetch own student info from core service")
-		return nil, fmt.Errorf("failed to fetch own student info: %s", resp.Status)
+		return nil, fmt.Errorf("failed to fetch own student info from core service: %s", resp.Status)
 	}
 
 	var participation CoursePhaseParticipationSelf
 	if err := json.NewDecoder(resp.Body).Decode(&participation); err != nil {
-		log.WithError(err).Error("Failed to decode own student response")
 		return nil, fmt.Errorf("failed to decode own student response: %w", err)
 	}
 

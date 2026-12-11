@@ -83,6 +83,6 @@ func validateRequiredCredentials(fields []provider.AuthField, creds map[string]i
 var ErrValidation = errors.New("invalid provider configuration")
 
 func logAndReturnError(msg string) error {
-	log.Error(msg)
+	log.Warn(msg)
 	return fmt.Errorf("%w: %s", ErrValidation, msg)
 }

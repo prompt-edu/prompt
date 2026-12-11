@@ -106,9 +106,10 @@ func TestServiceTestSuite(t *testing.T) {
 }
 
 func TestFilterEnrollmentsToAccessibleCourses(t *testing.T) {
+	orgID, otherOrgID := uuid.New(), uuid.New()
 	enrollments := studentDTO.StudentEnrollmentsDTO{
 		Courses: []studentDTO.CourseEnrollmentDTO{
-			{SemesterTag: "ss25", Name: "ios"},
+			{SemesterTag: "ss25", Name: "ios", OrgID: &orgID},
 			{SemesterTag: "ws24", Name: "android"},
 		},
 	}
@@ -116,6 +117,7 @@ func TestFilterEnrollmentsToAccessibleCourses(t *testing.T) {
 	tests := []struct {
 		name          string
 		userRoles     map[string]bool
+		adminOrgIDs   []uuid.UUID
 		expectedNames []string
 	}{
 		{
@@ -139,6 +141,16 @@ func TestFilterEnrollmentsToAccessibleCourses(t *testing.T) {
 			expectedNames: []string{"android"},
 		},
 		{
+			name:          "org admin sees the courses of their org",
+			adminOrgIDs:   []uuid.UUID{orgID},
+			expectedNames: []string{"ios"},
+		},
+		{
+			name:          "admin of another org sees nothing",
+			adminOrgIDs:   []uuid.UUID{otherOrgID},
+			expectedNames: []string{},
+		},
+		{
 			name:          "course student role grants no access",
 			userRoles:     map[string]bool{"ss25-ios-" + permissionValidation.CourseStudent: true},
 			expectedNames: []string{},
@@ -152,7 +164,7 @@ func TestFilterEnrollmentsToAccessibleCourses(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			filtered := FilterEnrollmentsToAccessibleCourses(enrollments, tc.userRoles)
+			filtered := FilterEnrollmentsToAccessibleCourses(enrollments, tc.userRoles, tc.adminOrgIDs)
 
 			actualNames := make([]string, 0, len(filtered.Courses))
 			for _, course := range filtered.Courses {

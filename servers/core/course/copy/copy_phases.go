@@ -144,14 +144,27 @@ func (s *CourseCopyService) copyPhaseConfigurations(c *gin.Context, phaseIDMap m
 		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
-			if resp.StatusCode == http.StatusNotFound {
-				log.Warnf("Copy functionality not found for phase service '%s', skipping copy for this phase.", oldPhaseType.Name)
+			if phaseCopyUnavailable(resp.StatusCode) {
+				log.Warnf("Phase service '%s' cannot copy for this caller (%s), skipping copy for this phase.", oldPhaseType.Name, resp.Status)
 				continue
 			}
 			return fmt.Errorf("received non-OK response from phase service '%s': %s", oldPhaseType.Name, resp.Status)
 		}
 	}
 	return nil
+}
+
+// phaseCopyUnavailable reports whether a phase service's copy endpoint cannot copy for the caller:
+// it has none (404), or it refuses the caller's role (400, 403). The copy endpoints sit outside
+// /course_phase/:coursePhaseID, so the SDK resolves no course role there and admits only PROMPT admins.
+// A 401 is an invalid or expired token, which fails the copy rather than dropping a phase's settings.
+// shortcut: refused phases keep no settings in the copy; upgrade once core calls /copy as a service (#2492).
+func phaseCopyUnavailable(status int) bool {
+	switch status {
+	case http.StatusNotFound, http.StatusBadRequest, http.StatusForbidden:
+		return true
+	}
+	return false
 }
 
 func sendRequest(ctx context.Context, method, authHeader string, body io.Reader, url string) (*http.Response, error) {

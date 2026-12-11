@@ -3,6 +3,7 @@ package assessmentSchemas
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -10,7 +11,6 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas/assessmentSchemaDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 type AssessmentSchemaService struct {
@@ -47,8 +47,7 @@ func (s *AssessmentSchemaService) insertAssessmentSchema(
 ) (assessmentSchemaDTO.AssessmentSchema, error) {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to begin assessment schema creation")
-		return assessmentSchemaDTO.AssessmentSchema{}, err
+		return assessmentSchemaDTO.AssessmentSchema{}, fmt.Errorf("failed to begin assessment schema creation: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -68,14 +67,12 @@ func (s *AssessmentSchemaService) insertAssessmentSchema(
 		SourcePhaseID: sourcePhaseID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to create assessment schema")
-		return assessmentSchemaDTO.AssessmentSchema{}, err
+		return assessmentSchemaDTO.AssessmentSchema{}, fmt.Errorf("failed to create assessment schema: %w", err)
 	}
 
 	err = tx.Commit(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to commit assessment schema creation")
-		return assessmentSchemaDTO.AssessmentSchema{}, err
+		return assessmentSchemaDTO.AssessmentSchema{}, fmt.Errorf("failed to commit assessment schema creation: %w", err)
 	}
 
 	// Fetch the created schema
@@ -90,8 +87,7 @@ func (s *AssessmentSchemaService) insertAssessmentSchema(
 func (s *AssessmentSchemaService) GetAssessmentSchema(ctx context.Context, schemaID uuid.UUID) (assessmentSchemaDTO.AssessmentSchema, error) {
 	schema, err := s.queries.GetAssessmentSchema(ctx, schemaID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get assessment schema")
-		return assessmentSchemaDTO.AssessmentSchema{}, err
+		return assessmentSchemaDTO.AssessmentSchema{}, fmt.Errorf("failed to get assessment schema: %w", err)
 	}
 
 	return assessmentSchemaDTO.MapDBAssessmentSchemaToDTOAssessmentSchema(schema), nil
@@ -100,8 +96,7 @@ func (s *AssessmentSchemaService) GetAssessmentSchema(ctx context.Context, schem
 func (s *AssessmentSchemaService) ListAssessmentSchemas(ctx context.Context) ([]assessmentSchemaDTO.AssessmentSchema, error) {
 	schemas, err := s.queries.ListAssessmentSchemas(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to list assessment schemas")
-		return nil, err
+		return nil, fmt.Errorf("failed to list assessment schemas: %w", err)
 	}
 
 	result := make([]assessmentSchemaDTO.AssessmentSchema, len(schemas))
@@ -121,8 +116,7 @@ func (s *AssessmentSchemaService) ListAssessmentSchemasForCoursePhase(
 		pgtype.UUID{Bytes: coursePhaseID, Valid: true},
 	)
 	if err != nil {
-		log.WithError(err).Error("Failed to list accessible assessment schemas")
-		return nil, err
+		return nil, fmt.Errorf("failed to list accessible assessment schemas: %w", err)
 	}
 
 	result := make([]assessmentSchemaDTO.AssessmentSchema, len(schemas))
@@ -148,8 +142,7 @@ func (s *AssessmentSchemaService) CheckSchemaAccessibleForCoursePhase(
 		},
 	)
 	if err != nil {
-		log.WithError(err).Error("Failed to check schema accessibility")
-		return false, err
+		return false, fmt.Errorf("failed to check schema accessibility: %w", err)
 	}
 
 	return isAccessible, nil
@@ -193,8 +186,7 @@ func (s *AssessmentSchemaService) UpdateAssessmentSchema(ctx context.Context, co
 		Description: description,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update assessment schema")
-		return err
+		return fmt.Errorf("failed to update assessment schema: %w", err)
 	}
 	if rows == 0 {
 		return ErrSchemaNotFound
@@ -206,8 +198,7 @@ func (s *AssessmentSchemaService) UpdateAssessmentSchema(ctx context.Context, co
 func (s *AssessmentSchemaService) DeleteAssessmentSchema(ctx context.Context, schemaID uuid.UUID) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to begin assessment schema deletion")
-		return err
+		return fmt.Errorf("failed to begin assessment schema deletion: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -215,13 +206,11 @@ func (s *AssessmentSchemaService) DeleteAssessmentSchema(ctx context.Context, sc
 
 	err = qtx.DeleteAssessmentSchema(ctx, schemaID)
 	if err != nil {
-		log.WithError(err).Error("Failed to delete assessment schema")
-		return err
+		return fmt.Errorf("failed to delete assessment schema: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.WithError(err).Error("Failed to commit assessment schema deletion")
-		return err
+		return fmt.Errorf("failed to commit assessment schema deletion: %w", err)
 	}
 	return nil
 }
@@ -229,8 +218,7 @@ func (s *AssessmentSchemaService) DeleteAssessmentSchema(ctx context.Context, sc
 func (s *AssessmentSchemaService) GetCoursePhasesByAssessmentSchema(ctx context.Context, assessmentSchemaID uuid.UUID) ([]uuid.UUID, error) {
 	coursePhaseIDs, err := s.queries.GetCoursePhasesByAssessmentSchema(ctx, assessmentSchemaID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get course phases by assessment schema")
-		return nil, err
+		return nil, fmt.Errorf("failed to get course phases by assessment schema: %w", err)
 	}
 
 	return coursePhaseIDs, nil
@@ -242,8 +230,7 @@ func (s *AssessmentSchemaService) CheckSchemaUsageInOtherPhases(ctx context.Cont
 		CoursePhaseID:      currentCoursePhaseID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to check schema usage in other phases")
-		return false, err
+		return false, fmt.Errorf("failed to check schema usage in other phases: %w", err)
 	}
 
 	return used, nil
@@ -257,8 +244,7 @@ func (s *AssessmentSchemaService) CopyAssessmentSchema(
 ) (assessmentSchemaDTO.AssessmentSchema, error) {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to begin assessment schema copy")
-		return assessmentSchemaDTO.AssessmentSchema{}, err
+		return assessmentSchemaDTO.AssessmentSchema{}, fmt.Errorf("failed to begin assessment schema copy: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -270,14 +256,12 @@ func (s *AssessmentSchemaService) CopyAssessmentSchema(
 		CourseIdentifierPrefix: pgtype.Text{String: courseIdentifierPrefix, Valid: true},
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to copy assessment schema")
-		return assessmentSchemaDTO.AssessmentSchema{}, err
+		return assessmentSchemaDTO.AssessmentSchema{}, fmt.Errorf("failed to copy assessment schema: %w", err)
 	}
 
 	err = tx.Commit(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to commit assessment schema copy")
-		return assessmentSchemaDTO.AssessmentSchema{}, err
+		return assessmentSchemaDTO.AssessmentSchema{}, fmt.Errorf("failed to commit assessment schema copy: %w", err)
 	}
 
 	schema := assessmentSchemaDTO.MapDBAssessmentSchemaToDTOAssessmentSchema(db.AssessmentSchema(copiedSchema))
@@ -291,8 +275,7 @@ func (s *AssessmentSchemaService) CheckSchemaOwnership(ctx context.Context, sche
 		SourcePhaseID: pgtype.UUID{Bytes: coursePhaseID, Valid: true},
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to check schema ownership")
-		return false, err
+		return false, fmt.Errorf("failed to check schema ownership: %w", err)
 	}
 
 	return isOwner, nil
@@ -304,8 +287,7 @@ func (s *AssessmentSchemaService) GetConsumerPhases(ctx context.Context, schemaI
 		CoursePhaseID:      ownerPhaseID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to get consumer phases")
-		return nil, err
+		return nil, fmt.Errorf("failed to get consumer phases: %w", err)
 	}
 
 	return phases, nil
@@ -317,8 +299,7 @@ func (s *AssessmentSchemaService) CheckPhaseHasAssessmentData(ctx context.Contex
 		AssessmentSchemaID: schemaID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to check if phase has assessment data")
-		return false, err
+		return false, fmt.Errorf("failed to check if phase has assessment data: %w", err)
 	}
 
 	return hasData.Bool, nil
@@ -327,8 +308,7 @@ func (s *AssessmentSchemaService) CheckPhaseHasAssessmentData(ctx context.Contex
 func (s *AssessmentSchemaService) UpdateAssessmentAndEvaluationCompetencies(ctx context.Context, coursePhaseID uuid.UUID, oldCompetencyID uuid.UUID, newCompetencyID uuid.UUID) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to begin competency update")
-		return err
+		return fmt.Errorf("failed to begin competency update: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -340,8 +320,7 @@ func (s *AssessmentSchemaService) UpdateAssessmentAndEvaluationCompetencies(ctx 
 		CompetencyID_2: newCompetencyID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update assessment competencies")
-		return err
+		return fmt.Errorf("failed to update assessment competencies: %w", err)
 	}
 
 	err = qtx.UpdateIndependentAssessmentCompetencies(ctx, db.UpdateIndependentAssessmentCompetenciesParams{
@@ -350,8 +329,7 @@ func (s *AssessmentSchemaService) UpdateAssessmentAndEvaluationCompetencies(ctx 
 		CompetencyID_2: newCompetencyID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update independent assessment competencies")
-		return err
+		return fmt.Errorf("failed to update independent assessment competencies: %w", err)
 	}
 
 	err = qtx.UpdateEvaluationCompetencies(ctx, db.UpdateEvaluationCompetenciesParams{
@@ -360,13 +338,11 @@ func (s *AssessmentSchemaService) UpdateAssessmentAndEvaluationCompetencies(ctx 
 		CompetencyID_2: newCompetencyID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update evaluation competencies")
-		return err
+		return fmt.Errorf("failed to update evaluation competencies: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.WithError(err).Error("Failed to commit competency update")
-		return err
+		return fmt.Errorf("failed to commit competency update: %w", err)
 	}
 	return nil
 }
@@ -381,8 +357,7 @@ func (s *AssessmentSchemaService) UpdateCategoryAssessmentCategory(ctx context.C
 		CategoryID_2:  newCategoryID,
 	})
 	if err != nil {
-		log.WithError(err).Error("Failed to update category_assessment categories")
-		return err
+		return fmt.Errorf("failed to update category_assessment categories: %w", err)
 	}
 	return nil
 }

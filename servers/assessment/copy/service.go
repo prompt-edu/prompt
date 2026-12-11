@@ -15,7 +15,6 @@ import (
 	promptTypes "github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 // AuditCopyAction names the copy route and the event its handler records, so both
@@ -83,7 +82,6 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 		return nil
 	}
 	if err != nil {
-		log.WithError(err).Error("Failed to get source course phase config")
 		return fmt.Errorf("failed to get config of source phase %s: %w", sourceCoursePhaseID, err)
 	}
 
@@ -91,7 +89,6 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 	if !sourceConfig.AssessmentEnabled {
 		hasData, err := qtx.PhaseHasAssessmentData(ctx, targetCoursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("Failed to check target course phase for assessment data")
 			return fmt.Errorf("failed to check target phase %s for assessment data: %w", targetCoursePhaseID, err)
 		}
 		if hasData.Bool {
@@ -128,12 +125,10 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 
 	err = qtx.CreateOrUpdateCoursePhaseConfig(ctx, params)
 	if err != nil {
-		log.WithError(err).Error("Failed to create course phase config for target course phase")
 		return fmt.Errorf("failed to create config of target phase %s: %w", targetCoursePhaseID, err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit phase copy: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil

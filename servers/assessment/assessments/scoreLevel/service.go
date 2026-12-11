@@ -2,11 +2,11 @@ package scoreLevel
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/scoreLevel/scoreLevelDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 type ScoreLevelService struct {
@@ -22,8 +22,7 @@ func NewScoreLevelService(queries db.Queries) *ScoreLevelService {
 func (s *ScoreLevelService) GetAllScoreLevels(ctx context.Context, coursePhaseID uuid.UUID) ([]scoreLevelDTO.ScoreLevelWithParticipation, error) {
 	dbScoreLevels, err := s.queries.GetAllScoreLevels(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("Error fetching score levels from database: ", err)
-		return []scoreLevelDTO.ScoreLevelWithParticipation{}, err
+		return []scoreLevelDTO.ScoreLevelWithParticipation{}, fmt.Errorf("error fetching score levels from database: %w", err)
 	}
 	scoreLevels := scoreLevelDTO.GetScoreLevelsFromDBScoreLevels(dbScoreLevels)
 
@@ -36,8 +35,7 @@ func (s *ScoreLevelService) GetScoreLevelByCourseParticipationID(ctx context.Con
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("Error fetching score level from database: ", err)
-		return db.ScoreLevelVeryBad, err
+		return db.ScoreLevelVeryBad, fmt.Errorf("error fetching score level from database: %w", err)
 	}
 
 	return db.ScoreLevel(dbScoreLevel), nil
@@ -49,13 +47,11 @@ func (s *ScoreLevelService) GetStudentScore(ctx context.Context, courseParticipa
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("Error fetching student score with level from database: ", err)
-		return scoreLevelDTO.StudentScore{}, err
+		return scoreLevelDTO.StudentScore{}, fmt.Errorf("error fetching student score with level from database: %w", err)
 	}
 	scoreNumeric, err := studentScoreWithLevel.ScoreNumeric.Float64Value()
 	if err != nil {
-		log.Error("Error converting score to float64: ", err)
-		return scoreLevelDTO.StudentScore{}, err
+		return scoreLevelDTO.StudentScore{}, fmt.Errorf("error converting score to float64: %w", err)
 	}
 
 	return scoreLevelDTO.StudentScore{

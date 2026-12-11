@@ -10,12 +10,12 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationCompletion"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes sets up evaluation endpoints.
@@ -165,7 +165,6 @@ func (s *EvaluationService) getEvaluationsForParticipantInPhaseByType(c *gin.Con
 func (s *EvaluationService) getMyEvaluations(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -198,7 +197,6 @@ func (s *EvaluationService) getMyEvaluations(c *gin.Context) {
 func (s *EvaluationService) getMyEvaluationResults(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -245,7 +243,6 @@ func (s *EvaluationService) getMyEvaluationResults(c *gin.Context) {
 func (s *EvaluationService) createOrUpdateEvaluation(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -286,21 +283,18 @@ func (s *EvaluationService) createOrUpdateEvaluation(c *gin.Context) {
 func (s *EvaluationService) deleteEvaluation(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	evaluationID, err := uuid.Parse(c.Param("evaluationID"))
 	if err != nil {
-		log.Error("Error parsing evaluationID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, er := keycloakTokenVerifier.GetUserCourseParticipationID(c)
 	if er != nil {
-		log.Error("Error getting student courseParticipationID: ", er)
 		sdkUtils.HandleError(c, keycloakTokenVerifier.GetUserCourseParticipationIDErrorStatus(er), er)
 		return
 	}
@@ -362,8 +356,8 @@ func (s *EvaluationService) getMyTutorEvaluationResults(c *gin.Context) {
 
 	tutorID, found, err := s.resolveOwnTutor(c.Request.Context(), c.GetHeader("Authorization"), coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("could not resolve the caller's tutor record")
-		sdkUtils.HandleError(c, http.StatusBadGateway, errors.New("could not resolve the caller's tutor record"))
+		tracing.SetRequestError(c, err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "could not resolve the caller's tutor record"})
 		return
 	}
 	if !found {
@@ -373,7 +367,6 @@ func (s *EvaluationService) getMyTutorEvaluationResults(c *gin.Context) {
 
 	results, err := s.GetTutorEvaluationResults(c, coursePhaseID, tutorID)
 	if err != nil {
-		log.WithError(err).Error("could not get tutor evaluation results")
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

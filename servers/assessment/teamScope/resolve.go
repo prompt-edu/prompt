@@ -1,6 +1,7 @@
 package teamScope
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 )
 
@@ -21,7 +23,7 @@ const teamsDtoName = "teams"
 
 var errTeamsForbidden = errors.New("team phase denied the caller every team")
 
-var httpClient = &http.Client{Timeout: 10 * time.Second}
+var httpClient = tracing.NewHTTPClient(10 * time.Second)
 
 type teamsResponse struct {
 	Teams []struct {
@@ -33,8 +35,8 @@ type teamsResponse struct {
 
 // resolveEditorScope derives an editor's scope from what the phase providing the teams
 // returns for the caller's own token, so assessment keeps no tutor data of its own.
-func resolveEditorScope(authHeader string, coursePhaseID uuid.UUID) (Scope, error) {
-	resolution, found, err := findTeamsResolution(authHeader, coursePhaseID)
+func resolveEditorScope(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (Scope, error) {
+	resolution, found, err := findTeamsResolution(ctx, authHeader, coursePhaseID)
 	if err != nil {
 		return Scope{}, err
 	}
@@ -42,7 +44,7 @@ func resolveEditorScope(authHeader string, coursePhaseID uuid.UUID) (Scope, erro
 		return Scope{}, nil
 	}
 
-	teams, err := fetchTeams(authHeader, resolution)
+	teams, err := fetchTeams(ctx, authHeader, resolution)
 	if errors.Is(err, errTeamsForbidden) {
 		return ConfinedTo(nil), nil
 	}
@@ -59,12 +61,12 @@ func resolveEditorScope(authHeader string, coursePhaseID uuid.UUID) (Scope, erro
 	return ConfinedTo(members), nil
 }
 
-func findTeamsResolution(authHeader string, coursePhaseID uuid.UUID) (promptSDK.Resolution, bool, error) {
+func findTeamsResolution(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (promptSDK.Resolution, bool, error) {
 	coursePhaseDataURL, err := url.JoinPath(sdkUtils.GetCoreUrl(), "api/course_phases", coursePhaseID.String(), "course_phase_data")
 	if err != nil {
 		return promptSDK.Resolution{}, false, err
 	}
-	body, err := promptSDK.FetchJSON(coursePhaseDataURL, authHeader)
+	body, err := promptSDK.FetchJSON(ctx, coursePhaseDataURL, authHeader)
 	if err != nil {
 		return promptSDK.Resolution{}, false, fmt.Errorf("could not fetch course phase data: %w", err)
 	}
@@ -82,13 +84,13 @@ func findTeamsResolution(authHeader string, coursePhaseID uuid.UUID) (promptSDK.
 	return promptSDK.Resolution{}, false, nil
 }
 
-func fetchTeams(authHeader string, resolution promptSDK.Resolution) (teamsResponse, error) {
+func fetchTeams(ctx context.Context, authHeader string, resolution promptSDK.Resolution) (teamsResponse, error) {
 	teamsURL, err := resolutionURL(resolution)
 	if err != nil {
 		return teamsResponse{}, err
 	}
 
-	status, body, err := getAsCaller(teamsURL, authHeader)
+	status, body, err := getAsCaller(ctx, teamsURL, authHeader)
 	if err != nil {
 		return teamsResponse{}, fmt.Errorf("could not fetch teams: %w", err)
 	}
@@ -110,8 +112,8 @@ func fetchTeams(authHeader string, resolution promptSDK.Resolution) (teamsRespon
 // ResolveOwnTutorID returns the tutor id the caller has in the phase providing the teams, so
 // assessment can match them to the tutor evaluations written about them. found is false when the
 // phase has no teams input or the team phase does not list the caller as a tutor.
-func ResolveOwnTutorID(authHeader string, coursePhaseID uuid.UUID) (tutorID uuid.UUID, found bool, err error) {
-	resolution, found, err := findTeamsResolution(authHeader, coursePhaseID)
+func ResolveOwnTutorID(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (tutorID uuid.UUID, found bool, err error) {
+	resolution, found, err := findTeamsResolution(ctx, authHeader, coursePhaseID)
 	if err != nil || !found {
 		return uuid.Nil, false, err
 	}
@@ -121,7 +123,7 @@ func ResolveOwnTutorID(authHeader string, coursePhaseID uuid.UUID) (tutorID uuid
 		return uuid.Nil, false, err
 	}
 
-	status, body, err := getAsCaller(tutorURL, authHeader)
+	status, body, err := getAsCaller(ctx, tutorURL, authHeader)
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("could not fetch the caller's tutor record: %w", err)
 	}
@@ -146,8 +148,8 @@ func ResolveOwnTutorID(authHeader string, coursePhaseID uuid.UUID) (tutorID uuid
 
 // getAsCaller forwards the caller's own token, so the other phase applies the caller's
 // permissions. The body is only read for a 200.
-func getAsCaller(targetURL, authHeader string) (int, []byte, error) {
-	req, err := http.NewRequest(http.MethodGet, targetURL, nil)
+func getAsCaller(ctx context.Context, targetURL, authHeader string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return 0, nil, err
 	}

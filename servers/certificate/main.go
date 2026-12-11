@@ -25,7 +25,6 @@ func main() {
 		BasePath:       "/certificate/api",
 		DBEnvPrefix:    "CERTIFICATE",
 		DefaultDBPort:  "5439",
-		SentryDSNEnv:   "SENTRY_DSN_CERTIFICATE",
 		DefaultAddress: "localhost:8088",
 		Capabilities: map[string]bool{
 			promptTypes.CapabilityPrivacyExport:   true,

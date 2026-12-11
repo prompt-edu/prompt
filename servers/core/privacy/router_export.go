@@ -3,6 +3,7 @@ package privacy
 import (
 	"context"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -118,8 +119,9 @@ func (h *privacyHandler) handleNewSubjectDataExport(c *gin.Context) {
 	c.JSON(http.StatusOK, export.Record)
 
 	authHeader := c.GetHeader("Authorization")
+	background := tracing.Detach(c)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), service.ExportRunTimeout)
+		ctx, cancel := context.WithTimeout(background, service.ExportRunTimeout)
 		defer cancel()
 		h.service.RunDataExport(ctx, authHeader, export)
 	}()

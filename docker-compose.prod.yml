@@ -66,7 +66,10 @@ services:
       - "traefik.http.routers.server-core.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-core.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-core.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db:
         condition: service_healthy
@@ -98,8 +101,10 @@ services:
       - SMTP_PASSWORD
       - SENDER_EMAIL
       - SENDER_NAME
-      - SENTRY_DSN_CORE
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
       - S3_BUCKET
       - S3_REGION
@@ -128,7 +133,10 @@ services:
       - "traefik.http.routers.server-team-allocation.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-team-allocation.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-team-allocation.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-team-allocation:
         condition: service_healthy
@@ -147,8 +155,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_TEAM_ALLOCATION
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -165,7 +175,10 @@ services:
       - "traefik.http.routers.server-self-team-allocation.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-self-team-allocation.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-self-team-allocation.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-self-team-allocation:
         condition: service_healthy
@@ -184,8 +197,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_SELF_TEAM_ALLOCATION
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -202,7 +217,10 @@ services:
       - "traefik.http.routers.server-assessment.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-assessment.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-assessment.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-assessment:
         condition: service_healthy
@@ -223,8 +241,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_ASSESSMENT
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -241,7 +261,10 @@ services:
       - "traefik.http.routers.server-interview.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-interview.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-interview.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-interview:
         condition: service_healthy
@@ -261,8 +284,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_INTERVIEW
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -279,7 +304,10 @@ services:
       - "traefik.http.routers.server-certificate.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server-certificate.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-certificate.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-certificate:
         condition: service_healthy
@@ -300,8 +328,10 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - KEYCLOAK_AUTHORIZED_PARTY
-      - SENTRY_DSN_CERTIFICATE
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
     networks:
       - prompt-network
@@ -316,7 +346,10 @@ services:
       - "traefik.http.services.server-presentation.loadbalancer.server.port=8080"
       - "traefik.http.routers.server-presentation.entrypoints=websecure"
       - "traefik.http.routers.server-presentation.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.server-presentation.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-presentation.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-presentation:
         condition: service_healthy
@@ -338,8 +371,10 @@ services:
       - DB_PASSWORD
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
-      - SENTRY_DSN_PRESENTATION
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
       - GITHUB_SHA
       - S3_BUCKET
       - S3_REGION
@@ -365,7 +400,10 @@ services:
       - "traefik.http.services.server-infrastructure-setup.loadbalancer.server.port=8080"
       - "traefik.http.routers.server-infrastructure-setup.entrypoints=websecure"
       - "traefik.http.routers.server-infrastructure-setup.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.server-infrastructure-setup.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-infrastructure-setup.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-infrastructure-setup:
         condition: service_healthy
@@ -386,8 +424,10 @@ services:
       - KEYCLOAK_AUTHORIZED_PARTY
       - ENCRYPTION_KEY
       - INFRASTRUCTURE_SETUP_ALLOWED_PRIVATE_HOSTS
-      - SENTRY_DSN_INFRASTRUCTURE_SETUP
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
     networks:
       - prompt-network
 
@@ -404,7 +444,10 @@ services:
       - "traefik.http.routers.server-ai.entrypoints=websecure"
       - "traefik.http.routers.server-ai.tls.certresolver=letsencrypt"
       # No compress middleware: it would buffer the streamed completions.
-      - "traefik.http.routers.server-ai.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server-ai.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db-ai:
         condition: service_healthy
@@ -427,8 +470,31 @@ services:
       - AI_ENCRYPTION_KEYS
       - AI_AUDIT_METADATA_RETENTION_DAYS
       - AI_SERVICE_KEYS
-      - SENTRY_DSN_AI
-      - SENTRY_ENABLED
+      # Empty unless TRACING_ENABLED=true, which leaves tracing off.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_TRACES_SAMPLER
+      - OTEL_TRACES_SAMPLER_ARG
+    networks:
+      - prompt-network
+
+  # Collects and shows the traces of every server. Started only with TRACING_ENABLED=true, which
+  # the deployment turns into the compose profile `tracing`. Jaeger has no login: the UI listens
+  # on the host's loopback interface only and is never routed through Traefik. Reach it with
+  # `ssh -L 16686:127.0.0.1:16686 <host>`.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: prompt-jaeger
+    profiles: [tracing]
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    configs:
+      - source: jaeger-config
+        target: /etc/jaeger/config.yaml
+    volumes:
+      # The image runs as a non-root user and can only write below /tmp.
+      - jaeger_data:/tmp
+    ports:
+      - "127.0.0.1:16686:16686"
+    restart: unless-stopped
     networks:
       - prompt-network
 
@@ -994,6 +1060,51 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+configs:
+  # Jaeger keeps traces in Badger on the jaeger_data volume and drops them after TRACE_RETENTION.
+  jaeger-config:
+    content: |
+      service:
+        extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+        pipelines:
+          traces:
+            receivers: [otlp]
+            processors: [batch]
+            exporters: [jaeger_storage_exporter]
+      extensions:
+        healthcheckv2:
+          use_v2: true
+          http:
+            endpoint: 0.0.0.0:13133
+        jaeger_query:
+          storage:
+            traces: badger_store
+          http:
+            endpoint: 0.0.0.0:16686
+        jaeger_storage:
+          backends:
+            badger_store:
+              badger:
+                directories:
+                  keys: /tmp/badger/keys
+                  values: /tmp/badger/values
+                ephemeral: false
+                ttl:
+                  spans: ${TRACE_RETENTION:-168h}
+      receivers:
+        otlp:
+          protocols:
+            http:
+              endpoint: 0.0.0.0:4318
+      processors:
+        batch:
+      exporters:
+        jaeger_storage_exporter:
+          trace_storage: badger_store
+
+volumes:
+  jaeger_data:
 
 networks:
   # Create network manually in advance: docker network create prompt-network

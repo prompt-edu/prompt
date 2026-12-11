@@ -35,7 +35,6 @@ func main() {
 		BasePath:       "/self-team-allocation/api",
 		DBEnvPrefix:    "SELF_TEAM_ALLOCATION",
 		DefaultDBPort:  "5436",
-		SentryDSNEnv:   "SENTRY_DSN_SELF_TEAM_ALLOCATION",
 		DefaultAddress: "localhost:8084",
 		Capabilities: map[string]bool{
 			promptTypes.CapabilityPrivacyExport:   true,

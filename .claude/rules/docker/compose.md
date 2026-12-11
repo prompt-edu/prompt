@@ -42,5 +42,5 @@ host port:
 
 ## Conventions
 
-- Add new `DB_*` and `SENTRY_*` vars to `.env.template` and `.env.dev.template`.
+- Add new `DB_*` vars to `.env.template` and `.env.dev.template`.
 - See the `new-course-phase` skill for the end-to-end scaffold.

@@ -94,7 +94,7 @@ func promptLecturerTutorAuthMiddleware(login string) func(allowedRoles ...string
 
 // stubParticipants replaces the core lookup with a fixed membership set.
 func stubParticipants(courseParticipationIDs ...string) participantResolver {
-	return func(authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error) {
+	return func(_ context.Context, authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error) {
 		participants := make(map[uuid.UUID]coreRequests.Participant, len(courseParticipationIDs))
 		for _, id := range courseParticipationIDs {
 			participants[uuid.MustParse(id)] = coreRequests.Participant{FirstName: "Test", LastName: "Student"}
@@ -425,7 +425,7 @@ func (suite *AllocationRouterTestSuite) TestUpdateAllocationRejectsNonParticipan
 
 func (suite *AllocationRouterTestSuite) TestUpdateAllocationFailsClosedWhenCoreIsUnavailable() {
 	original := suite.allocationService.resolveParticipants
-	suite.allocationService.resolveParticipants = func(authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error) {
+	suite.allocationService.resolveParticipants = func(_ context.Context, authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error) {
 		return nil, errors.New("core unreachable")
 	}
 	defer func() { suite.allocationService.resolveParticipants = original }()

@@ -253,7 +253,6 @@ DB_${UPPER}_NAME=prompt
 DB_${UPPER}_USER=prompt-postgres
 DB_${UPPER}_PASSWORD=prompt-postgres
 ${UPPER}_HOST=http://localhost:${SERVER_PORT}
-SENTRY_DSN_${UPPER}_SERVER=
 AUDIT_INGEST_KEY_${UPPER}_SERVER=
 EOF
 cat >> .env.dev.template <<EOF

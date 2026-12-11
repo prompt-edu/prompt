@@ -34,7 +34,6 @@ func main() {
 		BasePath:       "/interview/api",
 		DBEnvPrefix:    "INTERVIEW",
 		DefaultDBPort:  "5438",
-		SentryDSNEnv:   "SENTRY_DSN_INTERVIEW",
 		DefaultAddress: "localhost:8087",
 		Capabilities: map[string]bool{
 			promptTypes.CapabilityPrivacyExport:   true,

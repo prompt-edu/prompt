@@ -20,8 +20,7 @@ import (
 func (s *KeycloakRealmService) LoginClient(ctx context.Context) (*gocloak.JWT, error) {
 	token, err := s.client.LoginClient(ctx, s.ClientID, s.ClientSecret, s.Realm)
 	if err != nil {
-		log.Error("failed to authenticate to Keycloak: ", err)
-		return nil, err
+		return nil, fmt.Errorf("failed to authenticate to Keycloak: %w", err)
 	}
 	return token, nil
 }
@@ -39,11 +38,9 @@ func (s *KeycloakRealmService) GetGroupByPath(ctx context.Context, accessToken, 
 	normalisedPath := strings.TrimPrefix(groupPath, "/")
 	group, err := s.client.GetGroupByPath(ctx, accessToken, s.Realm, normalisedPath)
 	if err != nil {
-		log.Errorf("failed to get group from Keycloak (path=%s): %v", groupPath, err)
 		return nil, fmt.Errorf("failed to get group at path %s: %w", groupPath, err)
 	}
 	if group == nil || group.Name == nil || *group.Name != expectedName {
-		log.Errorf("group name mismatch at path=%s, expected=%s, got=%v", groupPath, expectedName, group.Name)
 		return nil, fmt.Errorf("group name mismatch or not found at path %s", groupPath)
 	}
 	return group, nil
@@ -54,7 +51,6 @@ func (s *KeycloakRealmService) CreateChildGroup(ctx context.Context, accessToken
 	group := gocloak.Group{Name: &groupName}
 	childGroupID, err := s.client.CreateChildGroup(ctx, accessToken, s.Realm, parentGroupID, group)
 	if err != nil {
-		log.Error("failed to create child group: ", err)
 		return "", fmt.Errorf("failed to create Keycloak group %s: %w", groupName, err)
 	}
 	return childGroupID, nil
@@ -120,20 +116,17 @@ func (s *KeycloakRealmService) GetOrCreateCustomTopLevelGroup(ctx context.Contex
 		return *group.ID, nil
 	} else if err != nil && !hasStatus(err, http.StatusNotFound) {
 		// If we hit an error other than 404, it’s a real error
-		log.Errorf("failed to get group from Keycloak for path [%s]: %v", groupPath, err)
 		return "", fmt.Errorf("failed to get group from Keycloak: %w", err)
 	}
 
 	// Not found (404) – we must create the group
 	courseGroup, err := s.GetCourseGroup(ctx, accessToken, courseID)
 	if err != nil {
-		log.Error("failed to get course group: ", err)
 		return "", fmt.Errorf("failed to get course group: %w", err)
 	}
 
 	newGroupID, err := s.CreateChildGroup(ctx, accessToken, CUSTOM_GROUPS_NAME, *courseGroup.ID)
 	if err != nil {
-		log.Error("failed to create custom top-level group: ", err)
 		return "", fmt.Errorf("failed to create custom top-level group: %w", err)
 	}
 	return newGroupID, nil
@@ -145,7 +138,6 @@ func (s *KeycloakRealmService) GetOrCreateCustomGroup(ctx context.Context, acces
 	// Ensure the custom top-level group (e.g., "/.../CUSTOM_GROUPS_NAME") exists.
 	customTopLevelGroupID, err := s.GetOrCreateCustomTopLevelGroup(ctx, accessToken, courseID)
 	if err != nil {
-		log.Error("failed to get or create custom top-level group: ", err)
 		return "", fmt.Errorf("failed to get or create custom top-level group: %w", err)
 	}
 
@@ -162,14 +154,12 @@ func (s *KeycloakRealmService) GetOrCreateCustomGroup(ctx context.Context, acces
 		// Found existing subgroup
 		return *group.ID, nil
 	} else if err != nil && !hasStatus(err, http.StatusNotFound) {
-		log.Errorf("failed to get group from Keycloak for path [%s]: %v", groupPath, err)
 		return "", fmt.Errorf("failed to get group: %w", err)
 	}
 
 	// Not found (404), create new child group under the custom top-level group
 	newGroupID, err := s.CreateChildGroup(ctx, accessToken, groupName, customTopLevelGroupID)
 	if err != nil {
-		log.Error("failed to create child group: ", err)
 		return "", fmt.Errorf("failed to create child group: %w", err)
 	}
 
@@ -186,8 +176,7 @@ func (s *KeycloakRealmService) GetCustomGroupID(ctx context.Context, accessToken
 
 	group, err := s.GetGroupByPath(ctx, accessToken, groupPath, customGroupName)
 	if err != nil {
-		log.Error("failed to get custom group from Keycloak: ", err)
-		return "", errors.New("failed to get custom group")
+		return "", fmt.Errorf("failed to get custom group: %w", err)
 	}
 	return *group.ID, nil
 }
@@ -246,22 +235,19 @@ func (s *KeycloakRealmService) GetOrCreateRealmRole(ctx context.Context, accessT
 		log.Debug("Role already exists: ", existingRole.ID)
 		return existingRole, nil
 	} else if !hasStatus(err, http.StatusNotFound) {
-		log.Error("failed to get role: ", err)
-		return nil, err
+		return nil, fmt.Errorf("failed to get role: %w", err)
 	}
 
 	// Creating realm role (only returns name)
 	name, err := s.client.CreateClientRole(ctx, accessToken, s.Realm, s.idOfClient, gocloak.Role{Name: &roleName})
 	if err != nil {
-		log.Error("failed to create role: ", err)
-		return nil, err
+		return nil, fmt.Errorf("failed to create role: %w", err)
 	}
 
 	// Getting the just created role
 	createdRole, err := s.client.GetClientRole(ctx, accessToken, s.Realm, s.idOfClient, name)
 	if err != nil {
-		log.Error("failed to get newly created role: ", err)
-		return nil, err
+		return nil, fmt.Errorf("failed to get newly created role: %w", err)
 	}
 	return createdRole, nil
 }
@@ -270,8 +256,7 @@ func (s *KeycloakRealmService) GetOrCreateRealmRole(ctx context.Context, accessT
 func (s *KeycloakRealmService) AddRoleToGroup(ctx context.Context, accessToken, groupID string, role *gocloak.Role) error {
 	err := s.client.AddClientRolesToGroup(ctx, accessToken, s.Realm, s.idOfClient, groupID, []gocloak.Role{*role})
 	if err != nil {
-		log.Error("failed to associate role with group: ", err)
-		return err
+		return fmt.Errorf("failed to associate role with group: %w", err)
 	}
 	return nil
 }
@@ -332,8 +317,7 @@ func (s *KeycloakRealmService) GetGroupMembers(ctx context.Context, accessToken,
 			BriefRepresentation: new(false),
 		})
 		if err != nil {
-			log.Error("failed to get group members: ", err)
-			return nil, err
+			return nil, fmt.Errorf("failed to get group members: %w", err)
 		}
 		members = append(members, page...)
 		if len(page) < groupMembersPageSize {

@@ -1,10 +1,10 @@
 package coursePhaseParticipationDTO
 
 import (
+	"fmt"
 	"github.com/google/uuid"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
-	log "github.com/sirupsen/logrus"
 )
 
 type CreateCoursePhaseParticipation struct {
@@ -18,14 +18,12 @@ type CreateCoursePhaseParticipation struct {
 func (c CreateCoursePhaseParticipation) GetDBModel() (db.CreateOrUpdateCoursePhaseParticipationParams, error) {
 	restrictedDataBytes, err := c.RestrictedData.GetDBModel()
 	if err != nil {
-		log.Error("failed to create CoursePhaseParticipation DB model from DTO")
-		return db.CreateOrUpdateCoursePhaseParticipationParams{}, err
+		return db.CreateOrUpdateCoursePhaseParticipationParams{}, fmt.Errorf("failed to create CoursePhaseParticipation DB model from DTO: %w", err)
 	}
 
 	studentReadableDataBytes, err := c.StudentReadableData.GetDBModel()
 	if err != nil {
-		log.Error("failed to create CoursePhaseParticipation DB model from DTO")
-		return db.CreateOrUpdateCoursePhaseParticipationParams{}, err
+		return db.CreateOrUpdateCoursePhaseParticipationParams{}, fmt.Errorf("failed to create CoursePhaseParticipation DB model from DTO: %w", err)
 	}
 
 	return db.CreateOrUpdateCoursePhaseParticipationParams{

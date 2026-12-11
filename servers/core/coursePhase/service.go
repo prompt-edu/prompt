@@ -2,6 +2,7 @@ package coursePhase
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -92,7 +93,7 @@ func (s *CoursePhaseService) CheckCoursePhasesBelongToCourse(ctx context.Context
 	})
 
 	if err != nil {
-		log.Error(err)
+		log.Warn(err)
 		return false, errors.New("error checking course phases")
 	}
 
@@ -112,19 +113,13 @@ func (s *CoursePhaseService) GetPrevPhaseDataByCoursePhaseID(ctx context.Context
 
 	prevCoursePhaseDataDTO, err := coursePhaseDTO.GetPrevCoursePhaseDataDTO(dataFromCore, resolutions)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"coursePhaseID": coursePhaseID,
-		}).Error("failed to create previous course phase data DTO: ", err)
-		return coursePhaseDTO.PrevCoursePhaseData{}, err
+		return coursePhaseDTO.PrevCoursePhaseData{}, fmt.Errorf("failed to create previous course phase data DTO of course phase %s: %w", coursePhaseID, err)
 	}
 
 	// Replace resolution URLs with the correct host
 	prevCoursePhaseDataDTO.Resolutions, err = s.resolutions.ReplaceResolutionURLs(ctx, prevCoursePhaseDataDTO.Resolutions)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"coursePhaseID": coursePhaseID,
-		}).Error("failed to replace resolution URLs: ", err)
-		return coursePhaseDTO.PrevCoursePhaseData{}, err
+		return coursePhaseDTO.PrevCoursePhaseData{}, fmt.Errorf("failed to replace resolution URLs of course phase %s: %w", coursePhaseID, err)
 	}
 
 	return prevCoursePhaseDataDTO, nil

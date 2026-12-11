@@ -110,7 +110,7 @@ func (s *AuditLogService) listGlobalAuditLog(c *gin.Context) {
 	}
 	page, err := s.ListAuditLog(c.Request.Context(), filters)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, page)
@@ -147,7 +147,7 @@ func (s *AuditLogService) listCourseAuditLog(c *gin.Context) {
 	filters.CourseID = c.Param("uuid")
 	page, err := s.ListAuditLog(c.Request.Context(), filters)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, page)
@@ -179,7 +179,7 @@ func ingestAuditEvent(sink *DBSink) gin.HandlerFunc {
 			return
 		}
 		if err := sink.Record(c.Request.Context(), e); err != nil {
-			c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.Status(http.StatusCreated)

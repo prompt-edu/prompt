@@ -126,7 +126,6 @@ func (s *StorageService) UploadFile(ctx context.Context, req FileUploadRequest) 
 	// Open the uploaded file
 	file, err := req.File.Open()
 	if err != nil {
-		log.WithError(err).Error("Failed to open uploaded file")
 		return nil, fmt.Errorf("failed to open file: %w", err)
 	}
 	defer func() {
@@ -147,7 +146,6 @@ func (s *StorageService) UploadFile(ctx context.Context, req FileUploadRequest) 
 	// Upload to storage backend
 	uploadResult, err := s.storageAdapter.Upload(ctx, storageKey, req.File.Header.Get("Content-Type"), file)
 	if err != nil {
-		log.WithError(err).Error("Failed to upload file to storage backend")
 		return nil, fmt.Errorf("failed to upload file: %w", err)
 	}
 
@@ -188,7 +186,6 @@ func (s *StorageService) UploadFile(ctx context.Context, req FileUploadRequest) 
 	})
 
 	if err != nil {
-		log.WithError(err).Error("Failed to save file metadata to database")
 		// Attempt to delete the uploaded file from storage
 		_ = s.storageAdapter.Delete(ctx, uploadResult.StorageKey)
 		return nil, fmt.Errorf("failed to save file metadata: %w", err)
@@ -512,7 +509,6 @@ func (s *StorageService) DownloadFile(ctx context.Context, fileID uuid.UUID) (io
 
 	reader, err := s.storageAdapter.Download(ctx, fileResp.StorageKey)
 	if err != nil {
-		log.WithError(err).WithField("fileId", fileID).Error("Failed to download file from storage")
 		return nil, "", fmt.Errorf("failed to download file: %w", err)
 	}
 

@@ -45,6 +45,7 @@ func (s *PrivacyService) DeleteExpiredExportFiles(ctx context.Context) {
 			log.WithError(err).WithField("exportID", exp.ID).Error("failed to archive expired export")
 		}
 	}
+	log.Info("gdpr export deletion finished.")
 }
 
 func (s *PrivacyService) ArchiveExport(ctx context.Context, exportID uuid.UUID) error {

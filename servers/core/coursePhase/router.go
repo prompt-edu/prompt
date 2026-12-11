@@ -7,12 +7,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseDTO"
 	"github.com/prompt-edu/prompt/servers/core/meta"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts the course phase endpoints on the given router group.
@@ -116,15 +116,13 @@ func (s *CoursePhaseService) getCoursePhaseByID(c *gin.Context) {
 
 	userRoles, exists := c.Get("userRoles")
 	if !exists {
-		log.Error("userRoles not found in context")
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("userRoles not found in context"))
 		return
 	}
 
 	userRolesMap, ok := userRoles.(map[string]bool)
 	if !ok {
-		log.Error("invalid roles format in context")
-		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("invalid roles format in context"))
 		return
 	}
 
@@ -200,13 +198,13 @@ func (s *CoursePhaseService) deleteCoursePhase(c *gin.Context) {
 
 	err = s.DeleteCoursePhase(c, c.GetHeader("Authorization"), id)
 	if errors.Is(err, ErrModuleDeletionFailed) {
-		log.Error("Failed to delete course phase module data: ", err)
 		sdkUtils.HandleError(c, http.StatusBadGateway, errors.New("failed to delete the course phase data held by the phase modules"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to delete course phase"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 

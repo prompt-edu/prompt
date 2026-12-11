@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/storage/files"
-	log "github.com/sirupsen/logrus"
 )
 
 const externalUploaderID = "external"
@@ -257,6 +257,7 @@ func (s *ApplicationService) deleteApplicationFileAuthenticated(c *gin.Context) 
 
 	importMode, err := s.IsImportModePhase(c.Request.Context(), coursePhaseID)
 	if err != nil {
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not resolve course phase"})
 		return
 	}
@@ -288,7 +289,7 @@ func (s *ApplicationService) deleteApplicationFileAuthenticated(c *gin.Context) 
 	}
 
 	if err := s.files.DeleteFile(c.Request.Context(), fileID, true); err != nil {
-		log.WithError(err).Error("Failed to delete application file")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete file"})
 		return
 	}
@@ -357,7 +358,7 @@ func respondUploadError(c *gin.Context, err error) {
 	case errors.Is(err, files.ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	default:
-		log.WithError(err).Error("File upload operation failed")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
 }
@@ -405,7 +406,7 @@ func (s *ApplicationService) ensureOpenApplicationPhase(c *gin.Context, coursePh
 		return false
 	}
 	if err != nil {
-		log.WithError(err).Error("Could not validate application phase")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not validate application phase"})
 		return false
 	}

@@ -49,7 +49,7 @@ func (h *coursePhaseTypeHandler) getCoursePhaseTypes(c *gin.Context) {
 	if c.Query("for_self") == "true" {
 		subject, subjErr := h.subjects.GetSubjectIdentifiers(c)
 		if subjErr != nil {
-			c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: subjErr.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, subjErr)
 			return
 		}
 		coursePhaseTypes, err = h.service.GetCoursePhaseTypesForStudent(c, subject.StudentID)
@@ -58,7 +58,7 @@ func (h *coursePhaseTypeHandler) getCoursePhaseTypes(c *gin.Context) {
 	}
 
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: err.Error()})
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 

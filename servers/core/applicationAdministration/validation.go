@@ -23,7 +23,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 	// Check if course phase is application phase
 	isApplicationPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate application form: ", err)
+		log.Warn("could not validate application form: ", err)
 		return errors.New("could not validate the application form")
 	}
 	if !isApplicationPhase {
@@ -33,7 +33,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 	// Get all questions for the course phase
 	applicationQuestionsText, err := s.queries.GetApplicationQuestionsTextForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate application form: ", err)
+		log.Warn("could not validate application form: ", err)
 		return errors.New("could not validate the application form")
 	}
 
@@ -265,7 +265,7 @@ func (s *ApplicationService) validateApplicationManualAdd(ctx context.Context, c
 	// But we don't check if it's open, since we're manually adding an application
 	isApplicationPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate application: ", err)
+		log.Warn("could not validate application: ", err)
 		return errors.New("could not validate the application")
 	}
 	if !isApplicationPhase {
@@ -292,7 +292,7 @@ func (s *ApplicationService) validateApplicationImport(ctx context.Context, cour
 
 	isApplicationPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate import: ", err)
+		log.Warn("could not validate import: ", err)
 		return errors.New("could not validate the import")
 	}
 	if !isApplicationPhase {
@@ -301,7 +301,7 @@ func (s *ApplicationService) validateApplicationImport(ctx context.Context, cour
 
 	importMode, err := s.IsImportModePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate import: ", err)
+		log.Warn("could not validate import: ", err)
 		return errors.New("could not validate the import")
 	}
 	if !importMode {
@@ -316,7 +316,7 @@ func (s *ApplicationService) validateApplicationImport(ctx context.Context, cour
 	// allowed length. Load those lengths so answer validation matches what the service enforces.
 	existingQuestions, err := s.queries.GetApplicationQuestionsTextForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate import: ", err)
+		log.Warn("could not validate import: ", err)
 		return errors.New("could not validate the import")
 	}
 	existingLengthByTitle := make(map[string]int, len(existingQuestions))
@@ -413,7 +413,7 @@ func (s *ApplicationService) validateApplication(ctx context.Context, coursePhas
 	// Check if course phase is application phase
 	applicationDetails, err := s.queries.CheckIfCoursePhaseIsOpenApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate application: ", err)
+		log.Warn("could not validate application: ", err)
 		return errors.New("could not validate the application. the application deadline might have passed")
 	}
 	if !applicationDetails.IsApplication {
@@ -447,7 +447,7 @@ func (s *ApplicationService) validateAnswers(ctx context.Context, coursePhaseID 
 	// 2. Get all questions for the course phase
 	applicationQuestionsText, err := s.queries.GetApplicationQuestionsTextForCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate application: ", err)
+		log.Warn("could not validate application: ", err)
 		return errors.New("could not validate the application")
 	}
 
@@ -598,7 +598,7 @@ func (s *ApplicationService) validateUpdateAssessment(ctx context.Context, cours
 	// Check if course phase is assessment phase
 	isAssessmentPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
-		log.Error("could not validate assessment: ", err)
+		log.Warn("could not validate assessment: ", err)
 		return errors.New("could not validate the assessment")
 	}
 	if !isAssessmentPhase {
@@ -608,7 +608,7 @@ func (s *ApplicationService) validateUpdateAssessment(ctx context.Context, cours
 	// Check if the course participation is valid
 	courseParticipation, err := s.queries.GetCourseParticipation(ctxWithTimeout, courseParticipationID)
 	if err != nil || courseParticipation.ID != courseParticipationID {
-		log.Error("could not validate assessment: ", err)
+		log.Warn("could not validate assessment: ", err)
 		return errors.New("could not validate the assessment")
 	}
 

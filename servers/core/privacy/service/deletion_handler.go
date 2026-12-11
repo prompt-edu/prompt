@@ -82,11 +82,16 @@ func (s *PrivacyService) PrepareDataDeletion(c context.Context, record privacyDT
 }
 
 func (s *PrivacyService) RunDataDeletion(ctx context.Context, authHeader string, state Deletion) {
+	log.WithField("requestID", state.Record.ID).Info("privacy deletion started")
+
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 
 	wg.Go(func() {
 		err := s.ExecuteCoreDeletion(ctx, state.Subject)
+		if err != nil {
+			log.WithError(err).WithField("requestID", state.Record.ID).Error("privacy deletion of core data failed")
+		}
 		s.updateSubrequestStatus(context.WithoutCancel(ctx), state.CoreDeletion.Subrequest.ID, err)
 		mu.Lock()
 		state.CoreDeletion.Result = subrequestStatusFromError(err)
@@ -97,6 +102,9 @@ func (s *PrivacyService) RunDataDeletion(ctx context.Context, authHeader string,
 		i := i
 		wg.Go(func() {
 			err := RequestDeletionFromCPM(ctx, state.ExternalDeletions[i].APIURL, state.Subject, authHeader)
+			if err != nil {
+				log.WithError(err).WithFields(log.Fields{"requestID": state.Record.ID, "target": state.ExternalDeletions[i].APIURL}).Error("privacy deletion request to phase service failed")
+			}
 			s.updateSubrequestStatus(context.WithoutCancel(ctx), state.ExternalDeletions[i].Subrequest.ID, err)
 			mu.Lock()
 			state.ExternalDeletions[i].Result = subrequestStatusFromError(err)
@@ -107,6 +115,11 @@ func (s *PrivacyService) RunDataDeletion(ctx context.Context, authHeader string,
 	wg.Wait()
 
 	finalStatus := s.UpdateDeletionRequestStatus(ctx, &state)
+	if finalStatus == db.PrivacyDeletionRequestStatusFailed {
+		log.WithField("requestID", state.Record.ID).Error("privacy deletion failed")
+	} else {
+		log.WithField("requestID", state.Record.ID).Info("privacy deletion finished")
+	}
 	s.sendDeletionConfirmationMail(context.WithoutCancel(ctx), state.Record.ID, state.Record.RecipientEmail, finalStatus)
 }
 

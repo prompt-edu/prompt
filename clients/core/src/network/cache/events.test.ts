@@ -66,6 +66,23 @@ describe('courseCreated', () => {
   })
 })
 
+describe('courseOrgChanged', () => {
+  it('resolves only once the course list has been fetched again', async () => {
+    let fetches = 0
+    await queryClient.fetchQuery({
+      queryKey: coreKeys.courses.all(),
+      queryFn: () => {
+        fetches += 1
+        return 'courses'
+      },
+    })
+
+    await coreCache.courseOrgChanged(queryClient)
+
+    expect(fetches).toBe(2)
+  })
+})
+
 describe('courseStaffChanged', () => {
   it('invalidates this course staff and every cached user search', () => {
     seed(

@@ -31,6 +31,24 @@ definitions:
       id:
         type: string
     type: object
+  aiProviderKeyDTO.ProviderKeyStatus:
+    properties:
+      configured:
+        type: boolean
+      keySuffix:
+        type: string
+      setAt:
+        type: string
+      setBy:
+        type: string
+    type: object
+  aiProviderKeyDTO.SetProviderKeyRequest:
+    properties:
+      key:
+        type: string
+    required:
+    - key
+    type: object
   assessmentCompletionDTO.AssessmentCompletion:
     properties:
       author:
@@ -486,6 +504,14 @@ definitions:
   coursePhaseConfigDTO.CoursePhaseConfig:
     properties:
       actionItemsVisible:
+        type: boolean
+      aiEnabled:
+        description: 'Set by the config endpoint, not stored: whether AI is switched
+          on for this deployment.'
+        type: boolean
+      aiProviderKeyConfigured:
+        description: 'Set by the config endpoint, not stored: whether the course phase
+          has a Logos key.'
         type: boolean
       assessmentEnabled:
         type: boolean
@@ -1112,6 +1138,104 @@ paths:
       summary: Phase Copy Endpoints
       tags:
       - copy
+  /course_phase/{coursePhaseID}/ai/provider-key:
+    delete:
+      description: Removes the Logos key of the course phase, which turns its AI features
+        off.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Remove the AI provider key
+      tags:
+      - ai_provider_key
+    get:
+      description: Returns whether the course phase has a Logos key, its last four
+        characters, and who set it when. Never the key itself.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/aiProviderKeyDTO.ProviderKeyStatus'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the AI provider key status
+      tags:
+      - ai_provider_key
+    put:
+      consumes:
+      - application/json
+      description: Stores the Logos key of the course phase encrypted, replacing a
+        previous one.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: The Logos key
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/aiProviderKeyDTO.SetProviderKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/aiProviderKeyDTO.ProviderKeyStatus'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Set the AI provider key
+      tags:
+      - ai_provider_key
   /course_phase/{coursePhaseID}/assessment-schema:
     get:
       description: List all assessment schemas.

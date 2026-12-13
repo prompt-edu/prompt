@@ -69,6 +69,149 @@
                 }
             }
         },
+        "/course_phase/{coursePhaseID}/ai/provider-key": {
+            "get": {
+                "description": "Returns whether the course phase has a Logos key, its last four characters, and who set it when. Never the key itself.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai_provider_key"
+                ],
+                "summary": "Get the AI provider key status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/aiProviderKeyDTO.ProviderKeyStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Stores the Logos key of the course phase encrypted, replacing a previous one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai_provider_key"
+                ],
+                "summary": "Set the AI provider key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The Logos key",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/aiProviderKeyDTO.SetProviderKeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/aiProviderKeyDTO.ProviderKeyStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Removes the Logos key of the course phase, which turns its AI features off.",
+                "tags": [
+                    "ai_provider_key"
+                ],
+                "summary": "Remove the AI provider key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/course_phase/{coursePhaseID}/assessment-schema": {
             "get": {
                 "description": "List all assessment schemas.",
@@ -5176,6 +5319,34 @@
                 }
             }
         },
+        "aiProviderKeyDTO.ProviderKeyStatus": {
+            "type": "object",
+            "properties": {
+                "configured": {
+                    "type": "boolean"
+                },
+                "keySuffix": {
+                    "type": "string"
+                },
+                "setAt": {
+                    "type": "string"
+                },
+                "setBy": {
+                    "type": "string"
+                }
+            }
+        },
+        "aiProviderKeyDTO.SetProviderKeyRequest": {
+            "type": "object",
+            "required": [
+                "key"
+            ],
+            "properties": {
+                "key": {
+                    "type": "string"
+                }
+            }
+        },
         "assessmentCompletionDTO.AssessmentCompletion": {
             "type": "object",
             "properties": {
@@ -5854,6 +6025,14 @@
             "type": "object",
             "properties": {
                 "actionItemsVisible": {
+                    "type": "boolean"
+                },
+                "aiEnabled": {
+                    "description": "Set by the config endpoint, not stored: whether AI is switched on for this deployment.",
+                    "type": "boolean"
+                },
+                "aiProviderKeyConfigured": {
+                    "description": "Set by the config endpoint, not stored: whether the course phase has a Logos key.",
                     "type": "boolean"
                 },
                 "assessmentEnabled": {

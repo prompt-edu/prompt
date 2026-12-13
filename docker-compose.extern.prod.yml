@@ -26,6 +26,7 @@ services:
   server:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-core:${SERVER_IMAGE_TAG}"
     container_name: prompt-server
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server.rule=Host(`${CORE_HOST}`) && PathPrefix(`/api`)"
@@ -70,6 +71,7 @@ services:
   db:
     image: "postgres:15.20-alpine"
     container_name: prompt-db
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -88,6 +90,7 @@ services:
   keycloak-db:
     image: "postgres:15.20-alpine"
     container_name: prompt-keycloak-db
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${KEYCLOAK_DB_USER}
       - POSTGRES_PASSWORD=${KEYCLOAK_DB_PASSWORD}
@@ -141,6 +144,7 @@ services:
   client-interview-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-interview-component:${INTERVIEW_IMAGE_TAG}"
     container_name: prompt-client-interview-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -161,6 +165,7 @@ services:
   client-presentation-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-presentation-component:${PRESENTATION_IMAGE_TAG}"
     container_name: prompt-client-presentation-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -181,6 +186,7 @@ services:
   client-matching-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-matching-component:${MATCHING_IMAGE_TAG}"
     container_name: prompt-client-matching-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -201,6 +207,7 @@ services:
   client-core:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-core:${CORE_IMAGE_TAG}"
     container_name: prompt-client-core
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
       - ENVIRONMENT

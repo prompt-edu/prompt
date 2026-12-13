@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -212,7 +213,9 @@ func (s *StudentService) GetStudentEnrollmentsByID(ctx context.Context, id uuid.
 	return studentDTO.GetStudentEnrollmentsDTOFromDB(studentWithEnrollments)
 }
 
-func FilterEnrollmentsToAccessibleCourses(enrollments studentDTO.StudentEnrollmentsDTO, userRoles map[string]bool) studentDTO.StudentEnrollmentsDTO {
+// FilterEnrollmentsToAccessibleCourses keeps the courses the caller is a Lecturer or Editor of, and the
+// courses of the orgs they are an Admin of, which makes them Lecturer-equivalent there.
+func FilterEnrollmentsToAccessibleCourses(enrollments studentDTO.StudentEnrollmentsDTO, userRoles map[string]bool, adminOrgIDs []uuid.UUID) studentDTO.StudentEnrollmentsDTO {
 	if userRoles[permissionValidation.PromptAdmin] || userRoles[permissionValidation.PromptLecturer] {
 		return enrollments
 	}
@@ -221,7 +224,8 @@ func FilterEnrollmentsToAccessibleCourses(enrollments studentDTO.StudentEnrollme
 	for _, course := range enrollments.Courses {
 		courseIdentifier := permissionValidation.CourseIdentifier(course.SemesterTag, course.Name)
 		if userRoles[permissionValidation.CourseRoleName(courseIdentifier, permissionValidation.CourseLecturer)] ||
-			userRoles[permissionValidation.CourseRoleName(courseIdentifier, permissionValidation.CourseEditor)] {
+			userRoles[permissionValidation.CourseRoleName(courseIdentifier, permissionValidation.CourseEditor)] ||
+			(course.OrgID != nil && slices.Contains(adminOrgIDs, *course.OrgID)) {
 			accessibleCourses = append(accessibleCourses, course)
 		}
 	}

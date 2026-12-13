@@ -24,14 +24,19 @@ keep it to one or two commands and use `GH_PAGER=cat` on `gh` calls to avoid pag
    changes carry none.
 
 3. Compose the PR locally (no shell commands needed):
-   - **Title** — `` `Tag`: short description ``: a backticked feature tag, then a plain sentence-case
-     summary suitable for release notes (capitalize only the first word). Use "Fix" for bugfixes,
-     other action verbs (Add, Allow, Show, Enable…) otherwise; don't repeat the tag in the
-     description. Tags: `Core`, `Course Phases`, `Authentication`, `Module Federation`, `Interview`,
-     `Team Allocation`, `Matching`, `Assessment`, `Certificate`, `Intro Course`,
-     `Self Team Allocation`, `Templating`, `New Phase`, `Database`, `API`, `Testing`,
-     `Documentation`, `Infrastructure`, `Deployment`, `UI/UX`, `Performance`, `General` (use
-     `General` if none fit).
+   - **Title** — Conventional Commits, `type(scope)!: subject`, which the required
+     `pr-title / conventional-commit` check validates. Type: `feat`, `fix`, `docs`, `style`,
+     `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`. `!` marks a breaking change.
+     Subject: a short, lowercase, imperative summary suitable for release notes that doesn't
+     repeat the scope, e.g. `fix(assessment): keep the sticky header from overlapping the table`.
+     Scope (optional): one of `core`, `application`, `interview`, `matching`, `team-allocation`,
+     `self-team-allocation`, `assessment`, `certificate`, `presentation`, `infrastructure-setup`,
+     `intro-course`, `example`, `ai`, `templating`, `course-phases`, `auth`, `security`, `ui`,
+     `api`, `database`, `module-federation`, `deployment`, `infrastructure`, `e2e`, `seed`,
+     `agents` or `deps`. Pick it from the scope table in `docs/contributor/guide/pull_requests.md`,
+     which says what each one covers. Take the most specific one: a change inside one phase uses
+     that phase's scope. A vulnerability fix uses `security`. Leave the scope out when the change
+     spans several areas or the type says it all (`docs:`, `ci:`).
    - **Body** — fill in every section of `.github/pull_request_template.md` from the branch's commits
      and diff. Keep all headings, helper text, and checklist items, except `## Screenshots`,
      which only a PR with screenshots keeps; check the boxes that are true (`[x]`). Use backticks

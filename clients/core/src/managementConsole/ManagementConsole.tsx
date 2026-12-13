@@ -1,6 +1,7 @@
 import { AnnouncementBar } from '@core/announcementBanner/AnnouncementBar'
 import { coreApi } from '@core/network/api'
 import { coreKeys } from '@core/network/cache'
+import { useOwnOrgs } from '@core/network/hooks/useOrgs'
 import { Footer } from '@core/publicPages/shared/components/Footer'
 import { useQuery } from '@tanstack/react-query'
 import { type Course, useAuthStore, useCourseStore } from '@tumaet/prompt-shared-state'
@@ -23,6 +24,7 @@ import { AppSidebar } from './layout/Sidebar/AppSidebar'
 import { NavUserMenu } from './layout/Sidebar/CourseSwitchSidebar/components/NavUserMenu'
 import CourseNotFound from './shared/components/CourseNotFound'
 import { EmptyPage } from './shared/components/EmptyPage'
+import { orgLecturerPermissions } from './shared/utils/orgRoles'
 
 export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => (
   <RequireAuth>
@@ -31,7 +33,7 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
 )
 
 const ManagementConsole = ({ children }: { children?: React.ReactNode }) => {
-  const { logout } = useKeycloak()
+  const { logout, setOrgLecturerPermissions } = useKeycloak()
   const { user, permissions } = useAuthStore()
   const { courseId } = useParams<{ courseId: string }>()
   const hasChildren = React.Children.count(children) > 0
@@ -68,12 +70,22 @@ const ManagementConsole = ({ children }: { children?: React.ReactNode }) => {
     queryFn: () => coreApi.courses.listOwnIDs(),
   })
 
+  // An org Admin's Lecturer roles come with their orgs, so the course pages wait for them. A caller
+  // without org roles never requests them and gets none.
+  const {
+    data: ownOrgs,
+    isLoading: isOwnOrgsLoading,
+    isError: isOwnOrgsError,
+    refetch: refetchOwnOrgs,
+  } = useOwnOrgs()
+
   const refetch = () => {
     refetchOwnCourseIds()
     refetchCourses()
+    refetchOwnOrgs()
   }
-  const isLoading = !user || isPending || isOwnCourseIdPending
-  const isError = isCourseError || isOwnCourseIdError
+  const isLoading = !user || isPending || isOwnCourseIdPending || isOwnOrgsLoading
+  const isError = isCourseError || isOwnCourseIdError || isOwnOrgsError
   const courseExists = fetchedCourses?.some((course) => course.id === courseId)
 
   useEffect(() => {
@@ -82,6 +94,11 @@ const ManagementConsole = ({ children }: { children?: React.ReactNode }) => {
       setCourses([...fetchedCourses])
     }
   }, [fetchedCourses, setCourses])
+
+  // The provider keeps these with the token's roles, so a token refresh never renders without them
+  useEffect(() => {
+    setOrgLecturerPermissions(orgLecturerPermissions(fetchedCourses ?? [], ownOrgs ?? []))
+  }, [fetchedCourses, ownOrgs, setOrgLecturerPermissions])
 
   useEffect(() => {
     if (fetchedOwnCourseIDs) {

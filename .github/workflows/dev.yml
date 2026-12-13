@@ -117,8 +117,11 @@ jobs:
     uses: ./.github/workflows/quality-clients.yml
     with:
       clients: ${{ needs.changes.outputs.clients }}
+  # A PR that touches no client skips quality-clients, which must not skip the
+  # e2e shards its server changes select.
   e2e-tests:
     needs: [changes, quality-servers, quality-clients]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.code == 'true' }}
     uses: ./.github/workflows/test-e2e.yml
     permissions:
       contents: read
@@ -143,10 +146,12 @@ jobs:
   # workflow reports under its own name (`build-clients`), never the nested
   # names (`build-clients / core / merge`), so requiring those left docs-only
   # PRs waiting forever. The nested jobs of modules a PR leaves untouched are
-  # skipped inside the reusable workflows, so their callers still succeed. Code
-  # changes need every job to succeed; docs-only changes need them all skipped.
-  # It runs even on a cancelled run: GitHub treats a skipped required check as
-  # passed, and the script fails on `cancelled`.
+  # skipped inside the reusable workflows; when that skips every nested job, the
+  # caller reports skipped too. Code changes need every job to succeed, except
+  # the client jobs of a PR without client changes and the server jobs of one
+  # without server changes, which must be skipped. Docs-only changes need them
+  # all skipped. It runs even on a cancelled run: GitHub treats a skipped
+  # required check as passed, and the script fails on `cancelled`.
   ci-passed:
     needs:
       - changes
@@ -165,14 +170,24 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          SERVERS: ${{ needs.changes.outputs.servers }}
+          CLIENTS: ${{ needs.changes.outputs.clients }}
         run: |
           if [ "$CODE_CHANGED" = "true" ]; then expected=success; else expected=skipped; fi
           echo "Code changed: ${CODE_CHANGED:-unknown}, expecting every CI job to be $expected"
+          echo "Servers: ${SERVERS:-unknown}, clients: ${CLIENTS:-unknown}"
           failed=0
           while IFS=$'\t' read -r job result; do
             want=$expected
-            [ "$job" = "changes" ] && want=success
-            echo "$job = $result"
+            case "$job" in
+              changes)
+                want=success ;;
+              test-servers | build-servers | api-stress-tests)
+                if [ "$SERVERS" = "[]" ]; then want=skipped; fi ;;
+              quality-clients | build-clients)
+                if [ "$CLIENTS" = "[]" ]; then want=skipped; fi ;;
+            esac
+            echo "$job = $result (expected $want)"
             if [ "$result" != "$want" ]; then
               echo "::error::CI job '$job' is $result, expected $want"
               failed=1

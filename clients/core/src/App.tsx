@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { EDITOR_ROLES, env, LECTURER_ROLES, Role } from '@tumaet/prompt-shared-state'
+import { env, LECTURER_ROLES, Role } from '@tumaet/prompt-shared-state'
 import { Toaster } from '@tumaet/prompt-ui-components'
 import { Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
@@ -244,7 +244,7 @@ export const App = () => {
               path='/management/course/:courseId/configurator'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction requiredPermissions={EDITOR_ROLES}>
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseConfiguratorPage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -284,13 +284,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingOverviewPage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -300,13 +294,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing/new'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingComposePage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -316,13 +304,7 @@ export const App = () => {
               path='/management/course/:courseId/mailing/:campaignId'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseMailingComposePage />
                   </PermissionRestriction>
                 </ManagementRoot>

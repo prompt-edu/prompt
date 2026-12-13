@@ -3,7 +3,7 @@ package keycloakRealmDTO
 import (
 	"regexp"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 )
 
 // StaffMember is a Keycloak user as displayed in the course staff management UI.

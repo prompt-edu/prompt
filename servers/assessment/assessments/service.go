@@ -457,7 +457,7 @@ func (s *AssessmentService) GetStudentAssessmentResults(ctx context.Context, cou
 	return results, nil
 }
 
-func (s *AssessmentService) DeleteAssessment(ctx context.Context, id, coursePhaseID uuid.UUID) error {
+func (s *AssessmentService) DeleteAssessment(ctx context.Context, id, coursePhaseID uuid.UUID, scope teamScope.Scope) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
 		log.Error("could not begin assessment deletion transaction: ", err)
@@ -478,6 +478,9 @@ func (s *AssessmentService) DeleteAssessment(ctx context.Context, id, coursePhas
 
 	if assessment.CoursePhaseID != coursePhaseID {
 		return ErrAssessmentNotInPhase
+	}
+	if !scope.Allows(assessment.CourseParticipationID) {
+		return teamScope.ErrOutsideScope
 	}
 
 	err = s.assessmentCompletion.CheckAssessmentIsEditable(ctx, qtx, assessment.CourseParticipationID, assessment.CoursePhaseID)

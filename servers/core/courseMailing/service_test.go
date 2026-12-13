@@ -561,6 +561,18 @@ func (suite *CourseMailingServiceTestSuite) TestEditorCannotSend() {
 	suite.Equal(http.StatusForbidden, resp.Code)
 }
 
+func (suite *CourseMailingServiceTestSuite) TestEditorCannotListOrCreateCampaigns() {
+	router := suite.buildEngine([]string{permissionValidation.CourseEditor})
+
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		req := httptest.NewRequest(method, "/api/courses/"+testCourseID+"/mail-campaigns", nil)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+
+		suite.Equal(http.StatusForbidden, resp.Code, method)
+	}
+}
+
 func (suite *CourseMailingServiceTestSuite) TestLecturerCanSend() {
 	campaign := suite.newCampaign("Send", "Hi", "Body", &suite.phaseID, []string{"failed"})
 	router := suite.buildEngine([]string{permissionValidation.CourseLecturer})

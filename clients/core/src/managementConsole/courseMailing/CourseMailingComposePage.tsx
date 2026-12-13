@@ -28,7 +28,6 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { MailItemListEditor } from './components/MailItemListEditor'
 import { RecipientListPanel } from './components/RecipientListPanel'
 import { SendConfirmationDialog } from './components/SendConfirmationDialog'
-import { useCanSendMailCampaign } from './hooks/useCanSendMailCampaign'
 import {
   useCreateMailCampaign,
   useGetMailCampaign,
@@ -90,8 +89,6 @@ export const CourseMailingComposePage = () => {
   )
   const { mutate: sendCampaign, isPending: isSending } = useSendMailCampaign(courseId ?? '')
   const { mutate: testSend, isPending: isTesting } = useTestSendMailCampaign(courseId ?? '')
-
-  const canSendRole = useCanSendMailCampaign(courseId)
 
   const canPreview = !!campaignId && !isDirty
   const {
@@ -198,8 +195,7 @@ export const CourseMailingComposePage = () => {
   // mailing config is unset.
   const hasReplyToOverride = replyToEmail.trim() !== ''
   const canSend = mailingConfigured || hasReplyToOverride
-  // Course editors may edit drafts but not send; only lecturers/admins can send.
-  const sendDisabled = !campaignId || isDirty || !canSend || !canSendRole
+  const sendDisabled = !campaignId || isDirty || !canSend
   // A cached preview stays readable while a targeting change refetches it, so gate
   // on isFetching rather than isLoading to avoid confirming a stale recipient count.
   const isRecipientCountKnown =

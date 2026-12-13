@@ -22,13 +22,13 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *GeneratorService, aut
 	generatorRouter := routerGroup.Group("/certificate")
 
 	// Student can download their own certificate
-	generatorRouter.GET("/download", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), service.downloadOwnCertificate)
+	generatorRouter.GET("/download", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseStudent), service.downloadOwnCertificate)
 
 	// Instructor can download certificate for any student
-	generatorRouter.GET("/download/:studentID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), service.downloadStudentCertificate)
+	generatorRouter.GET("/download/:studentID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.downloadStudentCertificate)
 
 	// Status endpoint for students
-	generatorRouter.GET("/status", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), service.getCertificateStatus)
+	generatorRouter.GET("/status", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseStudent), service.getCertificateStatus)
 
 	// Preview endpoint for instructors - generates certificate with mock data
 	generatorRouter.GET("/preview", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.previewCertificate)
@@ -55,7 +55,7 @@ func (s *GeneratorService) downloadOwnCertificate(c *gin.Context) {
 	}
 
 	// Check release date — students can only download once the certificate is released
-	if !user.Roles[promptSDK.PromptAdmin] && !user.Roles[promptSDK.CourseLecturer] && !user.Roles[promptSDK.CourseEditor] {
+	if !user.Roles[promptSDK.PromptAdmin] && !user.IsLecturer {
 		if !isReleased(config, s.now()) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Certificate is not yet available for download"})
 			return
@@ -189,9 +189,9 @@ func (s *GeneratorService) getCertificateStatus(c *gin.Context) {
 		return
 	}
 
-	// Admins, lecturers, and editors don't have student enrollment records,
+	// Admins and lecturers don't have student enrollment records,
 	// so we return a simple "available" status for them.
-	if user.Roles[promptSDK.PromptAdmin] || user.Roles[promptSDK.CourseLecturer] || user.Roles[promptSDK.CourseEditor] {
+	if user.Roles[promptSDK.PromptAdmin] || user.IsLecturer {
 		respondCertificateStatus(c, config.StudentPageText, gin.H{
 			"available":     true,
 			"hasDownloaded": false,

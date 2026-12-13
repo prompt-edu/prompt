@@ -112,6 +112,35 @@ func (suite *CopyServiceTestSuite) TestHandlePhaseCopy_Success() {
 	assert.Equal(suite.T(), false, targetConfig.ResultsReleased)
 }
 
+// The Logos key belongs to its phase and its budget, so a copied course starts without one.
+func (suite *CopyServiceTestSuite) TestHandlePhaseCopy_DoesNotCopyTheAIProviderKey() {
+	sourceCoursePhaseID := uuid.New()
+	targetCoursePhaseID := uuid.New()
+	_, err := suite.copyService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO course_phase_config (course_phase_id) VALUES ($1)`, sourceCoursePhaseID)
+	suite.Require().NoError(err)
+	_, err = suite.copyService.queries.UpsertAIProviderKey(suite.suiteCtx, db.UpsertAIProviderKeyParams{
+		CoursePhaseID: sourceCoursePhaseID,
+		EncryptedKey:  []byte{1},
+		KeySuffix:     "abcd",
+		SetBy:         "Lecturer",
+	})
+	suite.Require().NoError(err)
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/api/copy", nil)
+	suite.Require().NoError(suite.copyService.HandlePhaseCopy(c, promptTypes.PhaseCopyRequest{
+		SourceCoursePhaseID: sourceCoursePhaseID,
+		TargetCoursePhaseID: targetCoursePhaseID,
+	}))
+
+	_, err = suite.copyService.queries.GetCoursePhaseConfig(suite.suiteCtx, targetCoursePhaseID)
+	suite.Require().NoError(err, "the copy itself ran")
+	copied, err := suite.copyService.queries.AIProviderKeyExists(suite.suiteCtx, targetCoursePhaseID)
+	suite.Require().NoError(err)
+	suite.False(copied)
+}
+
 func (suite *CopyServiceTestSuite) TestHandlePhaseCopy_SameSourceAndTarget() {
 	coursePhaseID := uuid.New()
 

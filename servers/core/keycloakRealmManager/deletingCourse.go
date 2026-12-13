@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nerzal/gocloak/v14"
+	"github.com/Nerzal/gocloak/v15"
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	log "github.com/sirupsen/logrus"
@@ -92,8 +92,8 @@ func (s *KeycloakRealmService) customGroupRoleNames(ctx context.Context, accessT
 	var roleNames []string
 	for first := 0; ; first += childGroupsPageSize {
 		page, err := s.client.GetChildGroups(ctx, accessToken, s.Realm, customGroupsID, gocloak.GetChildGroupsParams{
-			First: gocloak.IntP(first),
-			Max:   gocloak.IntP(childGroupsPageSize),
+			First: new(first),
+			Max:   new(childGroupsPageSize),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list the custom groups: %w", err)

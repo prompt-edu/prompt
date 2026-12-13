@@ -104,8 +104,30 @@ func (suite *AssessmentServiceTestSuite) TestListAssessmentsByStudentInPhase() {
 func (suite *AssessmentServiceTestSuite) TestDeleteAssessmentNonExisting() {
 	id := uuid.New()
 	coursePhaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
-	err := suite.service.DeleteAssessment(suite.suiteCtx, id, coursePhaseID)
+	err := suite.service.DeleteAssessment(suite.suiteCtx, id, coursePhaseID, teamScope.Scope{})
 	assert.ErrorIs(suite.T(), err, ErrAssessmentNotFound, "Deleting non-existent assessment should return not-found")
+}
+
+func (suite *AssessmentServiceTestSuite) TestDeleteAssessmentRespectsTeamScope() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	partID := uuid.MustParse("ca42e447-60f9-4fe0-b297-2dae3f924fd7")
+	items, err := suite.service.ListAssessmentsByStudentInPhase(suite.suiteCtx, partID, phaseID)
+	assert.NoError(suite.T(), err)
+	assert.NotEmpty(suite.T(), items)
+	id := items[0].ID
+
+	// An editor whose teams do not include the student must not reset the score.
+	err = suite.service.DeleteAssessment(suite.suiteCtx, id, phaseID, teamScope.ConfinedTo([]uuid.UUID{uuid.New()}))
+	assert.ErrorIs(suite.T(), err, teamScope.ErrOutsideScope)
+	after, err := suite.service.ListAssessmentsByStudentInPhase(suite.suiteCtx, partID, phaseID)
+	assert.NoError(suite.T(), err)
+	assert.Len(suite.T(), after, len(items))
+
+	err = suite.service.DeleteAssessment(suite.suiteCtx, id, phaseID, teamScope.ConfinedTo([]uuid.UUID{partID}))
+	assert.NoError(suite.T(), err)
+	after, err = suite.service.ListAssessmentsByStudentInPhase(suite.suiteCtx, partID, phaseID)
+	assert.NoError(suite.T(), err)
+	assert.Len(suite.T(), after, len(items)-1)
 }
 
 func (suite *AssessmentServiceTestSuite) TestCreateOrUpdateAssessmentWithEmptyScoreLevel() {

@@ -224,9 +224,6 @@ RETURNING *;
 DELETE FROM feedback_form
 WHERE id = $1 AND presentation_id = $2 AND status = 'draft';
 
--- name: CountDraftFeedbackForms :one
-SELECT count(*) FROM feedback_form WHERE presentation_id = $1 AND status = 'draft';
-
 -- name: ListFeedbackAnswers :many
 SELECT * FROM feedback_answer WHERE feedback_form_id = $1 ORDER BY category_id;
 

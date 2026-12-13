@@ -14,6 +14,10 @@ interface KeycloakContextType {
   initError: Error | null
   // The iat claim of the current access token, in seconds
   tokenIssuedAt: number | null
+  // The roles of the current access token, without the ones the console derives from them
+  getTokenPermissions: () => string[]
+  // Stores the course Lecturer roles the console derives for org Admins next to the token's roles
+  setOrgLecturerPermissions: (permissions: string[]) => void
   login: (redirectUri?: string) => void
   logout: () => Promise<void>
   forceTokenRefresh: () => Promise<void>
@@ -25,6 +29,8 @@ export const KeycloakContext = createContext<KeycloakContextType>({
   isLoggingOut: false,
   initError: null,
   tokenIssuedAt: null,
+  getTokenPermissions: () => [],
+  setOrgLecturerPermissions: () => {},
   login: () => {},
   logout: async () => {},
   forceTokenRefresh: async () => {},
@@ -57,6 +63,9 @@ const toInitError = (reason: unknown): Error => {
   return new Error(description || 'Keycloak could not be reached.')
 }
 
+const tokenRoles = (instance: Keycloak | undefined): string[] =>
+  instance?.resourceAccess?.['prompt-server']?.roles ?? []
+
 const detachSessionCallbacks = (instance: Keycloak) => {
   instance.onAuthSuccess = undefined
   instance.onAuthRefreshSuccess = undefined
@@ -77,6 +86,8 @@ export const KeycloakProvider: React.FC<{
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [initError, setInitError] = useState<Error | null>(null)
   const [tokenIssuedAt, setTokenIssuedAt] = useState<number | null>(null)
+  // Kept across token refreshes, so the store never holds a refreshed token's roles without them
+  const orgLecturerPermissionsRef = useRef<string[]>([])
   const { setUser, setPermissions, clearUser, clearPermissions, setLogoutFunction } = useAuthStore()
 
   const clearLocalSession = useCallback(() => {
@@ -84,6 +95,7 @@ export const KeycloakProvider: React.FC<{
     localStorage.removeItem(REFRESH_TOKEN_KEY)
     clearUser()
     clearPermissions()
+    orgLecturerPermissionsRef.current = []
     setTokenIssuedAt(null)
     setIsAuthenticated(false)
   }, [clearUser, clearPermissions])
@@ -108,11 +120,25 @@ export const KeycloakProvider: React.FC<{
         matriculationNumber: decodedJwt.matriculation_number || '',
         universityLogin: decodedJwt.university_login || '',
       })
-      setPermissions(instance.resourceAccess?.['prompt-server']?.roles || [])
+      setPermissions([...new Set([...tokenRoles(instance), ...orgLecturerPermissionsRef.current])])
       setTokenIssuedAt(decodedJwt.iat ?? null)
       setIsAuthenticated(true)
     },
     [setUser, setPermissions, clearLocalSession],
+  )
+
+  // Reads the instance, not React state, so it always matches the permissions of the same token update
+  const getTokenPermissions = useCallback(() => tokenRoles(keycloakRef.current), [])
+
+  // Derived anew from the token's roles, so a course that leaves an org loses its Lecturer role
+  const setOrgLecturerPermissions = useCallback(
+    (permissions: string[]) => {
+      orgLecturerPermissionsRef.current = permissions
+      if (keycloakRef.current?.token) {
+        setPermissions([...new Set([...tokenRoles(keycloakRef.current), ...permissions])])
+      }
+    },
+    [setPermissions],
   )
 
   // Also drops the in-memory tokens, so the tab cannot silently refresh itself back
@@ -229,6 +255,8 @@ export const KeycloakProvider: React.FC<{
         isLoggingOut,
         initError,
         tokenIssuedAt,
+        getTokenPermissions,
+        setOrgLecturerPermissions,
         login,
         logout,
         forceTokenRefresh,

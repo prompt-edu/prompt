@@ -1,3 +1,4 @@
+import { actionItemSuggestions } from './actionItemSuggestions'
 import { actionItems } from './actionItems'
 import { aiProviderKey } from './aiProviderKey'
 import { assessments } from './assessments'
@@ -13,6 +14,7 @@ import { schemas } from './schemas'
 
 export const assessmentApi = {
   actionItems,
+  actionItemSuggestions,
   aiProviderKey,
   assessments,
   categories,

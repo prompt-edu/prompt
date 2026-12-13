@@ -19,6 +19,7 @@ import { useGetCoursePhaseConfig } from '../../../../hooks/useGetCoursePhaseConf
 import { useCreateActionItem } from '../hooks/useCreateActionItem'
 import { useDeleteActionItem } from '../hooks/useDeleteActionItem'
 import { useUpdateActionItem } from '../hooks/useUpdateActionItem'
+import { ActionItemSuggestions } from './ActionItemSuggestions/ActionItemSuggestions'
 import { DeleteActionItemDialog } from './DeleteActionItemDialog'
 
 interface ActionItemPanelProps {
@@ -37,19 +38,32 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
   const { assessmentCompletion } = useStudentAssessmentStore()
 
-  const completed = readOnly || assessmentCompletion?.completed
+  // Action items are written once the assessment decision is made, so completing the assessment
+  // does not lock them; releasing the results does.
+  const resultsReleased = coursePhaseConfig?.resultsReleased ?? false
+  const locked = readOnly || (!!assessmentCompletion?.completed && resultsReleased)
+  const showSuggestions =
+    !readOnly &&
+    !!coursePhaseConfig?.aiAvailable &&
+    !!assessmentCompletion?.completed &&
+    !resultsReleased &&
+    !!courseParticipationID
 
   const actionItemsQuery = useGetActionItemsForStudent(!readOnly)
   const { actionItems: fetchedActionItems, isPending: isGetActionItemsPending } = actionItemsQuery
 
-  const { mutate: createActionItem, isPending: isCreatePending } = useCreateActionItem(setError)
+  const {
+    mutate: createActionItem,
+    mutateAsync: createActionItemAsync,
+    isPending: isCreatePending,
+  } = useCreateActionItem(setError)
   const { mutate: updateActionItem, isPending: isUpdatePending } = useUpdateActionItem(setError)
   const { mutate: deleteActionItem, isPending: isDeletePending } = useDeleteActionItem(setError)
 
   const resolvedActionItems = readOnly ? (actionItems ?? []) : fetchedActionItems
 
   const handleAddActionItem = async () => {
-    if (completed) return
+    if (locked) return
 
     await createActionItem({
       courseParticipationID: courseParticipationID ?? '',
@@ -62,7 +76,7 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   }
 
   const handleTextBlur = (itemId: string) => {
-    if (completed) return
+    if (locked) return
 
     const item = resolvedActionItems.find((it) => it.id === itemId)
     const value = itemValues[itemId]
@@ -88,7 +102,7 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
   }
 
   const openDeleteDialog = (itemId: string) => {
-    if (!completed) {
+    if (!locked) {
       setItemToDelete(itemId)
       setDeleteDialogOpen(true)
     }
@@ -147,20 +161,18 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
               onDelete={openDeleteDialog}
               isSaving={savingItemId === item.id}
               isPending={isPending}
-              isDisabled={completed || readOnly}
+              isDisabled={locked || readOnly}
             />
           ))}
 
-          {!completed && (
+          {!locked && (
             <Button
               variant='outline'
               className='w-full border-dashed flex items-center justify-center p-6 hover:bg-muted/50 transition-colors'
               onClick={handleAddActionItem}
-              disabled={isPending || completed}
+              disabled={isPending || locked}
               title={
-                completed
-                  ? 'Assessment completed - cannot add new action items'
-                  : 'Add new action item'
+                locked ? 'Results released - cannot add new action items' : 'Add new action item'
               }
             >
               {isCreatePending ? (
@@ -170,6 +182,21 @@ export function ActionItemPanel({ readOnly = false, actionItems }: ActionItemPan
               )}
               <span className='text-muted-foreground'>Add Action Item</span>
             </Button>
+          )}
+
+          {showSuggestions && (
+            // The page stays mounted when switching participants, so the key starts the
+            // suggestions afresh and one student's suggestions are never added to another.
+            <ActionItemSuggestions
+              key={courseParticipationID}
+              courseParticipationID={courseParticipationID ?? ''}
+              onAdd={(action) =>
+                createActionItemAsync({
+                  courseParticipationID: courseParticipationID ?? '',
+                  action,
+                })
+              }
+            />
           )}
 
           {error && (

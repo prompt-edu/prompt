@@ -65,6 +65,23 @@ interface Route {
 
 const ROUTES: Route[] = [
   {
+    name: 'actionItemSuggestions.stream',
+    run: () => assessmentApi.actionItemSuggestions.stream(PHASE, PARTICIPATION, () => {}),
+    method: 'post',
+    url: `${ASSESSMENT_BASE}/ai/action-item-suggestions/course-participation/${PARTICIPATION}`,
+  },
+  {
+    name: 'actionItemSuggestions.postEvent',
+    run: () =>
+      assessmentApi.actionItemSuggestions.postEvent(PHASE, 'call-1', {
+        type: 'edited',
+        editDistance: 4,
+      }),
+    method: 'post',
+    url: `${ASSESSMENT_BASE}/ai/calls/call-1/events`,
+    data: { type: 'edited', editDistance: 4 },
+  },
+  {
     name: 'aiProviderKey.status',
     run: () => assessmentApi.aiProviderKey.status(PHASE),
     method: 'get',

@@ -42,6 +42,7 @@ func NewAssessmentCompletionService(queries db.Queries, conn *pgxpool.Pool, cour
 }
 
 var ErrAssessmentCompleted = errors.New("assessment already completed")
+var ErrResultsReleased = errors.New("action items cannot be changed after the results were released")
 var ErrRemainingAssessments = errors.New("cannot mark assessment as completed, remaining assessments exist")
 var ErrNoAssessmentCompletion = errors.New("no assessment completion exists to mark as completed")
 
@@ -62,6 +63,25 @@ func (s *AssessmentCompletionService) CheckAssessmentCompletionExists(ctx contex
 		return false, errors.New("could not check assessment completion existence")
 	}
 	return exists, nil
+}
+
+// CheckActionItemsAreEditable is CheckAssessmentIsEditable for action items, which stay editable
+// after the assessment is completed until the results are released: the reviewer writes them once
+// the decision is made, also with the AI suggestions that only exist from then on.
+func (s *AssessmentCompletionService) CheckActionItemsAreEditable(ctx context.Context, qtx *db.Queries, courseParticipationID, coursePhaseID uuid.UUID) error {
+	err := s.CheckAssessmentIsEditable(ctx, qtx, courseParticipationID, coursePhaseID)
+	if !errors.Is(err, ErrAssessmentCompleted) {
+		return err
+	}
+	released, err := qtx.AreResultsReleased(ctx, coursePhaseID)
+	if err != nil {
+		log.Error("could not check if results are released: ", err)
+		return errors.New("could not check if results are released")
+	}
+	if released {
+		return ErrResultsReleased
+	}
+	return nil
 }
 
 func (s *AssessmentCompletionService) CheckAssessmentIsEditable(ctx context.Context, qtx *db.Queries, courseParticipationID, coursePhaseID uuid.UUID) error {

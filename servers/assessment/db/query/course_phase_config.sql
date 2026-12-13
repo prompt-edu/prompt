@@ -21,6 +21,13 @@ SELECT CASE
 FROM course_phase_config
 WHERE course_phase_id = $1;
 
+-- name: AreResultsReleased :one
+-- A phase without a config has released nothing.
+SELECT EXISTS (SELECT 1
+               FROM course_phase_config
+               WHERE course_phase_id = $1
+                 AND results_released);
+
 -- name: IsAssessmentDeadlinePassed :one
 SELECT CASE
            WHEN deadline < NOW() THEN true

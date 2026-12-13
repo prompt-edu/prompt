@@ -16,7 +16,6 @@ export const getSurveyForm = async (coursePhaseID: string): Promise<SurveyForm |
     if (status === 400 || status === 404) {
       return null
     }
-    console.error(err)
     throw err
   }
 }

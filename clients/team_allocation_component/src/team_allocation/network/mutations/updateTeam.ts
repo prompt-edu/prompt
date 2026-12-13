@@ -8,13 +8,8 @@ export const updateTeam = async (
   maxSize: number | null,
   description: string,
 ): Promise<void> => {
-  try {
-    await teamAllocationAxiosInstance.put(
-      `/team-allocation/api/course_phase/${coursePhaseID}/team/${teamID}`,
-      { newTeamName, minSize, maxSize, description },
-    )
-  } catch (err) {
-    console.error(err)
-    throw err
-  }
+  await teamAllocationAxiosInstance.put(
+    `/team-allocation/api/course_phase/${coursePhaseID}/team/${teamID}`,
+    { newTeamName, minSize, maxSize, description },
+  )
 }

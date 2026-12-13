@@ -196,6 +196,13 @@ func TestAuditMiddlewareUsesDescribedLabels(t *testing.T) {
 			action:    "Updated the self team allocation timeframe",
 			actionKey: "PUT " + auditCoursePhaseTemplate + "/timeframe",
 		},
+		{
+			name:      "phase data deletion",
+			method:    http.MethodDelete,
+			url:       auditCoursePhaseRoute,
+			action:    "Deleted the self team allocation phase data",
+			actionKey: "DELETE " + auditCoursePhaseTemplate,
+		},
 	}
 
 	for _, tt := range tests {

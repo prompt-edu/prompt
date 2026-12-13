@@ -153,6 +153,17 @@ describe('coursePhaseConfigChanged', () => {
   })
 })
 
+describe('aiProviderKeyChanged', () => {
+  it('invalidates the key status and the config that reports it', () => {
+    seed(assessmentKeys.aiProviderKey(PHASE), assessmentKeys.coursePhaseConfig(PHASE))
+
+    assessmentCache.aiProviderKeyChanged(queryClient, PHASE)
+
+    expect(isInvalidated(assessmentKeys.aiProviderKey(PHASE))).toBe(true)
+    expect(isInvalidated(assessmentKeys.coursePhaseConfig(PHASE))).toBe(true)
+  })
+})
+
 describe('the remaining events', () => {
   it('invalidates exactly the cache each one names', () => {
     const cases: [() => void, readonly unknown[]][] = [

@@ -55,7 +55,9 @@ stored records are no longer purged, exported or erased.
 4. **Model access.** Logos only. Each phase server keeps its own Logos key per course phase and
    sends it in `X-Prompt-Provider-Key`; the AI server stores no keys. So every course can use a
    different key. The AI server is no freely usable endpoint: only phase services holding a service
-   key reach the inference routes, and a call without a phase's Logos key never reaches Logos. Assessment is the pilot for a phase-owned key (#2291); a shared key for
+   key reach the inference routes, and a call without a phase's Logos key never reaches Logos. Assessment is the pilot for a phase-owned key (#2291): lecturers set it on the
+   phase's Settings page, and the assessment server stores it sealed with
+   `ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS` and never returns it. A shared key for
    configuration tasks is #2289. `AI_ALLOWED_MODELS` restricts requests to models
    Logos hosts locally, because a Logos key alone does not guarantee local processing. No rate
    limiting or budget logic in the AI server: Logos meters per key.
@@ -105,6 +107,12 @@ A stock OpenAI SDK works against the AI server: set `baseURL` to
 the service's name and key, the phase's Logos key and the feature as default headers
 (`X-Prompt-Service`, `X-Prompt-Service-Token`, `X-Prompt-Provider-Key`, `X-Prompt-Feature`). The
 service key is the phase server's entry in `AI_SERVICE_KEYS`; it never goes to the browser.
+
+A Go phase server uses the `ai` package of prompt-sdk instead of setting these headers by hand:
+`ai.NewClientFromEnv` reads `AI_ENABLED`, `SERVER_AI_HOST` and the service's `AI_SERVICE_KEY`, and
+its client sends completions, posts oversight events and checks the AI server's health. The AI
+server reads the header names, the label and key rules and the event request from the same
+package, so the two sides cannot drift.
 
 | Route | Roles | Purpose |
 | --- | --- | --- |
@@ -181,6 +189,7 @@ privacy request reports the AI part as failed.
 | `AI_ENCRYPTION_KEYS` | Keys for the stored content as `1:<key>,2:<key>`, each `openssl rand -base64 32`. New content uses the highest version |
 | `AI_AUDIT_METADATA_RETENTION_DAYS` | Call metadata retention in days |
 | `AI_SERVICE_KEYS` | Phase services allowed to call the model, `service1:key1,service2:key2` like `AUDIT_INGEST_KEYS` |
+| `ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS` | Keys the assessment server seals the Logos keys of its phases with, in the format of `AI_ENCRYPTION_KEYS`. Required with `AI_ENABLED=true`, which also adds the key routes and the settings card |
 | `AI_HOST` | Where the core client and the AI client reach the AI server; the core host in production |
 | `DB_HOST_AI`, `DB_PORT_AI` | The service's own database (local default port 5442) |
 

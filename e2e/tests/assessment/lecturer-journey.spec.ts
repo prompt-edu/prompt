@@ -58,13 +58,14 @@ test.describe('assessment: lecturer journey', () => {
     await phase.scoreCompetency(COMPETENCY_ONE, 'Agree')
     await phase.scoreCompetency(COMPETENCY_TWO, 'Strongly Agree')
     await phase.fillGeneralRemarks('Great work throughout the phase.')
-    await phase.selectGradeSuggestion('Good - 1.7')
+    // 4.3 and 4.7 are failing grades of the German scale between 4.0 and 5.0.
+    await phase.selectGradeSuggestion('Fail - 4.3')
     await phase.markAssessmentAsFinal()
 
     // The participants table reflects the finalized grade suggestion.
     await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/participants')
     await phase.expectParticipantsLoaded()
-    await expect(page.getByRole('row', { name: new RegExp(STUDENT_NAME) })).toContainText('1.7')
+    await expect(page.getByRole('row', { name: new RegExp(STUDENT_NAME) })).toContainText('4.3')
 
     // Release stays gated in the UI until every participant is finalized
     // (1 of 4 here); the release flow itself is covered by the visibility spec.

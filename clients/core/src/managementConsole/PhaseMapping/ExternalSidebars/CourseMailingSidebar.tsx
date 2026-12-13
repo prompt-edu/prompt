@@ -1,4 +1,4 @@
-import { EDITOR_ROLES, type SidebarMenuItemProps } from '@tumaet/prompt-shared-state'
+import { LECTURER_ROLES, type SidebarMenuItemProps } from '@tumaet/prompt-shared-state'
 import { Mail } from 'lucide-react'
 import { ExternalSidebarComponent } from './ExternalSidebar'
 
@@ -7,7 +7,7 @@ export const CourseMailingSidebar = ({ rootPath, title }: { rootPath: string; ti
     title: 'Mailing',
     icon: <Mail />,
     goToPath: '/mailing',
-    requiredPermissions: EDITOR_ROLES,
+    requiredPermissions: LECTURER_ROLES,
   }
   return (
     <ExternalSidebarComponent

@@ -42,9 +42,18 @@ test.describe('certificate API auth', () => {
     expect(res.status()).toBe(403)
   })
 
-  test('accepts a course editor on the participants endpoint', async ({ apiAs }) => {
+  test('rejects a course editor on the participants and status endpoints', async ({ apiAs }) => {
     const api = await apiAs('course-editor')
-    const res = await api.get(certificateUrl(PHASE_ID, 'participants'))
+    for (const path of ['participants', 'certificate/status']) {
+      const res = await api.get(certificateUrl(PHASE_ID, path))
+      expect(res.status(), path).toBe(403)
+    }
+  })
+
+  test('reports the certificate as available to a course lecturer', async ({ apiAs }) => {
+    // Lecturers have no enrollment, so the status must not try to resolve one.
+    const api = await apiAs('course-lecturer')
+    const res = await api.get(certificateUrl(PHASE_ID, 'certificate/status'))
     expect(res.status()).toBe(200)
   })
 

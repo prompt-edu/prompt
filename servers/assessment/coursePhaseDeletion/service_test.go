@@ -43,6 +43,7 @@ var coursePhaseTables = []string{
 	"action_item",
 	"evaluation_reminder",
 	"results_released_mail",
+	"ai_provider_key",
 	"course_phase_config",
 }
 

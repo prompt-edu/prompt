@@ -23,7 +23,8 @@ Once the assessment phase is set up, students and instructors can begin evaluati
 ### For Instructors/Tutors
 
 1. **Review Submissions**: Monitor student progress and submissions in the phase overview.
-2. **Conduct Assessments**: Use the tutor template to assess students.
+2. **Conduct Assessments**: Use the tutor template to assess students. Course Editors can set, change and reset
+   scores for the students of the teams they tutor.
 3. **Provide Feedback**: Offer constructive comments to support student development.
 4. **Finalize Assessments**: Mark an assessment as final on the student's assessment page, or select
    several students in the participants table and use **Mark as final** from the actions menu.
@@ -198,6 +199,18 @@ that data first, in this order:
 2. Delete the individual competency assessments
 3. Delete the action items
 4. Clear the category comments (saving an empty comment is enough)
+
+#### Logos Key for AI Features
+
+When AI is enabled for your PROMPT instance, the **Settings** page has an **AI Features** card. AI
+features of the phase call the model through Logos, the TUM AET gateway, with a key that belongs to
+this phase. Paste the key and click **Save Key**. Without a key, the phase shows no AI features.
+
+- Only course lecturers and admins see the card and can set, replace or remove the key
+- The key is stored encrypted and is never shown again. The card shows its last four characters,
+  who set it and when
+- Logos meters usage per key. To give several phases a shared budget, enter the same key in each
+- Copying a course does not copy the key, and deleting the phase deletes it
 
 ---
 

@@ -38,7 +38,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *AssessmentService, gu
 	assessmentRouter.GET("/:courseParticipationID/export", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireParticipant(), service.exportStudentAssessment)
 	assessmentRouter.GET("/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireParticipant(), service.getStudentAssessment)
 	assessmentRouter.GET("/course-participation/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireParticipant(), service.listAssessmentsByStudentInPhase)
-	assessmentRouter.DELETE("/:assessmentID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), guard.RequireAssessmentEnabled(), service.deleteAssessment)
+	assessmentRouter.DELETE("/:assessmentID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.Resolve(), guard.RequireAssessmentEnabled(), service.deleteAssessment)
 	assessmentRouter.DELETE("/independent/:independentAssessmentID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.Resolve(), guard.RequireAssessmentEnabled(), service.deleteOwnIndependentAssessment)
 
 	assessmentRouter.GET("/my-results", authMiddleware(promptSDK.CourseStudent), service.getMyAssessmentResults)
@@ -311,9 +311,13 @@ func (s *AssessmentService) deleteAssessment(c *gin.Context) {
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.DeleteAssessment(c, assessmentID, coursePhaseID); err != nil {
+	if err := s.DeleteAssessment(c, assessmentID, coursePhaseID, teamScope.Get(c)); err != nil {
 		if errors.Is(err, ErrAssessmentNotInPhase) || errors.Is(err, ErrAssessmentNotFound) {
 			sdkUtils.HandleError(c, http.StatusNotFound, err)
+			return
+		}
+		if errors.Is(err, teamScope.ErrOutsideScope) {
+			sdkUtils.HandleError(c, http.StatusForbidden, err)
 			return
 		}
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)

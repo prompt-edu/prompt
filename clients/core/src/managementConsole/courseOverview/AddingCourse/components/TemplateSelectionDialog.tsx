@@ -1,4 +1,5 @@
-import { getTemplateCourses } from '@core/network/queries/getTemplateCourses'
+import { coreApi } from '@core/network/api'
+import { coreKeys } from '@core/network/cache'
 import { CopyCourseDialog } from '@managementConsole/courseOverview/components/CopyCourseDialog'
 import { useQuery } from '@tanstack/react-query'
 import { type Course, CourseTypeDetails } from '@tumaet/prompt-shared-state'
@@ -29,8 +30,8 @@ export const TemplateSelectionDialog = ({ open, onOpenChange }: TemplateSelectio
     error,
     isError,
   } = useQuery({
-    queryKey: ['template-courses'],
-    queryFn: getTemplateCourses,
+    queryKey: coreKeys.courses.templates(),
+    queryFn: coreApi.courses.listTemplates,
     enabled: open,
   })
 
@@ -48,7 +49,7 @@ export const TemplateSelectionDialog = ({ open, onOpenChange }: TemplateSelectio
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className='sm:max-w-[600px] max-h-[80vh]'>
+        <DialogContent className='max-w-[600px] max-h-[80vh] [&>*]:min-w-0'>
           <DialogHeader>
             <DialogTitle className='text-2xl font-bold text-center'>Choose a Template</DialogTitle>
           </DialogHeader>
@@ -101,6 +102,7 @@ export const TemplateSelectionDialog = ({ open, onOpenChange }: TemplateSelectio
       {selectedTemplate && (
         <CopyCourseDialog
           courseId={selectedTemplate.id}
+          course={selectedTemplate}
           isOpen={showCopyDialog}
           onClose={handleCopyDialogClose}
           useTemplateCopy={true}

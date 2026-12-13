@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptTypes "github.com/prompt-edu/prompt-sdk/promptTypes"
@@ -25,27 +26,23 @@ type CopyRouterTestSuite struct {
 	router      *gin.Engine
 	suiteCtx    context.Context
 	cleanup     func()
-	copyService CopyService
+	copyService *CopyService
 }
 
 func (suite *CopyRouterTestSuite) SetupSuite() {
 	suite.suiteCtx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.suiteCtx, "../database_dumps/coursePhaseConfig.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.suiteCtx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/coursePhaseConfig.sql")
 	if err != nil {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.copyService = CopyService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	CopyServiceSingleton = &suite.copyService
+	suite.copyService = NewCopyService(*testDB.Queries, testDB.Conn)
 	suite.router = gin.Default()
 	api := suite.router.Group("/api")
-	testMiddleware := func(allowedRoles ...string) gin.HandlerFunc {
-		return sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "lecturer@example.com", "03711111", "ab12cde")
-	}
-	setupCopyRouter(api, testMiddleware)
+	// RegisterRoutes wires the real SDK auth middleware, which no request here
+	// carries a token for, so the handler is reached through the SDK registrar
+	// directly. TestRegisterRoutesRequiresAuthentication covers the wiring.
+	promptTypes.RegisterCopyEndpoint(api, func(c *gin.Context) { c.Next() }, suite.copyService)
 }
 
 func (suite *CopyRouterTestSuite) TearDownSuite() {
@@ -68,26 +65,28 @@ func (suite *CopyRouterTestSuite) TestCopyEndpoint_Success() {
 
 	// Create source config
 	err := suite.copyService.queries.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, db.CreateOrUpdateCoursePhaseConfigParams{
-		AssessmentSchemaID:       assessmentSchemaID,
-		CoursePhaseID:            sourceCoursePhaseID,
-		Start:                    now,
-		Deadline:                 pgtype.Timestamptz{Valid: false},
-		SelfEvaluationEnabled:    true,
-		SelfEvaluationSchema:     selfEvalSchemaID,
-		SelfEvaluationStart:      now,
-		SelfEvaluationDeadline:   now,
-		PeerEvaluationEnabled:    false,
-		PeerEvaluationSchema:     peerEvalSchemaID,
-		PeerEvaluationStart:      now,
-		PeerEvaluationDeadline:   now,
-		TutorEvaluationEnabled:   false,
-		TutorEvaluationSchema:    tutorEvalSchemaID,
-		TutorEvaluationStart:     pgtype.Timestamptz{Valid: false},
-		TutorEvaluationDeadline:  pgtype.Timestamptz{Valid: false},
-		EvaluationResultsVisible: true,
-		GradeSuggestionVisible:   pgtype.Bool{Bool: true, Valid: true},
-		ActionItemsVisible:       pgtype.Bool{Bool: true, Valid: true},
-		GradingSheetVisible:      pgtype.Bool{Bool: false, Valid: true},
+		AssessmentSchemaID:           assessmentSchemaID,
+		CoursePhaseID:                sourceCoursePhaseID,
+		Start:                        now,
+		Deadline:                     pgtype.Timestamptz{Valid: false},
+		SelfEvaluationEnabled:        true,
+		SelfEvaluationSchema:         selfEvalSchemaID,
+		SelfEvaluationStart:          now,
+		SelfEvaluationDeadline:       now,
+		PeerEvaluationEnabled:        false,
+		PeerEvaluationSchema:         peerEvalSchemaID,
+		PeerEvaluationStart:          now,
+		PeerEvaluationDeadline:       now,
+		TutorEvaluationEnabled:       false,
+		TutorEvaluationSchema:        tutorEvalSchemaID,
+		TutorEvaluationStart:         pgtype.Timestamptz{Valid: false},
+		TutorEvaluationDeadline:      pgtype.Timestamptz{Valid: false},
+		EvaluationResultsVisible:     true,
+		GradeSuggestionVisible:       pgtype.Bool{Bool: true, Valid: true},
+		ActionItemsVisible:           pgtype.Bool{Bool: true, Valid: true},
+		GradingSheetVisible:          pgtype.Bool{Bool: false, Valid: true},
+		TutorDisplayName:             pgtype.Text{String: "Coach", Valid: true},
+		IndependentAssessmentEnabled: true,
 	})
 	assert.NoError(suite.T(), err)
 
@@ -112,6 +111,8 @@ func (suite *CopyRouterTestSuite) TestCopyEndpoint_Success() {
 	assert.Equal(suite.T(), targetCoursePhaseID, targetConfig.CoursePhaseID)
 	assert.Equal(suite.T(), true, targetConfig.SelfEvaluationEnabled)
 	assert.Equal(suite.T(), selfEvalSchemaID, targetConfig.SelfEvaluationSchema)
+	assert.Equal(suite.T(), "Coach", targetConfig.TutorDisplayName.String)
+	assert.True(suite.T(), targetConfig.IndependentAssessmentEnabled)
 }
 
 func (suite *CopyRouterTestSuite) TestCopyEndpoint_InvalidJSON() {
@@ -141,12 +142,12 @@ func (suite *CopyRouterTestSuite) TestCopyEndpoint_SameSourceAndTarget() {
 	assert.Equal(suite.T(), http.StatusOK, resp.Code, "Should succeed when source and target are the same")
 }
 
-func (suite *CopyRouterTestSuite) TestCopyEndpoint_NonExistentSource() {
-	nonExistentSourceID := uuid.New()
+func (suite *CopyRouterTestSuite) TestCopyEndpoint_SourceWithoutConfig() {
+	unconfiguredSourceID := uuid.New()
 	targetCoursePhaseID := uuid.New()
 
 	copyReq := promptTypes.PhaseCopyRequest{
-		SourceCoursePhaseID: nonExistentSourceID,
+		SourceCoursePhaseID: unconfiguredSourceID,
 		TargetCoursePhaseID: targetCoursePhaseID,
 	}
 	body, _ := json.Marshal(copyReq)
@@ -156,7 +157,24 @@ func (suite *CopyRouterTestSuite) TestCopyEndpoint_NonExistentSource() {
 
 	suite.router.ServeHTTP(resp, req)
 
-	assert.Equal(suite.T(), http.StatusInternalServerError, resp.Code, "Should fail when source doesn't exist")
+	assert.Equal(suite.T(), http.StatusOK, resp.Code, "Should copy a source phase whose config was never saved")
+
+	_, err := suite.copyService.queries.GetCoursePhaseConfig(suite.suiteCtx, unconfiguredSourceID)
+	assert.ErrorIs(suite.T(), err, pgx.ErrNoRows, "The copy should not write a config to the source")
+	_, err = suite.copyService.queries.GetCoursePhaseConfig(suite.suiteCtx, targetCoursePhaseID)
+	assert.ErrorIs(suite.T(), err, pgx.ErrNoRows, "The target should stay unconfigured like the source")
+}
+
+func TestRegisterRoutesRequiresAuthentication(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	router := gin.Default()
+	RegisterRoutes(router.Group("/api"), NewCopyService(db.Queries{}, nil))
+
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, httptest.NewRequest("POST", "/api/copy", nil))
+
+	assert.Equal(t, http.StatusUnauthorized, resp.Code)
 }
 
 func TestCopyRouterTestSuite(t *testing.T) {

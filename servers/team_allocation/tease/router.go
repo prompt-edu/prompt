@@ -9,124 +9,123 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
+	"github.com/prompt-edu/prompt/servers/team_allocation/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/team_allocation/tease/teaseDTO"
 	log "github.com/sirupsen/logrus"
 )
 
 const maxTeaseWorkspaceBodyBytes = 5 << 20
 
-func setupTeaseRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(routerGroup *gin.RouterGroup, service *TeaseService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	teaseRouter := routerGroup.Group("/tease")
 
-	teaseRouter.GET("/course-phases", keycloakTokenVerifier.KeycloakMiddleware(), getAllCoursePhases)
+	teaseRouter.GET("/course-phases", keycloakTokenVerifier.KeycloakMiddleware(), service.getAllCoursePhases)
 
 	teaseCoursePhaseRouter := teaseRouter.Group("/course_phase/:coursePhaseID")
-	teaseCoursePhaseRouter.GET("/students", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getTeaseStudentsForCoursePhase)
-	teaseCoursePhaseRouter.GET("/skills", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getTeaseSkillsByCoursePhase)
-	teaseCoursePhaseRouter.GET("/projects", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getTeaseTeamsByCoursePhase)
+	teaseCoursePhaseRouter.GET("/students", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getTeaseStudentsForCoursePhase)
+	teaseCoursePhaseRouter.GET("/skills", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getTeaseSkillsByCoursePhase)
+	teaseCoursePhaseRouter.GET("/projects", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getTeaseTeamsByCoursePhase)
 
-	teaseCoursePhaseRouter.GET("/allocations", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getAllocations)
+	teaseCoursePhaseRouter.GET("/allocations", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getAllocations)
 
-	teaseCoursePhaseRouter.GET("/workspace", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getTeaseWorkspace)
-	teaseCoursePhaseRouter.PUT("/workspace", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), putTeaseWorkspace)
-	teaseCoursePhaseRouter.POST("/save", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), postTeaseSave)
+	teaseCoursePhaseRouter.GET("/workspace", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getTeaseWorkspace)
+	teaseCoursePhaseRouter.PUT("/workspace", audit.Describe("Updated the TEASE workspace"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), bodyLimit.WithLimit(maxTeaseWorkspaceBodyBytes), service.putTeaseWorkspace)
+	teaseCoursePhaseRouter.POST("/save", audit.Describe("Published TEASE allocations"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), bodyLimit.WithLimit(maxTeaseWorkspaceBodyBytes), service.postTeaseSave)
 }
 
-func getAllCoursePhases(c *gin.Context) {
+func (s *TeaseService) getAllCoursePhases(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 
 	rolesVal, exists := c.Get("userRoles")
 	if !exists {
-		handleError(c, http.StatusForbidden, errors.New("missing user roles"))
+		sdkUtils.HandleError(c, http.StatusForbidden, errors.New("missing user roles"))
 		return
 	}
 
 	userRoles, ok := rolesVal.(map[string]bool)
 	if !ok {
-		handleError(c, http.StatusInternalServerError, errors.New("invalid user roles format"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("invalid user roles format"))
 		return
 	}
 
-	teasePhases, err := GetTeamAllocationCoursePhases(
+	teasePhases, err := s.GetTeamAllocationCoursePhases(
 		c,
 		authHeader,
 		userRoles,
 	)
 
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, teasePhases)
 }
 
-func getTeaseStudentsForCoursePhase(c *gin.Context) {
+func (s *TeaseService) getTeaseStudentsForCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 	authHeader := c.GetHeader("Authorization")
 
-	students, err := GetTeaseStudentsForCoursePhase(c, authHeader, coursePhaseID)
+	students, err := s.GetTeaseStudentsForCoursePhase(c, authHeader, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, students)
 }
 
-func getTeaseSkillsByCoursePhase(c *gin.Context) {
+func (s *TeaseService) getTeaseSkillsByCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	skills, err := GetTeaseSkillsByCoursePhase(c, coursePhaseID)
+	skills, err := s.GetTeaseSkillsByCoursePhase(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	c.JSON(http.StatusOK, skills)
 }
 
-func getTeaseTeamsByCoursePhase(c *gin.Context) {
+func (s *TeaseService) getTeaseTeamsByCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	teams, err := GetTeaseTeamsByCoursePhase(c, coursePhaseID)
+	teams, err := s.GetTeaseTeamsByCoursePhase(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	c.JSON(http.StatusOK, teams)
 }
 
-func handleError(c *gin.Context, statusCode int, err error) {
-	c.JSON(statusCode, gin.H{"error": err.Error()})
-}
-
-func getAllocations(c *gin.Context) {
+func (s *TeaseService) getAllocations(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 
 	if err != nil {
-		handleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
+		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
 		return
 	}
 
-	allocations, err := GetAllocationsByCoursePhase(c, coursePhaseID)
+	allocations, err := s.GetAllocationsByCoursePhase(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -144,17 +143,17 @@ func getAllocations(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /tease/course_phase/{coursePhaseID}/workspace [get]
-func getTeaseWorkspace(c *gin.Context) {
+func (s *TeaseService) getTeaseWorkspace(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
+		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
 		return
 	}
 
-	workspace, err := GetTeaseWorkspace(c, coursePhaseID)
+	workspace, err := s.GetTeaseWorkspace(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -176,11 +175,11 @@ func getTeaseWorkspace(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /tease/course_phase/{coursePhaseID}/workspace [put]
-func putTeaseWorkspace(c *gin.Context) {
+func (s *TeaseService) putTeaseWorkspace(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
+		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
 		return
 	}
 
@@ -191,13 +190,13 @@ func putTeaseWorkspace(c *gin.Context) {
 
 	updatedBy, err := getAuthenticatedUserID(c)
 	if err != nil {
-		handleError(c, http.StatusUnauthorized, err)
+		sdkUtils.HandleError(c, http.StatusUnauthorized, err)
 		return
 	}
 
-	workspace, err := UpsertTeaseWorkspace(c, coursePhaseID, req, updatedBy)
+	workspace, err := s.UpsertTeaseWorkspace(c, coursePhaseID, req, updatedBy)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -219,11 +218,11 @@ func putTeaseWorkspace(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /tease/course_phase/{coursePhaseID}/save [post]
-func postTeaseSave(c *gin.Context) {
+func (s *TeaseService) postTeaseSave(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
+		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
 		return
 	}
 
@@ -234,17 +233,17 @@ func postTeaseSave(c *gin.Context) {
 
 	updatedBy, err := getAuthenticatedUserID(c)
 	if err != nil {
-		handleError(c, http.StatusUnauthorized, err)
+		sdkUtils.HandleError(c, http.StatusUnauthorized, err)
 		return
 	}
 
-	workspace, err := SaveTeaseWorkspaceAndAllocations(c, coursePhaseID, req, updatedBy)
+	workspace, err := s.SaveTeaseWorkspaceAndAllocations(c, coursePhaseID, req, updatedBy)
 	if err != nil {
 		if errors.Is(err, errInvalidAllocation) {
-			handleError(c, http.StatusBadRequest, err)
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 			return
 		}
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -256,14 +255,14 @@ func bindTeaseJSON(c *gin.Context, dst any) bool {
 	if err := c.ShouldBindJSON(dst); err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			handleError(c, http.StatusRequestEntityTooLarge, fmt.Errorf("request body exceeds %d bytes", maxTeaseWorkspaceBodyBytes))
+			sdkUtils.HandleError(c, http.StatusRequestEntityTooLarge, fmt.Errorf("request body exceeds %d bytes", maxTeaseWorkspaceBodyBytes))
 			return false
 		}
 		if errors.Is(err, io.EOF) {
-			handleError(c, http.StatusBadRequest, errors.New("request body is required"))
+			sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("request body is required"))
 			return false
 		}
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return false
 	}
 	return true

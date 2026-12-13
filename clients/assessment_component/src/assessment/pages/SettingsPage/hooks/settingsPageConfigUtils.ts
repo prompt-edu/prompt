@@ -24,6 +24,7 @@ interface EvaluationOriginalSnapshot {
 }
 
 interface AssessmentStateSnapshot {
+  assessmentEnabled: boolean
   assessmentSchemaId: string
   start?: Date
   deadline?: Date
@@ -31,6 +32,7 @@ interface AssessmentStateSnapshot {
   gradeSuggestionVisible: boolean
   actionItemsVisible: boolean
   gradingSheetVisible: boolean
+  independentAssessmentEnabled: boolean
 }
 
 const toDate = (value?: Date | string): Date | undefined => {
@@ -52,6 +54,7 @@ export const buildRequestFromConfig = (
   }
 
   return {
+    assessmentEnabled: config?.assessmentEnabled ?? true,
     assessmentSchemaId: config?.assessmentSchemaID ?? '',
     start: toDate(config?.start),
     deadline: toDate(config?.deadline),
@@ -71,6 +74,8 @@ export const buildRequestFromConfig = (
     gradeSuggestionVisible: config?.gradeSuggestionVisible ?? true,
     actionItemsVisible: config?.actionItemsVisible ?? true,
     gradingSheetVisible: config?.gradingSheetVisible ?? false,
+    tutorDisplayName: config?.tutorDisplayName ?? '',
+    independentAssessmentEnabled: config?.independentAssessmentEnabled ?? false,
   }
 }
 
@@ -81,13 +86,15 @@ export const hasAssessmentCardChanges = (
   if (!originalConfig) return true
 
   return (
+    current.assessmentEnabled !== (originalConfig.assessmentEnabled ?? true) ||
     current.assessmentSchemaId !== (originalConfig.assessmentSchemaID || '') ||
     !areDatesEqual(current.start, toDate(originalConfig.start)) ||
     !areDatesEqual(current.deadline, toDate(originalConfig.deadline)) ||
     current.evaluationResultsVisible !== (originalConfig.evaluationResultsVisible || false) ||
     current.gradeSuggestionVisible !== (originalConfig.gradeSuggestionVisible ?? true) ||
     current.actionItemsVisible !== (originalConfig.actionItemsVisible ?? true) ||
-    current.gradingSheetVisible !== (originalConfig.gradingSheetVisible ?? false)
+    current.gradingSheetVisible !== (originalConfig.gradingSheetVisible ?? false) ||
+    current.independentAssessmentEnabled !== (originalConfig.independentAssessmentEnabled ?? false)
   )
 }
 

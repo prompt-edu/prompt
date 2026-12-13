@@ -1,4 +1,7 @@
+import { AISidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/AISidebar'
+import { CourseAuditLogSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseAuditLogSidebar'
 import { CourseConfiguratorSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseConfiguratorSidebar'
+import { CourseMailingSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseMailingSidebar'
 import { CourseSettingsSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseSettingsSidebar'
 import { CourseUserManagementSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseUserManagementSidebar'
 import { PhaseSidebarMapping } from '@managementConsole/PhaseMapping/PhaseSidebarMapping'
@@ -32,16 +35,20 @@ export const InsideCourseSidebar = () => {
 
   return (
     <SidebarMenu>
-      <SidebarGroup>
+      <SidebarGroup className='pb-0'>
         <SidebarGroupContent>
           <InsideSidebarMenuItem goToPath={rootPath} icon={<Gauge />} title='Overview' />
           <CourseConfiguratorSidebar rootPath={rootPath} title='Course Configurator' />
           <CourseSettingsSidebar rootPath={rootPath} title='Settings' />
           <CourseUserManagementSidebar rootPath={rootPath} title='User Management' />
+          <CourseMailingSidebar rootPath={rootPath} title='Mailing' />
+          <CourseAuditLogSidebar rootPath={rootPath} title='Audit Log' />
+          <AISidebar rootPath={rootPath} title='AI Calls' />
         </SidebarGroupContent>
       </SidebarGroup>
 
-      <SidebarGroup>
+      {/* Keep more room above the label than below it, so it reads as heading the phases. */}
+      <SidebarGroup className='pt-1'>
         <SidebarGroupLabel>Course Phases</SidebarGroupLabel>
         <SidebarGroupContent>
           {sortedPhases.map((phase) => {

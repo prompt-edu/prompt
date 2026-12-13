@@ -1,4 +1,6 @@
 import {
+  Alert,
+  AlertDescription,
   Button,
   Card,
   DatePickerWithRange,
@@ -12,8 +14,9 @@ import { endOfDay, startOfDay } from 'date-fns'
 import { CalendarRange, ExternalLink, FileStack, Lock } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { AssessmentSchema } from '../../../interfaces/assessmentSchema'
-import { AssessmentType } from '../../../interfaces/assessmentType'
-import { schemaSectionContent } from '../../schemaSectionContent'
+import type { AssessmentType } from '../../../interfaces/assessmentType'
+import { useTutorLabel } from '../../hooks/useTutorLabel'
+import { getSchemaSectionContent } from '../../schemaSectionContent'
 import { CreateAssessmentSchemaDialog } from './CreateAssessmentSchemaDialog'
 import { ErrorDisplay } from './ErrorDisplay'
 import { SettingsSwitchField } from './SettingsSwitchField'
@@ -71,11 +74,10 @@ export const SchemaConfigurationCard = ({
   showToggle = true,
   children,
 }: SchemaConfigurationCardProps) => {
-  const content = schemaSectionContent[assessmentType]
-  const isRequired = assessmentType === AssessmentType.ASSESSMENT
-  const isActive = isRequired || enabled
+  const content = getSchemaSectionContent(useTutorLabel())[assessmentType]
+  const isActive = enabled
   const controlsDisabled = disabled || isSaving
-  const enableSwitchDisabled = isRequired || controlsDisabled || hasAssessmentData
+  const enableSwitchDisabled = controlsDisabled || hasAssessmentData
   const schemaControlsDisabled = controlsDisabled || hasAssessmentData || !isActive
   const timeframeControlsDisabled = controlsDisabled || !isActive
   const saveDisabled = controlsDisabled || !hasChanges || !canSave
@@ -83,8 +85,8 @@ export const SchemaConfigurationCard = ({
   const contentBlock = (
     <div className={renderAsCard ? 'space-y-6 p-6' : 'space-y-6'}>
       <div className='flex flex-wrap items-start gap-4'>
-        <div className='min-w-0 flex-1 space-y-2'>
-          <div className='flex items-center gap-2'>
+        <div className='min-w-0 grow basis-80 space-y-2'>
+          <div className='flex flex-wrap items-center gap-2'>
             <h2 className='text-xl font-semibold text-foreground'>{content.title}</h2>
             {hasAssessmentData && (
               <span
@@ -103,7 +105,7 @@ export const SchemaConfigurationCard = ({
         </div>
 
         {showToggle && (
-          <div className='ml-auto w-fit max-w-sm'>
+          <div className='w-fit max-w-sm'>
             <SettingsSwitchField
               checked={enabled}
               onCheckedChange={onEnabledChange}
@@ -114,6 +116,13 @@ export const SchemaConfigurationCard = ({
           </div>
         )}
       </div>
+
+      {hasAssessmentData && (
+        <Alert>
+          <Lock className='h-4 w-4' />
+          <AlertDescription>{content.lockHint}</AlertDescription>
+        </Alert>
+      )}
 
       <ErrorDisplay error={error} />
 

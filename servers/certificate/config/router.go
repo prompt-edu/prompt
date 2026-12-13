@@ -6,21 +6,31 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt/servers/certificate/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/certificate/config/configDTO"
 	log "github.com/sirupsen/logrus"
 )
 
-func setupConfigRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
-	configRouter := routerGroup.Group("/config")
+func RegisterRoutes(routerGroup *gin.RouterGroup, service *ConfigService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+	// The standardized GET /config reports which required settings are in place. The settings
+	// themselves are served under /settings, which the certificate client reads and writes.
+	promptTypes.RegisterConfigModule(routerGroup, service, promptSDK.PromptAdmin, promptSDK.CourseLecturer)
 
-	configRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), getConfig)
-	configRouter.PUT("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), updateConfig)
-	configRouter.PUT("/release-date", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), updateReleaseDate)
-	configRouter.GET("/template", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getTemplate)
+	settingsRouter := routerGroup.Group("/settings")
+
+	// Students are deliberately absent: the payload carries the full Typst
+	// template. The student page reads its instructor text from /certificate/status.
+	settingsRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getConfig)
+	settingsRouter.PUT("", audit.Describe("Updated the certificate configuration"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), service.updateConfig)
+	settingsRouter.PUT("/release-date", audit.Describe("Updated the certificate release date"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.updateReleaseDate)
+	settingsRouter.PUT("/student-page-text", audit.Describe("Updated the certificate student page text"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), service.updateStudentPageText)
+	settingsRouter.GET("/template", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getTemplate)
 }
 
-func getConfig(c *gin.Context) {
+func (s *ConfigService) getConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -28,7 +38,7 @@ func getConfig(c *gin.Context) {
 		return
 	}
 
-	config, err := GetCoursePhaseConfig(c, coursePhaseID)
+	config, err := s.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("Failed to get course phase config")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
@@ -38,7 +48,7 @@ func getConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, config)
 }
 
-func updateConfig(c *gin.Context) {
+func (s *ConfigService) updateConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -59,7 +69,7 @@ func updateConfig(c *gin.Context) {
 		updatedBy = user.FirstName + " " + user.LastName
 	}
 
-	config, err := UpdateCoursePhaseConfig(c, coursePhaseID, request.TemplateContent, updatedBy)
+	config, err := s.UpdateCoursePhaseConfig(c, coursePhaseID, request.TemplateContent, updatedBy)
 	if err != nil {
 		log.WithError(err).Error("Failed to update course phase config")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update course phase config"})
@@ -69,7 +79,7 @@ func updateConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, config)
 }
 
-func updateReleaseDate(c *gin.Context) {
+func (s *ConfigService) updateReleaseDate(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -90,7 +100,7 @@ func updateReleaseDate(c *gin.Context) {
 		updatedBy = user.FirstName + " " + user.LastName
 	}
 
-	config, err := UpdateReleaseDate(c, coursePhaseID, request.ReleaseDate, updatedBy)
+	config, err := s.UpdateReleaseDate(c, coursePhaseID, request.ReleaseDate, updatedBy)
 	if err != nil {
 		log.WithError(err).Error("Failed to update release date")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update release date"})
@@ -100,7 +110,7 @@ func updateReleaseDate(c *gin.Context) {
 	c.JSON(http.StatusOK, config)
 }
 
-func getTemplate(c *gin.Context) {
+func (s *ConfigService) updateStudentPageText(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -108,7 +118,38 @@ func getTemplate(c *gin.Context) {
 		return
 	}
 
-	templateContent, err := GetTemplateContent(c, coursePhaseID)
+	var request configDTO.UpdateStudentPageTextRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		log.WithError(err).Error("Failed to bind request")
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
+		return
+	}
+
+	studentPageText, err := request.Text()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	config, err := s.UpdateStudentPageText(c, coursePhaseID, studentPageText)
+	if err != nil {
+		log.WithError(err).Error("Failed to update student page text")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update student page text"})
+		return
+	}
+
+	c.JSON(http.StatusOK, config)
+}
+
+func (s *ConfigService) getTemplate(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		log.WithError(err).Error("Failed to parse course phase ID")
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
+		return
+	}
+
+	templateContent, err := s.GetTemplateContent(c, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("Failed to get template content")
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})

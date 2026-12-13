@@ -1,6 +1,7 @@
 import type { ApplicationQuestionFileUpload } from '@core/interfaces/application/applicationQuestion/applicationQuestionFileUpload'
 import type { ApplicationQuestionMultiSelect } from '@core/interfaces/application/applicationQuestion/applicationQuestionMultiSelect'
 import type { ApplicationQuestionText } from '@core/interfaces/application/applicationQuestion/applicationQuestionText'
+import type { ApplicationProfilePictureConfig } from '@core/interfaces/application/openApplicationDetails'
 import type { Student } from '@tumaet/prompt-shared-state'
 import {
   Button,
@@ -13,18 +14,23 @@ import {
 } from '@tumaet/prompt-ui-components'
 import { Eye } from 'lucide-react'
 import { useState } from 'react'
+import { ApplicationWelcomeText } from '../../components/ApplicationWelcomeText'
 import { ApplicationFormView } from '../ApplicationForm/ApplicationFormView'
 
 interface ApplicationPreviewProps {
   questionsText: ApplicationQuestionText[]
   questionsMultiSelect: ApplicationQuestionMultiSelect[]
   questionsFileUpload: ApplicationQuestionFileUpload[]
+  welcomeText?: string
+  profilePicture?: ApplicationProfilePictureConfig
 }
 
 export const ApplicationPreview = ({
   questionsText,
   questionsMultiSelect,
   questionsFileUpload,
+  welcomeText,
+  profilePicture,
 }: ApplicationPreviewProps) => {
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -42,18 +48,23 @@ export const ApplicationPreview = ({
           Preview Application
         </Button>
       </DialogTrigger>
-      <DialogContent className='sm:max-w-[900px] w-[90vw] h-[90vh]'>
+      <DialogContent className='w-[90vw] max-w-[900px] h-[90vh] [&>*]:min-w-0'>
         <DialogHeader>
           <DialogTitle>Application Preview</DialogTitle>
         </DialogHeader>
         <ScrollArea>
-          <ApplicationFormView
-            questionsText={questionsText}
-            questionsMultiSelect={questionsMultiSelect}
-            questionsFileUpload={questionsFileUpload}
-            student={initialStudent}
-            onSubmit={() => {}}
-          />
+          <div className='space-y-6'>
+            <ApplicationWelcomeText welcomeText={welcomeText} />
+            <ApplicationFormView
+              questionsText={questionsText}
+              questionsMultiSelect={questionsMultiSelect}
+              questionsFileUpload={questionsFileUpload}
+              student={initialStudent}
+              profilePicture={profilePicture}
+              isPreview
+              onSubmit={() => {}}
+            />
+          </div>
         </ScrollArea>
       </DialogContent>
     </Dialog>

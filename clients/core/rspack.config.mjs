@@ -1,9 +1,17 @@
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import rspack from '@rspack/core'
 import CompressionPlugin from 'compression-webpack-plugin'
 import { BundleAnalyzerPlugin } from 'webpack-bundle-analyzer'
-import packageJson from '../package.json' with { type: 'json' }
+import {
+  DEFAULT_CLIENT_PORT,
+  devPort,
+  devPortOffset,
+  shiftLocalhostPorts,
+} from '../shared/rspack/devPorts.mjs'
+import { federatedDependencies } from '../shared/rspack/federatedDependencies.mjs'
+import { resolveRemotes } from './remotes.config.mjs'
 
 const { ModuleFederationPlugin } = rspack.container
 
@@ -13,17 +21,10 @@ const __dirname = path.dirname(__filename)
 const config = (env = {}) => {
   const IS_DEV = env.NODE_ENV !== 'production'
   const IS_PERF = env.BUNDLE_SIZE === 'true'
-  const deps = packageJson.dependencies
 
-  const exampleURL = IS_DEV ? `http://localhost:3001` : `/example`
-  const interviewURL = IS_DEV ? `http://localhost:3002` : `/interview`
-  const matchingURL = IS_DEV ? `http://localhost:3003` : `/matching`
-  const introCourseDeveloperURL = IS_DEV ? `http://localhost:3005` : `/intro-course-developer`
-  const githubChallengeURL = IS_DEV ? `http://localhost:3006` : `/github-challenge`
-  const assessmentURL = IS_DEV ? `http://localhost:3007` : `/assessment`
-  const teamAllocationURL = IS_DEV ? `http://localhost:3008` : `/team-allocation`
-  const selfTeamAllocationURL = IS_DEV ? `http://localhost:3009` : `/self-team-allocation`
-  const certificateURL = IS_DEV ? `http://localhost:3010` : `/certificate`
+  const remotes = resolveRemotes(IS_DEV)
+  const portOffset = devPortOffset()
+  const aiURL = IS_DEV ? `http://localhost:${devPort(3013)}` : `/ai`
 
   return {
     target: 'web',
@@ -35,9 +36,25 @@ const config = (env = {}) => {
       compress: true,
       hot: true,
       historyApiFallback: true,
-      port: 3000,
+      port: devPort(DEFAULT_CLIENT_PORT),
       client: { progress: true },
       open: false,
+      // public/env.js points at stack 0's APIs and Keycloak; a parallel stack
+      // serves it with its own ports instead.
+      ...(portOffset !== 0 && {
+        setupMiddlewares: (middlewares) => [
+          {
+            name: 'stack-env-js',
+            path: '/env.js',
+            middleware: (_req, res) => {
+              const envJs = readFileSync(path.join(__dirname, 'public/env.js'), 'utf8')
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
+              res.end(shiftLocalhostPorts(envJs, portOffset))
+            },
+          },
+          ...middlewares,
+        ],
+      }),
     },
     module: {
       rules: [
@@ -85,34 +102,24 @@ const config = (env = {}) => {
     plugins: [
       new ModuleFederationPlugin({
         name: 'core',
-        remotes: {
-          example_component: `example_component@${exampleURL}/remoteEntry.js?${Date.now()}`,
-          interview_component: `interview_component@${interviewURL}/remoteEntry.js?${Date.now()}`,
-          matching_component: `matching_component@${matchingURL}/remoteEntry.js?${Date.now()}`,
-          intro_course_developer_component: `intro_course_developer_component@${introCourseDeveloperURL}/remoteEntry.js?${Date.now()}`,
-          assessment_component: `assessment_component@${assessmentURL}/remoteEntry.js?${Date.now()}`,
-          github_challenge_component: `github_challenge_component@${githubChallengeURL}/remoteEntry.js?${Date.now()}`,
-          team_allocation_component: `team_allocation_component@${teamAllocationURL}/remoteEntry.js?${Date.now()}`,
-          self_team_allocation_component: `self_team_allocation_component@${selfTeamAllocationURL}/remoteEntry.js?${Date.now()}`,
-          certificate_component: `certificate_component@${certificateURL}/remoteEntry.js?${Date.now()}`,
+        filename: 'remoteEntry.js',
+        exposes: {
+          './provide': './src/provide',
         },
-        shared: {
-          react: { singleton: true, requiredVersion: deps.react },
-          'react-dom': { singleton: true, requiredVersion: deps['react-dom'] },
-          'react-router-dom': { singleton: true, requiredVersion: deps['react-router-dom'] },
-          '@tanstack/react-query': {
-            singleton: true,
-            requiredVersion: deps['@tanstack/react-query'],
-          },
-          '@tumaet/prompt-shared-state': {
-            singleton: true,
-            requiredVersion: deps['@tumaet/prompt-shared-state'],
-          },
-        },
+        remotes: Object.fromEntries(
+          remotes.map(({ name, url }) => [name, `${name}@${url}/remoteEntry.js?${Date.now()}`]),
+        ),
+        shared: federatedDependencies(),
+      }),
+      new rspack.DefinePlugin({
+        __PROMPT_REMOTES__: JSON.stringify(remotes),
+        // Registered at runtime once AI is on, see aiRemote.ts.
+        __PROMPT_AI_REMOTE_ENTRY__: JSON.stringify(`${aiURL}/remoteEntry.js?${Date.now()}`),
       }),
       new rspack.HtmlRspackPlugin({
         template: 'public/template.html',
         minify: !IS_DEV,
+        excludeChunks: ['core'],
       }),
       new rspack.CopyRspackPlugin({
         patterns: [{ from: 'public' }],
@@ -129,7 +136,6 @@ const config = (env = {}) => {
     ].filter(Boolean),
     optimization: {
       minimize: !IS_DEV,
-      runtimeChunk: { name: 'runtime' },
       splitChunks: {
         chunks: 'async',
         minSize: 30000,
@@ -139,7 +145,7 @@ const config = (env = {}) => {
         cacheGroups: {
           default: {
             name: 'common',
-            chunks: 'initial',
+            chunks: (chunk) => chunk.canBeInitial() && chunk.name !== 'core',
             minChunks: 2,
             priority: -20,
             reuseExistingChunk: true,
@@ -147,7 +153,7 @@ const config = (env = {}) => {
           vendors: {
             test: /[\\/]node_modules[\\/]/,
             name: 'vendors',
-            chunks: 'all',
+            chunks: (chunk) => chunk.name !== 'core',
             priority: 10,
           },
         },

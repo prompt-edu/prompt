@@ -1,6 +1,9 @@
 // Matches all * _component files
 declare module '*.css'
 
+declare const __PROMPT_REMOTES__: import('./managementConsole/pages/SystemStatusPage/interfaces/clientInfo').ClientRemote[]
+declare const __PROMPT_AI_REMOTE_ENTRY__: string
+
 declare module '*_component/routes' {
   import { RouteObject } from 'react-router-dom'
 
@@ -13,6 +16,8 @@ declare module '*_component/sidebar' {
 
   const sidebar: SidebarMenuItemProps
   export default sidebar
+  // Optional: remotes whose sidebar depends on phase data (e.g. a configured label).
+  export const useSidebarElement: ((coursePhaseID: string) => SidebarMenuItemProps) | undefined
 }
 
 declare module '*_component/provide' {

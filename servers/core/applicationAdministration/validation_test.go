@@ -13,8 +13,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration/applicationDTO"
+	"github.com/prompt-edu/prompt/servers/core/course/courseParticipation"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/core/mailing"
 	"github.com/prompt-edu/prompt/servers/core/meta"
+	"github.com/prompt-edu/prompt/servers/core/storage"
+	"github.com/prompt-edu/prompt/servers/core/storage/files"
+	"github.com/prompt-edu/prompt/servers/core/student"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -25,25 +30,29 @@ type ApplicationAdminValidationTestSuite struct {
 	router                  *gin.Engine
 	ctx                     context.Context
 	cleanup                 func()
-	applicationAdminService ApplicationService
+	applicationAdminService *ApplicationService
 }
 
 func (suite *ApplicationAdminValidationTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up PostgreSQL container
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/application_administration.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/application_administration.sql")
 	if err != nil {
 		log.Fatalf("Failed to set up test database: %v", err)
 	}
 
 	suite.cleanup = cleanup
-	suite.applicationAdminService = ApplicationService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-
-	ApplicationServiceSingleton = &suite.applicationAdminService
+	suite.applicationAdminService = NewApplicationService(
+		*testDB.Queries,
+		testDB.Conn,
+		nil,
+		nil,
+		student.NewStudentService(*testDB.Queries),
+		courseParticipation.NewCourseParticipationService(*testDB.Queries),
+		files.NewStorageService(*testDB.Queries, testDB.Conn, &storage.MockStorageAdapter{}, 50, nil),
+		mailing.NewMailingService(*testDB.Queries, "localhost", "25", "", "", "Test-Email-Sender", "test@test.de", "localhost"),
+	)
 	suite.router = gin.Default()
 }
 
@@ -73,7 +82,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateUpdateForm_Success
 			},
 		},
 	}
-	err := validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
+	err := suite.applicationAdminService.validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
 	assert.NoError(suite.T(), err)
 }
 
@@ -82,7 +91,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateUpdateForm_Invalid
 	updateForm := applicationDTO.UpdateForm{
 		DeleteQuestionsText: []uuid.UUID{uuid.New()}, // Non-existent question
 	}
-	err := validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
+	err := suite.applicationAdminService.validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), "question does not belong to this course", err.Error())
 }
@@ -98,7 +107,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateUpdateForm_Invalid
 			},
 		},
 	}
-	err := validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
+	err := suite.applicationAdminService.validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), "course phase id is not correct", err.Error())
 }
@@ -116,7 +125,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateUpdateForm_Invalid
 			},
 		},
 	}
-	err := validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
+	err := suite.applicationAdminService.validateUpdateForm(suite.ctx, coursePhaseID, updateForm)
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), "minimum selection must be at least 0", err.Error())
 }
@@ -168,7 +177,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateApplication_Invali
 		AnswersMultiSelect: []applicationDTO.CreateAnswerMultiSelect{},
 	}
 
-	err := validateApplication(suite.ctx, coursePhaseID, application, false)
+	err := suite.applicationAdminService.validateApplication(suite.ctx, coursePhaseID, application, false)
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), "invalid student", err.Error())
 }
@@ -196,9 +205,69 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateApplication_Invali
 		},
 	}
 
-	err := validateApplication(suite.ctx, coursePhaseID, application, false)
+	err := suite.applicationAdminService.validateApplication(suite.ctx, coursePhaseID, application, false)
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "required question")
+}
+
+// TestValidateApplication_ExternalNotAllowed verifies the external (unauthenticated)
+// route is rejected on a phase that disables external students, while the same phase
+// is not rejected for that reason on the authenticated route. Regression test for
+// GHSA-5mjh-vmpg-g6xp.
+func (suite *ApplicationAdminValidationTestSuite) TestValidateApplication_ExternalNotAllowed() {
+	coursePhaseID := uuid.MustParse("d0000098-0000-0000-0000-000000000098")
+	application := applicationDTO.PostApplication{
+		Student: studentDTO.CreateStudent{
+			FirstName:            "John",
+			LastName:             "Doe",
+			Email:                "external-applicant@example.com",
+			HasUniversityAccount: false,
+			Nationality:          "DE",
+			CurrentSemester:      pgtype.Int4{Valid: true, Int32: 1},
+			StudyProgram:         "Computer Science",
+			StudyDegree:          "bachelor",
+		},
+	}
+
+	err := suite.applicationAdminService.validateApplication(suite.ctx, coursePhaseID, application, false)
+	assert.Error(suite.T(), err)
+	assert.Contains(suite.T(), err.Error(), "does not accept external applications")
+
+	// The authenticated route must not be rejected for the external-students reason.
+	if err := suite.applicationAdminService.validateApplication(suite.ctx, coursePhaseID, application, true); err != nil {
+		assert.NotContains(suite.T(), err.Error(), "does not accept external applications")
+	}
+}
+
+// TestValidateApplication_NoUniversityLogin verifies that on a phase without university
+// login, university students can still use the external route while external students
+// stay rejected because the phase does not allow them.
+func (suite *ApplicationAdminValidationTestSuite) TestValidateApplication_NoUniversityLogin() {
+	coursePhaseID := uuid.MustParse("d0000097-0000-0000-0000-000000000097")
+	application := applicationDTO.PostApplication{
+		Student: studentDTO.CreateStudent{
+			FirstName:            "Jane",
+			LastName:             "Doe",
+			Email:                "no-login-applicant@example.com",
+			HasUniversityAccount: true,
+			MatriculationNumber:  "03700055",
+			UniversityLogin:      "qq00qqs",
+			Nationality:          "DE",
+			CurrentSemester:      pgtype.Int4{Valid: true, Int32: 1},
+			StudyProgram:         "Computer Science",
+			StudyDegree:          "bachelor",
+		},
+	}
+
+	err := suite.applicationAdminService.validateApplication(suite.ctx, coursePhaseID, application, false)
+	assert.NoError(suite.T(), err)
+
+	application.Student.HasUniversityAccount = false
+	application.Student.MatriculationNumber = ""
+	application.Student.UniversityLogin = ""
+	err = suite.applicationAdminService.validateApplication(suite.ctx, coursePhaseID, application, false)
+	assert.Error(suite.T(), err)
+	assert.Contains(suite.T(), err.Error(), "does not accept external applications")
 }
 
 func (suite *ApplicationAdminValidationTestSuite) TestValidateTextAnswers_ExceedsAllowedLength() {
@@ -390,7 +459,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateUpdateAssessment_S
 		PassStatus: &passStatus,
 	}
 
-	err := validateUpdateAssessment(suite.ctx, coursePhaseID, courseParticipationID, assessment)
+	err := suite.applicationAdminService.validateUpdateAssessment(suite.ctx, coursePhaseID, courseParticipationID, assessment)
 	assert.NoError(suite.T(), err)
 }
 
@@ -399,7 +468,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateUpdateAssessment_N
 	courseParticipationID := uuid.MustParse("82d7efae-d545-4cc5-9b94-5d0ee1e50d25")
 	assessment := applicationDTO.PutAssessment{}
 
-	err := validateUpdateAssessment(suite.ctx, coursePhaseID, courseParticipationID, assessment)
+	err := suite.applicationAdminService.validateUpdateAssessment(suite.ctx, coursePhaseID, courseParticipationID, assessment)
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), "course phase is not an assessment phase", err.Error())
 }
@@ -417,7 +486,7 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateUpdateAssessment_I
 		RestrictedData: restrictedData,
 	}
 
-	err = validateUpdateAssessment(suite.ctx, coursePhaseID, courseParticipationID, assessment)
+	err = suite.applicationAdminService.validateUpdateAssessment(suite.ctx, coursePhaseID, courseParticipationID, assessment)
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), "invalid meta data key - not allowed to update other meta data", err.Error())
 }
@@ -532,6 +601,33 @@ func (suite *ApplicationAdminValidationTestSuite) TestValidateAdditionalScore_Mi
 	err := validateAdditionalScore(invalidScore)
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), "scores must be positive", err.Error())
+}
+
+// TestValidateApplication_OutsideApplicationWindow verifies submissions are rejected before
+// the application start date and for archived courses, matching the public listing.
+// Regression test for GHSA-pv93-3r7g-rhpq.
+func (suite *ApplicationAdminValidationTestSuite) TestValidateApplication_OutsideApplicationWindow() {
+	application := applicationDTO.PostApplication{
+		Student: studentDTO.CreateStudent{
+			FirstName:       "Early",
+			LastName:        "Bird",
+			Email:           "early-bird@example.com",
+			Nationality:     "DE",
+			CurrentSemester: pgtype.Int4{Valid: true, Int32: 1},
+			StudyProgram:    "Computer Science",
+			StudyDegree:     "bachelor",
+		},
+	}
+
+	for _, coursePhaseID := range []string{
+		"d0000095-0000-0000-0000-000000000095", // start date in the future
+		"d0000094-0000-0000-0000-000000000094", // archived course
+	} {
+		for _, authenticatedRoute := range []bool{false, true} {
+			err := suite.applicationAdminService.validateApplication(suite.ctx, uuid.MustParse(coursePhaseID), application, authenticatedRoute)
+			assert.Error(suite.T(), err, coursePhaseID)
+		}
+	}
 }
 
 func TestValidateUpdateFormSuite(t *testing.T) {

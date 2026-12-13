@@ -12,9 +12,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
+	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
@@ -27,8 +29,9 @@ type CoursePhaseConfigRouterTestSuite struct {
 	router                   *gin.Engine
 	suiteCtx                 context.Context
 	cleanup                  func()
-	coursePhaseConfigService CoursePhaseConfigService
+	coursePhaseConfigService *CoursePhaseConfigService
 	testCoursePhaseID        uuid.UUID
+	conn                     *pgxpool.Pool
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) SetupSuite() {
@@ -42,16 +45,17 @@ func (suite *CoursePhaseConfigRouterTestSuite) SetupSuite() {
 	}()
 
 	suite.suiteCtx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.suiteCtx, "../database_dumps/coursePhaseConfig.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.suiteCtx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/coursePhaseConfig.sql")
 	if err != nil {
-		suite.T().Skipf("skipping db-backed course phase config router tests: %v", err)
+		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.coursePhaseConfigService = CoursePhaseConfigService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	CoursePhaseConfigSingleton = &suite.coursePhaseConfigService
+	suite.conn = testDB.Conn
+	suite.coursePhaseConfigService = NewCoursePhaseConfigService(
+		*testDB.Queries,
+		testDB.Conn,
+		assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn),
+	)
 
 	suite.testCoursePhaseID = uuid.New()
 	templateID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000") // From our test data
@@ -69,7 +73,7 @@ func (suite *CoursePhaseConfigRouterTestSuite) SetupSuite() {
 	testMiddleWare := func(allowedRoles ...string) gin.HandlerFunc {
 		return sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "lecturer@example.com", "12345", "lecturer")
 	}
-	setupCoursePhaseRouter(api, testMiddleWare)
+	RegisterRoutes(api, suite.coursePhaseConfigService, testMiddleWare)
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TearDownSuite() {
@@ -151,8 +155,45 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfig() {
 	assert.True(suite.T(), resp.Code == http.StatusOK || resp.Code == http.StatusInternalServerError)
 }
 
+func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigReportsTheAIState() {
+	coursePhaseID := uuid.New()
+	getConfig := func() coursePhaseConfigDTO.CoursePhaseConfig {
+		req, _ := http.NewRequest("GET", fmt.Sprintf("/api/course_phase/%s/config", coursePhaseID), nil)
+		resp := httptest.NewRecorder()
+		suite.router.ServeHTTP(resp, req)
+		suite.Require().Equal(http.StatusOK, resp.Code, resp.Body.String())
+		var config coursePhaseConfigDTO.CoursePhaseConfig
+		suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &config))
+		return config
+	}
+
+	suite.T().Setenv("AI_ENABLED", "false")
+	config := getConfig()
+	suite.False(config.AIEnabled)
+	suite.False(config.AIProviderKeyConfigured)
+
+	suite.T().Setenv("AI_ENABLED", "true")
+	suite.True(getConfig().AIEnabled)
+
+	_, err := suite.conn.Exec(suite.suiteCtx,
+		`INSERT INTO ai_provider_key (course_phase_id, encrypted_key, key_suffix, set_by) VALUES ($1, '\x01'::bytea, 'abcd', 'Lecturer')`,
+		coursePhaseID)
+	suite.Require().NoError(err)
+	suite.True(getConfig().AIProviderKeyConfigured)
+}
+
 func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigInvalidID() {
 	req, _ := http.NewRequest("GET", "/api/course_phase/invalid-uuid/config", nil)
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+}
+
+func (suite *CoursePhaseConfigRouterTestSuite) TestPutCoursePhaseConfigRejectsTooLongTutorDisplayName() {
+	body := fmt.Sprintf(`{"tutorDisplayName": %q}`, strings.Repeat("a", 51))
+	req, _ := http.NewRequest("PUT", fmt.Sprintf("/api/course_phase/%s/config", uuid.New()), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
 	resp := httptest.NewRecorder()
 
 	suite.router.ServeHTTP(resp, req)
@@ -198,11 +239,13 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetIncompleteReminderRecipien
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TestGetIncompleteReminderRecipientsSuccess() {
-	oldGetEvaluationReminderRecipientsFn := getEvaluationReminderRecipientsFn
-	suite.T().Cleanup(func() { getEvaluationReminderRecipientsFn = oldGetEvaluationReminderRecipientsFn })
+	oldGetEvaluationReminderRecipients := suite.coursePhaseConfigService.getEvaluationReminderRecipients
+	suite.T().Cleanup(func() {
+		suite.coursePhaseConfigService.getEvaluationReminderRecipients = oldGetEvaluationReminderRecipients
+	})
 
 	deadline := time.Now().Add(-1 * time.Hour)
-	getEvaluationReminderRecipientsFn = func(
+	suite.coursePhaseConfigService.getEvaluationReminderRecipients = func(
 		ctx context.Context,
 		authHeader string,
 		coursePhaseID uuid.UUID,
@@ -237,10 +280,12 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetIncompleteReminderRecipien
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TestGetIncompleteReminderRecipientsDisabled() {
-	oldGetEvaluationReminderRecipientsFn := getEvaluationReminderRecipientsFn
-	suite.T().Cleanup(func() { getEvaluationReminderRecipientsFn = oldGetEvaluationReminderRecipientsFn })
+	oldGetEvaluationReminderRecipients := suite.coursePhaseConfigService.getEvaluationReminderRecipients
+	suite.T().Cleanup(func() {
+		suite.coursePhaseConfigService.getEvaluationReminderRecipients = oldGetEvaluationReminderRecipients
+	})
 
-	getEvaluationReminderRecipientsFn = func(
+	suite.coursePhaseConfigService.getEvaluationReminderRecipients = func(
 		ctx context.Context,
 		authHeader string,
 		coursePhaseID uuid.UUID,
@@ -269,11 +314,13 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetIncompleteReminderRecipien
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TestGetIncompleteReminderRecipientsDeadlineNotPassed() {
-	oldGetEvaluationReminderRecipientsFn := getEvaluationReminderRecipientsFn
-	suite.T().Cleanup(func() { getEvaluationReminderRecipientsFn = oldGetEvaluationReminderRecipientsFn })
+	oldGetEvaluationReminderRecipients := suite.coursePhaseConfigService.getEvaluationReminderRecipients
+	suite.T().Cleanup(func() {
+		suite.coursePhaseConfigService.getEvaluationReminderRecipients = oldGetEvaluationReminderRecipients
+	})
 
 	deadline := time.Now().Add(2 * time.Hour)
-	getEvaluationReminderRecipientsFn = func(
+	suite.coursePhaseConfigService.getEvaluationReminderRecipients = func(
 		ctx context.Context,
 		authHeader string,
 		coursePhaseID uuid.UUID,
@@ -324,11 +371,13 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestSendEvaluationReminderInvalid
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TestSendEvaluationReminderSuccess() {
-	oldFn := sendEvaluationReminderManualTriggerFn
-	suite.T().Cleanup(func() { sendEvaluationReminderManualTriggerFn = oldFn })
+	oldSendEvaluationReminderManualTrigger := suite.coursePhaseConfigService.sendEvaluationReminderManualTrigger
+	suite.T().Cleanup(func() {
+		suite.coursePhaseConfigService.sendEvaluationReminderManualTrigger = oldSendEvaluationReminderManualTrigger
+	})
 
 	fixedNow := time.Date(2026, time.January, 12, 10, 0, 0, 0, time.UTC)
-	sendEvaluationReminderManualTriggerFn = func(
+	suite.coursePhaseConfigService.sendEvaluationReminderManualTrigger = func(
 		ctx context.Context,
 		authHeader string,
 		coursePhaseID uuid.UUID,
@@ -358,7 +407,35 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestSendEvaluationReminderSuccess
 	assert.Contains(suite.T(), resp.Body.String(), "alice@example.com")
 }
 
-func (suite *CoursePhaseConfigRouterTestSuite) TestReleaseResults() {
+func (suite *CoursePhaseConfigRouterTestSuite) TestGetEvaluationReminderStatus() {
+	sentAt := time.Date(2026, time.January, 12, 10, 0, 0, 0, time.UTC)
+	err := suite.coursePhaseConfigService.queries.UpsertEvaluationReminderLastSentAt(suite.suiteCtx, db.UpsertEvaluationReminderLastSentAtParams{
+		CoursePhaseID:  suite.testCoursePhaseID,
+		EvaluationType: db.AssessmentTypePeer,
+		LastSentAt:     pgtype.Timestamptz{Time: sentAt, Valid: true},
+	})
+	suite.Require().NoError(err)
+
+	req, _ := http.NewRequest("GET", fmt.Sprintf("/api/course_phase/%s/config/reminders", suite.testCoursePhaseID.String()), nil)
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+
+	var status coursePhaseConfigDTO.EvaluationReminderStatus
+	suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &status))
+	assert.Len(suite.T(), status.LastSentAtByType, 1)
+	assert.True(suite.T(), sentAt.Equal(status.LastSentAtByType[assessmentType.Peer]))
+}
+
+func (suite *CoursePhaseConfigRouterTestSuite) stubCoreCoursePhase(err error) {
+	oldGetCoreCoursePhaseFn := getCoreCoursePhaseFn
+	suite.T().Cleanup(func() { getCoreCoursePhaseFn = oldGetCoreCoursePhaseFn })
+	getCoreCoursePhaseFn = func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (coreCoursePhaseResponse, error) {
+		return coreCoursePhaseResponse{ID: coursePhaseID, RestrictedData: map[string]any{}}, err
+	}
+}
+
+func (suite *CoursePhaseConfigRouterTestSuite) releaseResults() (*httptest.ResponseRecorder, uuid.UUID) {
 	testID := uuid.New()
 	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
 	_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
@@ -368,11 +445,37 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestReleaseResults() {
 
 	req, _ := http.NewRequest("POST", fmt.Sprintf("/api/course_phase/%s/config/release", testID.String()), nil)
 	resp := httptest.NewRecorder()
-
 	suite.router.ServeHTTP(resp, req)
+	return resp, testID
+}
+
+func (suite *CoursePhaseConfigRouterTestSuite) TestReleaseResults() {
+	suite.stubCoreCoursePhase(nil)
+
+	resp, testID := suite.releaseResults()
 	assert.Equal(suite.T(), http.StatusOK, resp.Code)
 
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	var response coursePhaseConfigDTO.ReleaseResultsResponse
+	assert.NoError(suite.T(), json.Unmarshal(resp.Body.Bytes(), &response))
+	assert.Nil(suite.T(), response.MailReport)
+	assert.Empty(suite.T(), response.MailError)
+
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
+	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), config.ResultsReleased)
+}
+
+func (suite *CoursePhaseConfigRouterTestSuite) TestReleaseResultsSucceedsWhenMailFails() {
+	suite.stubCoreCoursePhase(fmt.Errorf("core unavailable"))
+
+	resp, testID := suite.releaseResults()
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+
+	var response coursePhaseConfigDTO.ReleaseResultsResponse
+	assert.NoError(suite.T(), json.Unmarshal(resp.Body.Bytes(), &response))
+	assert.NotEmpty(suite.T(), response.MailError)
+
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), config.ResultsReleased)
 }
@@ -399,7 +502,7 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestUnreleaseResults() {
 	suite.router.ServeHTTP(resp, req)
 	assert.Equal(suite.T(), http.StatusOK, resp.Code)
 
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.False(suite.T(), config.ResultsReleased)
 }

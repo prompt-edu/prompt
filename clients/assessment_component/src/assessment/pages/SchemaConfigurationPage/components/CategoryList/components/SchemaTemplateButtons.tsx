@@ -1,10 +1,18 @@
-import { Button, useToast } from '@tumaet/prompt-ui-components'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  useToast,
+} from '@tumaet/prompt-ui-components'
 import { Download, Upload } from 'lucide-react'
 import { useRef } from 'react'
 
 import type { AssessmentType } from '../../../../../interfaces/assessmentType'
 import type { CategoryWithCompetencies } from '../../../../../interfaces/category'
-import { triggerTextDownload } from '../../../../../network/queries/exportStudentAssessment'
+import { useDownloadReportPdf } from '../../../../hooks/useDownloadReportPdf'
+import { triggerTextDownload } from '../../../../utils/triggerTextDownload'
 import {
   type AssessmentSchemaTemplate,
   buildAssessmentSchemaTemplate,
@@ -43,6 +51,8 @@ export const SchemaTemplateButtons = ({
     assessmentSchemaID,
     assessmentType,
   )
+
+  const { downloadPdf, isDownloading } = useDownloadReportPdf()
 
   const handleExport = () => {
     const template = buildAssessmentSchemaTemplate(categories, {
@@ -124,10 +134,22 @@ export const SchemaTemplateButtons = ({
         className='hidden'
         onChange={handleFileSelected}
       />
-      <Button variant='outline' size='sm' onClick={handleExport} disabled={categories.length === 0}>
-        <Download className='mr-2 h-4 w-4' />
-        Export
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant='outline' size='sm' disabled={categories.length === 0 || isDownloading}>
+            <Download className='mr-2 h-4 w-4' />
+            Export
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align='end'>
+          <DropdownMenuItem
+            onSelect={() => downloadPdf(`${toFilenameSlug(schemaName)}-template.pdf`)}
+          >
+            PDF
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={handleExport}>JSON</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button
         variant='outline'
         size='sm'

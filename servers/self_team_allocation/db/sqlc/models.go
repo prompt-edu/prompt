@@ -21,22 +21,30 @@ type Assignment struct {
 }
 
 type Team struct {
-	ID            uuid.UUID        `json:"id"`
-	Name          string           `json:"name"`
-	CoursePhaseID uuid.UUID        `json:"course_phase_id"`
-	CreatedAt     pgtype.Timestamp `json:"created_at"`
+	ID                             uuid.UUID        `json:"id"`
+	Name                           string           `json:"name"`
+	CoursePhaseID                  uuid.UUID        `json:"course_phase_id"`
+	CreatedAt                      pgtype.Timestamp `json:"created_at"`
+	CreatedByCourseParticipationID pgtype.UUID      `json:"created_by_course_participation_id"`
 }
 
 type Timeframe struct {
-	CoursePhaseID uuid.UUID        `json:"course_phase_id"`
-	Starttime     pgtype.Timestamp `json:"starttime"`
-	Endtime       pgtype.Timestamp `json:"endtime"`
+	CoursePhaseID uuid.UUID          `json:"course_phase_id"`
+	Starttime     pgtype.Timestamptz `json:"starttime"`
+	Endtime       pgtype.Timestamptz `json:"endtime"`
 }
 
 type Tutor struct {
-	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
-	CourseParticipationID uuid.UUID `json:"course_participation_id"`
-	FirstName             string    `json:"first_name"`
-	LastName              string    `json:"last_name"`
-	TeamID                uuid.UUID `json:"team_id"`
+	CoursePhaseID         uuid.UUID   `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID   `json:"course_participation_id"`
+	FirstName             string      `json:"first_name"`
+	LastName              string      `json:"last_name"`
+	TeamID                uuid.UUID   `json:"team_id"`
+	UniversityLogin       pgtype.Text `json:"university_login"`
+}
+
+type TutorWithLogin struct {
+	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
+	UniversityLogin pgtype.Text `json:"university_login"`
+	TeamID          uuid.UUID   `json:"team_id"`
 }

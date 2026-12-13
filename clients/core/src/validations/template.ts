@@ -1,16 +1,11 @@
 import * as z from 'zod'
+import { courseIdentifierPart } from './courseIdentifier'
 
 export const templateFormSchema = z.object({
-  name: z
-    .string()
-    .min(1, 'Course name is required')
-    .refine((val) => !val.includes('-'), 'Course name cannot contain a "-" character'),
+  name: courseIdentifierPart('Course name'),
   courseType: z.string().min(1, 'Course type is required'),
   ects: z.number().min(0, 'ECTS must be a positive number'),
-  semesterTag: z
-    .string()
-    .min(1, 'Semester tag is required')
-    .refine((val) => !val.includes('-'), 'Semester tag cannot contain a "-" character'),
+  semesterTag: courseIdentifierPart('Semester tag'),
   shortDescription: z
     .string()
     .min(1, 'Short description is required')
@@ -20,6 +15,7 @@ export const templateFormSchema = z.object({
     .max(5000, 'Long description cannot exceed 5000 characters')
     .optional()
     .or(z.literal('')),
+  orgID: z.string().optional(),
 })
 
 export type TemplateFormValues = z.infer<typeof templateFormSchema>

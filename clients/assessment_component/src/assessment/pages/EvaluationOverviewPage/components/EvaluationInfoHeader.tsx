@@ -4,15 +4,18 @@ import { AlertCircle, ArrowRight, Calendar, CheckCircle2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { useGetCoursePhaseConfig } from '../../hooks/useGetCoursePhaseConfig'
+import { getTutorLabel } from '../../hooks/useTutorLabel'
 
 interface EvaluationInfoHeaderProps {
   allEvaluationsCompleted: boolean
   resultsLink?: string
+  isStudent: boolean
 }
 
 export const EvaluationInfoHeader = ({
   allEvaluationsCompleted,
   resultsLink,
+  isStudent,
 }: EvaluationInfoHeaderProps) => {
   const navigate = useNavigate()
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
@@ -29,21 +32,28 @@ export const EvaluationInfoHeader = ({
     !selfEvaluationStarted || (coursePhaseConfig?.peerEvaluationEnabled && !peerEvaluationStarted)
 
   const resultsReleased = coursePhaseConfig?.resultsReleased ?? false
+  const assessmentEnabled = coursePhaseConfig?.assessmentEnabled ?? true
 
   const gradeSuggestionVisible = coursePhaseConfig?.gradeSuggestionVisible ?? true
   const actionItemsVisible = coursePhaseConfig?.actionItemsVisible ?? true
   const bothVisible = gradeSuggestionVisible && actionItemsVisible
 
   const getResultsAvailableText = () => {
+    if (!assessmentEnabled) {
+      return (
+        'Your evaluation results have been released. ' +
+        'You can review your own self-evaluation and the averaged feedback from your peers below.'
+      )
+    }
     if (bothVisible) {
       return (
         'Assessment results have been released and are now available. ' +
-        'You can view your action items and grade suggestions below to understand areas for improvement.'
+        'You can view your grade suggestion, general remarks, and action items below to understand areas for improvement.'
       )
     } else if (gradeSuggestionVisible) {
       return (
         'Assessment results have been released and are now available. ' +
-        'You can view your grade suggestion below to understand your performance.'
+        'You can view your grade suggestion and general remarks below to understand your performance.'
       )
     } else if (actionItemsVisible) {
       return (
@@ -53,7 +63,7 @@ export const EvaluationInfoHeader = ({
     }
     return (
       'Assessment results have been released and are now available. ' +
-      'You will receive further information about your assessment from your tutor / instructor.'
+      `You will receive further information about your assessment from your ${getTutorLabel(coursePhaseConfig).text} / instructor.`
     )
   }
 
@@ -75,7 +85,9 @@ export const EvaluationInfoHeader = ({
           <div className='flex-1'>
             <h2 className='text-base font-semibold mb-1'>
               {resultsReleased
-                ? 'Assessment Results Released'
+                ? assessmentEnabled
+                  ? 'Assessment Results Released'
+                  : 'Evaluation Results Released'
                 : allEvaluationsCompleted
                   ? 'All Evaluations Completed!'
                   : evaluationsNotStarted
@@ -83,21 +95,7 @@ export const EvaluationInfoHeader = ({
                     : 'Instructions'}
             </h2>
             {resultsReleased ? (
-              <>
-                <p className='text-sm text-muted-foreground'>{getResultsAvailableText()}</p>
-                {resultsLink && (
-                  <div className='mt-3'>
-                    <Button
-                      variant='outline'
-                      onClick={() => navigate(resultsLink)}
-                      className='gap-2'
-                    >
-                      Go to your results
-                      <ArrowRight className='h-4 w-4' />
-                    </Button>
-                  </div>
-                )}
-              </>
+              <p className='text-sm text-muted-foreground'>{getResultsAvailableText()}</p>
             ) : allEvaluationsCompleted ? (
               <p className='text-sm text-muted-foreground'>
                 Congratulations! You have successfully completed all required evaluations. Your
@@ -140,6 +138,14 @@ export const EvaluationInfoHeader = ({
                 <p className='text-sm text-muted-foreground'>
                   Please complete your assigned evaluations before the specified deadlines.
                 </p>
+              </div>
+            )}
+            {resultsLink && (resultsReleased || !isStudent) && (
+              <div className='mt-3'>
+                <Button variant='outline' onClick={() => navigate(resultsLink)} className='gap-2'>
+                  {isStudent ? 'Go to your results' : 'Preview student results'}
+                  <ArrowRight className='h-4 w-4' />
+                </Button>
               </div>
             )}
           </div>

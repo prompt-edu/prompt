@@ -1,11 +1,23 @@
 basePath: /team-allocation/api
 definitions:
+  allocationDTO.Allocation:
+    properties:
+      teamAllocation:
+        type: string
+    type: object
   allocationDTO.AllocationWithParticipation:
     properties:
       courseParticipationID:
         type: string
       teamAllocation:
         type: string
+    type: object
+  allocationDTO.UpdateAllocationRequest:
+    properties:
+      teamID:
+        type: string
+    required:
+    - teamID
     type: object
   db.SkillLevel:
     enum:
@@ -23,6 +35,10 @@ definitions:
     - SkillLevelVeryGood
   promptTypes.Person:
     properties:
+      email:
+        description: Email is the person's contact email address. It is empty when
+          the source does not provide it.
+        type: string
       firstName:
         description: FirstName stores the first name as provided during initial application
           or profile updates.
@@ -35,6 +51,11 @@ definitions:
       lastName:
         description: LastName stores the last name as provided during initial application
           or profile updates.
+        type: string
+      universityLogin:
+        description: |-
+          UniversityLogin is the person's username for university systems and services.
+          It is empty when the source does not provide it.
         type: string
     type: object
   promptTypes.Team:
@@ -198,22 +219,40 @@ definitions:
     type: object
   teamDTO.StudentNameUpdateRequest:
     properties:
-      coursePhaseID:
-        type: string
       studentNamesPerID:
         additionalProperties:
           $ref: '#/definitions/teamDTO.StudentName'
         type: object
     type: object
-  teamDTO.Tutor:
+  teamDTO.TeamTutor:
     properties:
       courseParticipationID:
-        type: string
-      coursePhaseID:
         type: string
       firstName:
         type: string
       lastName:
+        type: string
+      universityLogin:
+        type: string
+    type: object
+  teamDTO.Tutor:
+    properties:
+      courseParticipationID:
+        type: string
+      firstName:
+        type: string
+      lastName:
+        type: string
+      teamIDs:
+        items:
+          type: string
+        type: array
+      universityLogin:
+        type: string
+    type: object
+  teamDTO.TutorAssignment:
+    properties:
+      id:
         type: string
       teamID:
         type: string
@@ -224,13 +263,6 @@ definitions:
     properties:
       newTeamName:
         type: string
-    type: object
-  teamDTO.UpdateTutorTeamRequest:
-    properties:
-      teamID:
-        type: string
-    required:
-    - teamID
     type: object
   teaseDTO.Allocation:
     properties:
@@ -318,6 +350,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -330,6 +368,60 @@ paths:
       tags:
       - allocation
   /course_phase/{coursePhaseID}/allocation/{courseParticipationID}:
+    delete:
+      description: Remove the team allocation of a course participation. Only lecturers
+        and admins may change allocations; tutors have read access only.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Course Participation UUID
+        in: path
+        name: courseParticipationID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: Remove a participant's team allocation
+      tags:
+      - allocation
     get:
       description: Get the team allocation for a specific course participation
       parameters:
@@ -347,9 +439,9 @@ paths:
       - application/json
       responses:
         "200":
-          description: Assigned team UUID
+          description: OK
           schema:
-            type: string
+            $ref: '#/definitions/allocationDTO.Allocation'
         "400":
           description: Bad Request
           schema:
@@ -377,6 +469,76 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: Get allocation by course participation ID
+      tags:
+      - allocation
+    put:
+      consumes:
+      - application/json
+      description: Assign a course participation to a team. Only lecturers and admins
+        may change allocations; tutors have read access only.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Course Participation UUID
+        in: path
+        name: courseParticipationID
+        required: true
+        type: string
+      - description: Target team
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/allocationDTO.UpdateAllocationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/allocationDTO.Allocation'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: Assign a participant to a team
       tags:
       - allocation
   /course_phase/{coursePhaseID}/skill:
@@ -767,6 +929,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -938,6 +1106,123 @@ paths:
       summary: Update team
       tags:
       - team
+  /course_phase/{coursePhaseID}/team/{teamID}/tutors:
+    post:
+      consumes:
+      - application/json
+      description: 'Add one tutor to one team of the course phase. The tutor is identified
+        by their university login, which is required: a tutor who already exists in
+        the phase keeps their id and leads the team in addition to their other teams.
+        Answers 200 instead of 201 when the tutor already leads the team.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Team UUID
+        in: path
+        name: teamID
+        required: true
+        type: string
+      - description: Tutor to add
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/teamDTO.TeamTutor'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/promptTypes.Person'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/promptTypes.Person'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: Add a tutor to a team
+      tags:
+      - team
+  /course_phase/{coursePhaseID}/team/{teamID}/tutors/{tutorID}:
+    delete:
+      description: 'Remove one tutor from one team of the course phase. A tutor removed
+        from their last team is no longer a tutor of the phase, and the id kept for
+        their login is dropped: a later add can store them under another id, which
+        no longer matches their tutor evaluations. Confirm with the user before removing
+        a tutor''s last team, and move a tutor by adding the new team before removing
+        the old one.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Team UUID
+        in: path
+        name: teamID
+        required: true
+        type: string
+      - description: Tutor UUID
+        in: path
+        name: tutorID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: Remove a tutor from a team
+      tags:
+      - team
   /course_phase/{coursePhaseID}/team/student-names:
     post:
       consumes:
@@ -978,10 +1263,54 @@ paths:
       tags:
       - team
   /course_phase/{coursePhaseID}/team/tutors:
+    get:
+      description: List every team each tutor of the course phase leads, one entry
+        per tutor and team, with the tutor's id and university login (empty for a
+        tutor stored without one).
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/teamDTO.TutorAssignment'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: List tutor assignments
+      tags:
+      - team
     post:
       consumes:
       - application/json
-      description: Import tutors for teams in a course phase
+      description: 'Set the teams of each listed tutor. A tutor is identified by their
+        university login, which is required: their previous assignments in the phase
+        are replaced, and an existing tutor keeps their id.'
       parameters:
       - description: Course Phase UUID
         in: path
@@ -1007,12 +1336,6 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "409":
-          description: Conflict
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -1024,36 +1347,31 @@ paths:
       summary: Import tutors
       tags:
       - team
-  /course_phase/{coursePhaseID}/team/tutors/{universityLogin}:
-    put:
-      consumes:
-      - application/json
-      description: Reassign a tutor to a different team by their university login
+  /course_phase/{coursePhaseID}/team/tutors/me:
+    get:
+      description: Get the tutor that the caller's university login belongs to in
+        this course phase, so other phases can match the caller to a team's tutors
       parameters:
       - description: Course Phase UUID
         in: path
         name: coursePhaseID
         required: true
         type: string
-      - description: Tutor university login (trimmed and lowercased; used as a lookup
-          key, not format-validated)
-        in: path
-        name: universityLogin
-        required: true
-        type: string
-      - description: New team ID
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/teamDTO.UpdateTutorTeamRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/promptTypes.Person'
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
           schema:
             additionalProperties:
               type: string
@@ -1072,7 +1390,7 @@ paths:
             type: object
       security:
       - ApiKeyAuth: []
-      summary: Update tutor team assignment
+      summary: Get the caller's tutor record
       tags:
       - team
   /tease/course_phase/{coursePhaseID}/save:

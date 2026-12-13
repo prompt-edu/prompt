@@ -1,11 +1,12 @@
 import { useCourseStore } from '@tumaet/prompt-shared-state'
-import { ManagementPageHeader } from '@tumaet/prompt-ui-components'
+import { getStudentName } from '@tumaet/prompt-ui-components'
 import { useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { AssessmentType } from '../../interfaces/assessmentType'
 
 import { useStudentEvaluationStore } from '../../zustand/useStudentEvaluationStore'
+import { EvaluationHeader } from '../components/EvaluationHeader'
 import { useGetAllTeams } from '../hooks/useGetAllTeams'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { useGetEvaluationCategoriesWithCompetencies } from '../hooks/useGetEvaluationCategoriesWithCompetencies'
@@ -41,7 +42,7 @@ export const TutorEvaluationPage = () => {
 
   const tutor = teams.flatMap((team) => team.tutors).find((t) => t.id === courseParticipationID)
 
-  const tutorName = tutor ? `${tutor.firstName} ${tutor.lastName}` : undefined
+  const tutorName = tutor ? getStudentName(tutor) : undefined
 
   useEffect(() => {
     if (tutorName) {
@@ -51,7 +52,7 @@ export const TutorEvaluationPage = () => {
 
   return (
     <div className='flex flex-col gap-4'>
-      <ManagementPageHeader>Evaluation for {tutorName}</ManagementPageHeader>
+      <EvaluationHeader>Evaluation for {tutorName}</EvaluationHeader>
 
       <p className='text-sm text-gray-600 dark:text-gray-400'>
         Please fill out the evaluation below to assess the performance and contributions of{' '}

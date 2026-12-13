@@ -5,16 +5,32 @@ paths:
 
 # prompt-sdk API Catalog
 
-Go SDK shared across all microservices (source: `../Prompt-SDK/`). Always prefer these over custom
-implementations.
+Go SDK shared across all microservices (source: `github.com/prompt-edu/prompt-sdk`). Always prefer
+these over custom implementations.
 
 ```go
-import promptSDK "github.com/ls1intum/prompt-sdk"
-import "github.com/ls1intum/prompt-sdk/promptTypes"
+import promptSDK "github.com/prompt-edu/prompt-sdk"
+import "github.com/prompt-edu/prompt-sdk/promptTypes"
+import sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 ```
+
+## Service startup
+
+- `Bootstrap(ServiceOptions) error`: **phase services start through this**; runs Sentry,
+  migrations, the pgx pool, gin with Sentry + CORS + audit, the `/api` and
+  `/course_phase/:coursePhaseID` groups, `InitPhaseKeycloak`, the `/info` endpoint, and graceful
+  shutdown. `main.go` passes `ServiceName`, `BasePath`, `DBEnvPrefix`, `DefaultDBPort`,
+  `SentryDSNEnv`, `DefaultAddress`, `Capabilities` (audit is added) and a
+  `RegisterRoutes(api, coursePhase, conn)` callback. Never hand-roll this sequence.
+- `sdkUtils.GetDatabaseURLForPrefix(envPrefix, defaultPort)`: per-phase `DB_HOST_<PREFIX>` /
+  `DB_PORT_<PREFIX>` URL; `sdkUtils.GetDatabaseURL()` for the generic `DB_HOST` / `DB_PORT` (core).
+- `sdkUtils.SanitizeDatabaseURL(input)`: masks the password of any PostgreSQL URL before logging.
 
 ## Middleware & Auth
 
+- `InitPhaseKeycloak() error`: reads `KEYCLOAK_HOST`, `KEYCLOAK_REALM_NAME`, and
+  `SERVER_CORE_HOST` and calls `InitAuthenticationMiddleware`. `Bootstrap` calls it; a service
+  with its own startup sequence calls it directly. Never hand-roll an `initKeycloak()`.
 - `InitAuthenticationMiddleware(KeycloakURL, Realm, CoreURL string) error` — call once in `main.go`.
 - `AuthenticationMiddleware(allowedRoles ...string) gin.HandlerFunc` — route protection factory.
 - `CORSMiddleware(clientHost string) gin.HandlerFunc`.
@@ -25,15 +41,54 @@ import "github.com/ls1intum/prompt-sdk/promptTypes"
 ## Data fetching (inter-service)
 
 - `FetchJSON(url, authHeader string) ([]byte, error)`
+- `sdkUtils.SendCoreRequest(ctx, method, authHeader string, body io.Reader, url string)` — raw
+  request against core when `FetchJSON` is not enough; pair with `sdkUtils.GetCoreUrl()`
 - `FetchAndMergeParticipationsWithResolutions(coreURL, authHeader, coursePhaseID)`
 - `FetchAndMergeCourseParticipationWithResolution(coreURL, authHeader, coursePhaseID, courseParticipationID)`
 - `FetchAndMergeCoursePhaseWithResolution(coreURL, authHeader, coursePhaseID)`
 - `ResolveParticipation`, `ResolveCoursePhaseData`, `ResolveAllParticipations`
 
+## AI server (`ai` subpackage)
+
+The contract between a phase service and the AI server (`servers/ai`). Never set the `X-Prompt-*`
+headers or post AI events by hand.
+
+- `ai.NewClientFromEnv(serviceName) *ai.Client`: from `AI_ENABLED`, `SERVER_AI_HOST` and
+  `AI_SERVICE_KEY`; nil while AI is off or misconfigured, so hide every AI surface on nil and while
+  `client.Healthy(ctx)` is false
+- `ai.Call{ProviderKey, Feature, Template, TemplateVersion, Subjects}`: the phase's Logos key, the
+  feature as `<service>.<feature>`, and the course participations the call is about
+- `client.ChatCompletion(ctx, coursePhaseID, authHeader, call, body)`: the answer comes back unread
+  for a stream pass-through; `ai.CallID(response.Header)` names the recorded call
+- `client.PostEvent(ctx, coursePhaseID, callID, authHeader, ai.EventRequest{...})`: `shown`,
+  `accepted`, `edited` (needs `EditDistance`), `rejected`, with `TargetID`
+- `client.Transport` and `client.BaseURL` for a stock OpenAI client, `client.SetHeaders` for an
+  `httputil.ReverseProxy`. The AI server reads the same header constants, `ai.ValidLabel`,
+  `ai.ValidProviderKey` and `ai.MaxSubjects`
+
 ## Utilities
 
 - `GetEnv(key, defaultValue string) string`
 - `DeferDBRollback(tx pgx.Tx, ctx context.Context)`
+- `sdkUtils.GetCoreUrl() string` — core base URL from `SERVER_CORE_HOST`
+- `sdkUtils.RunMigrations(databaseURL, migrationPath string) error` — startup migrations
+- `sdkUtils.InitSentry(dsn string) error`
+- `sdkUtils.HandleError(c *gin.Context, statusCode int, err error)`: writes the shared
+  `sdkUtils.ErrorResponse` body. It does not log, so log where the error is handled
+
+## Test helpers (`testutils` subpackage)
+
+Import as `sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"`. Never fork these into a
+service-local `testutils` package.
+
+- `SetupTestDBWithMigrations(ctx, migrationsDir, queryFactory, seedPaths...)`: testcontainers
+  Postgres built from the service's real migrations, then loaded with data-only seeds:
+  `sdkTestUtils.SetupTestDBWithMigrations(ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/x.sql")`.
+  Seeds in `database_dumps/` hold data only (`INSERT`, or an `UPDATE` that pins a row a migration
+  creates), never DDL.
+- `SetupTestDB(ctx, sqlDumpPath, queryFactory)` loads one file with schema and data. Use it only for
+  tests that apply a migration by hand on top of an older schema (e.g. `timeframe/migration_test.go`).
+- `MockPermissionMiddleware(authRoles ...string) gin.HandlerFunc`, `MockAuthMiddleware(...)`
 
 ## Validation (`utils` subpackage)
 

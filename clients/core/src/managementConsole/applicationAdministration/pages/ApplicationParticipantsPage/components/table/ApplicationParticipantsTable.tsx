@@ -1,14 +1,20 @@
 import { getApplicationCsvExportSettings } from '@core/managementConsole/applicationAdministration/utils/applicationCsvExportSettings'
 import { useApplicationStore } from '@core/managementConsole/applicationAdministration/zustand/useApplicationStore'
-import { getApplicationAssessment } from '@core/network/queries/applicationAssessment'
-import { getApplicationForm } from '@core/network/queries/applicationForm'
-import { useQueryClient } from '@tanstack/react-query'
-import type { ColumnDef } from '@tanstack/react-table'
+import { coreApi } from '@core/network/api'
+import { coreCache, coreKeys } from '@core/network/cache'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { PassStatus, useUpdateCoursePhaseParticipationBatch } from '@tumaet/prompt-shared-state'
-import { PromptTableURL, type TableFilter, useToast } from '@tumaet/prompt-ui-components'
-import { type ReactNode, useCallback, useMemo, useRef } from 'react'
+import {
+  type PromptTableColumnDef,
+  PromptTableURL,
+  type TableFilter,
+  useToast,
+} from '@tumaet/prompt-ui-components'
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { parseProfilePictureSettings } from '../../../../utils/profilePictureSettings'
 import { useDeleteApplications } from '../../hooks/useDeleteApplications'
+import { useSendStatusMail } from '../../hooks/useSendStatusMail'
 import { downloadApplications } from '../../utils/downloadApplications'
 import { getApplicationActions } from './applicationActions'
 import { getApplicationColumns } from './applicationColumns'
@@ -54,17 +60,45 @@ export const ApplicationParticipantsTable = ({ phaseId }: { phaseId: string }): 
   const { participations, additionalScores, coursePhase } = useApplicationStore()
   const { mutate: deleteApplications } = useDeleteApplications()
   const navigate = useNavigate()
-  const tableContainerRef = useRef<HTMLDivElement | null>(null)
   const { toast } = useToast()
 
+  const { data: exportedAnswers, isError: exportedAnswersError } = useQuery({
+    queryKey: coreKeys.applications.exportedAnswers(phaseId),
+    queryFn: () => coreApi.applications.exportedAnswers(phaseId),
+  })
+
+  useEffect(() => {
+    if (exportedAnswersError) {
+      toast({
+        title: 'Could not load exported application answers.',
+        description: 'The participants table is shown without the exported question columns.',
+        variant: 'destructive',
+      })
+    }
+  }, [exportedAnswersError, toast])
+
+  const exportedColumns = useMemo(() => exportedAnswers?.columns ?? [], [exportedAnswers])
+
+  const exportedAnswersByParticipation = useMemo(() => {
+    const byParticipation = new Map<string, Map<string, string>>()
+    for (const participation of exportedAnswers?.answers ?? []) {
+      byParticipation.set(
+        participation.courseParticipationID,
+        new Map(participation.answers.map((answer) => [answer.questionID, answer.answer])),
+      )
+    }
+    return byParticipation
+  }, [exportedAnswers])
+
   const data = useMemo(
-    () => buildApplicationRows(participations, additionalScores),
-    [participations, additionalScores],
+    () => buildApplicationRows(participations, additionalScores, exportedAnswersByParticipation),
+    [participations, additionalScores, exportedAnswersByParticipation],
   )
 
-  const columns: ColumnDef<ApplicationRow>[] = useMemo(
-    () => getApplicationColumns(additionalScores),
-    [additionalScores],
+  const { hideUntilAccepted } = parseProfilePictureSettings(coursePhase?.restrictedData)
+  const columns: PromptTableColumnDef<ApplicationRow>[] = useMemo(
+    () => getApplicationColumns(additionalScores, exportedColumns, hideUntilAccepted),
+    [additionalScores, exportedColumns, hideUntilAccepted],
   )
 
   const studyPrograms = useMemo(
@@ -80,43 +114,33 @@ export const ApplicationParticipantsTable = ({ phaseId }: { phaseId: string }): 
     [additionalScores, studyPrograms],
   )
 
-  const getVisibleApplicationIds = useCallback(() => {
-    const idsFromVisibleRows = Array.from(
-      tableContainerRef.current?.querySelectorAll('[data-application-participation-id]') ?? [],
-    )
-      .map((element) => element.getAttribute('data-application-participation-id') ?? '')
-      .filter((id, index, ids) => Boolean(id) && ids.indexOf(id) === index)
-
-    if (idsFromVisibleRows.length > 0) {
-      return idsFromVisibleRows
-    }
-
-    return data.map((row) => row.courseParticipationID)
-  }, [data])
-
+  // orderedRows is the table as the user sees it, so the details page steps through that order.
+  // The row action has no table order; the details page then falls back to all applications.
   const viewApplication = useCallback(
-    (row: ApplicationRow) => {
+    (row: ApplicationRow, orderedRows?: ApplicationRow[]) => {
       navigate(
         `/management/course/${courseId}/${phaseId}/participants/${row.courseParticipationID}`,
         {
           state: {
-            filteredApplicationIds: getVisibleApplicationIds(),
+            tableSearch: window.location.search,
+            filteredApplicationIds: orderedRows?.map((r) => r.courseParticipationID),
           },
         },
       )
     },
-    [navigate, courseId, phaseId, getVisibleApplicationIds],
+    [navigate, courseId, phaseId],
   )
 
   const queryClient = useQueryClient()
   const { mutate: updateBatch } = useUpdateCoursePhaseParticipationBatch()
+  const { mutate: sendStatusMail } = useSendStatusMail()
 
   const exportApplications = useCallback(
     async (rows: ApplicationRow[]) => {
       try {
         const applicationForm = await queryClient.fetchQuery({
-          queryKey: ['application_form', phaseId],
-          queryFn: () => getApplicationForm(phaseId),
+          queryKey: coreKeys.applications.form(phaseId),
+          queryFn: () => coreApi.applications.form(phaseId),
         })
 
         const applicationResults = await fetchWithConcurrencyLimit(
@@ -124,8 +148,8 @@ export const ApplicationParticipantsTable = ({ phaseId }: { phaseId: string }): 
           APPLICATION_EXPORT_CONCURRENCY,
           (row) =>
             queryClient.fetchQuery({
-              queryKey: ['application', phaseId, row.courseParticipationID],
-              queryFn: () => getApplicationAssessment(phaseId, row.courseParticipationID),
+              queryKey: coreKeys.applications.ofParticipant(phaseId, row.courseParticipationID),
+              queryFn: () => coreApi.applications.ofParticipant(phaseId, row.courseParticipationID),
             }),
         )
 
@@ -183,30 +207,44 @@ export const ApplicationParticipantsTable = ({ phaseId }: { phaseId: string }): 
         })),
         {
           onSuccess: () => {
-            queryClient.invalidateQueries({
-              queryKey: ['application_participations', 'students', phaseId],
-            })
+            coreCache.applicationParticipantsChanged(queryClient, phaseId)
           },
         },
       )
     }
+    const sendMail = (status: PassStatus, rows: ApplicationRow[]) => {
+      if (rows.length === 0) return
+
+      sendStatusMail({
+        status,
+        recipientCourseParticipationIDs: rows.map((r) => r.courseParticipationID),
+      })
+    }
     return getApplicationActions(deleteApplications, viewApplication, {
       setPassed: (r) => setStatus(PassStatus.PASSED, r),
       setFailed: (r) => setStatus(PassStatus.FAILED, r),
+      sendAcceptanceMail: (r) => sendMail(PassStatus.PASSED, r),
+      sendRejectionMail: (r) => sendMail(PassStatus.FAILED, r),
       exportCsv: exportApplications,
     })
-  }, [deleteApplications, viewApplication, phaseId, updateBatch, queryClient, exportApplications])
+  }, [
+    deleteApplications,
+    viewApplication,
+    phaseId,
+    updateBatch,
+    queryClient,
+    exportApplications,
+    sendStatusMail,
+  ])
 
   return (
-    <div ref={tableContainerRef}>
-      <PromptTableURL<ApplicationRow>
-        data={data}
-        columns={columns}
-        filters={filters}
-        actions={actions}
-        onRowClick={viewApplication}
-        initialState={{ sorting: [{ id: 'firstName', desc: false }] }}
-      />
-    </div>
+    <PromptTableURL<ApplicationRow>
+      data={data}
+      columns={columns}
+      filters={filters}
+      actions={actions}
+      onRowClick={viewApplication}
+      initialState={{ sorting: [{ id: 'firstName', desc: false }] }}
+    />
   )
 }

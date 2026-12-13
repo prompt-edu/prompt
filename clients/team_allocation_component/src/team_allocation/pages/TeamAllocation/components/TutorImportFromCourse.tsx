@@ -11,21 +11,24 @@ import {
   SelectValue,
 } from '@tumaet/prompt-ui-components'
 import { Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Tutor } from '../../../interfaces/tutor'
+import { teamAllocationKeys } from '../../../network/cache'
 import { getStudentsOfCoursePhase } from '../../../network/queries/getStudentsOfCoursePhase'
+import { useTutorSelection } from '../hooks/useTutorSelection'
+import { type CurrentTutorTeams, studentToTutorCandidate } from '../utils/tutorImport'
 import { TutorSelection } from './TutorSelection'
 
 interface TutorImportFromCourseProps {
-  phaseId: string
   teamOptions: { id: string; name: string }[]
+  currentTeams: CurrentTutorTeams
   isImporting: boolean
   onImport: (tutors: Tutor[]) => void
 }
 
 export const TutorImportFromCourse = ({
-  phaseId,
   teamOptions,
+  currentTeams,
   isImporting,
   onImport,
 }: TutorImportFromCourseProps) => {
@@ -33,42 +36,17 @@ export const TutorImportFromCourse = ({
 
   const [selectedSourceCourse, setSelectedSourceCourse] = useState<string | null>(null)
   const [selectedSourcePhase, setSelectedSourcePhase] = useState<string | null>(null)
-  const [selectedStudents, setSelectedStudents] = useState<string[]>([])
-  const [teamAssignments, setTeamAssignments] = useState<Record<string, string>>({})
+  const selection = useTutorSelection(currentTeams)
 
   const handleCourseChange = (courseID: string) => {
     setSelectedSourceCourse(courseID)
     setSelectedSourcePhase(null)
-    setSelectedStudents([])
-    setTeamAssignments({})
+    selection.reset()
   }
 
   const handlePhaseChange = (phaseID: string) => {
     setSelectedSourcePhase(phaseID)
-    setSelectedStudents([])
-    setTeamAssignments({})
-  }
-
-  const handleStudentToggle = (studentId: string) => {
-    setSelectedStudents((prev) =>
-      prev.includes(studentId) ? prev.filter((id) => id !== studentId) : [...prev, studentId],
-    )
-  }
-
-  const handleSelectAll = (allStudents: Student[]) => {
-    const selectableIds = allStudents
-      .filter((s) => s.universityLogin)
-      .map((s) => s.id)
-      .filter((id): id is string => !!id)
-    if (selectedStudents.length === selectableIds.length) {
-      setSelectedStudents([])
-    } else {
-      setSelectedStudents(selectableIds)
-    }
-  }
-
-  const handleTeamChange = (studentId: string, teamId: string) => {
-    setTeamAssignments((prev) => ({ ...prev, [studentId]: teamId }))
+    selection.reset()
   }
 
   const {
@@ -76,7 +54,7 @@ export const TutorImportFromCourse = ({
     isLoading: isStudentsLoading,
     isError: isStudentsError,
   } = useQuery<Student[]>({
-    queryKey: ['students', selectedSourcePhase],
+    queryKey: teamAllocationKeys.tutorImport.studentsOfPhase(selectedSourcePhase ?? undefined),
     queryFn: () => {
       if (selectedSourceCourse && selectedSourcePhase) {
         return getStudentsOfCoursePhase(selectedSourcePhase)
@@ -86,20 +64,9 @@ export const TutorImportFromCourse = ({
     enabled: !!selectedSourceCourse && !!selectedSourcePhase,
   })
 
-  const handleImport = () => {
-    const selectedStudentData = (students || []).filter(
-      (s) => s.id && selectedStudents.includes(s.id),
-    )
-    const studentsAsTutors: Tutor[] = selectedStudentData.map((s) => ({
-      CoursePhaseID: phaseId,
-      CourseParticipationID: s.id!,
-      FirstName: s.firstName,
-      LastName: s.lastName,
-      TeamID: teamAssignments[s.id!] || '',
-      UniversityLogin: s.universityLogin ?? '',
-    }))
-    onImport(studentsAsTutors)
-  }
+  const candidates = useMemo(() => (students ?? []).map(studentToTutorCandidate), [students])
+
+  const handleImport = () => onImport(selection.buildImport(candidates))
 
   const currentSourceCourse = selectedSourceCourse
     ? courses.find((c) => c.id === selectedSourceCourse)
@@ -152,13 +119,13 @@ export const TutorImportFromCourse = ({
           )}
           {students && (
             <TutorSelection
-              tutors={students}
-              selectedTutors={selectedStudents}
-              onTutorToggle={handleStudentToggle}
-              onSelectAll={() => handleSelectAll(students)}
+              tutors={candidates}
+              selectedTutors={selection.selectedTutors}
+              onTutorToggle={selection.toggleTutor}
+              onSelectAll={() => selection.toggleAll(candidates)}
               teamOptions={teamOptions}
-              teamAssignments={teamAssignments}
-              onTeamChange={handleTeamChange}
+              teamsOf={selection.teamsOf}
+              onTeamChange={selection.setTeams}
             />
           )}
         </div>
@@ -171,7 +138,7 @@ export const TutorImportFromCourse = ({
           disabled={
             !selectedSourceCourse ||
             !selectedSourcePhase ||
-            selectedStudents.length === 0 ||
+            selection.selectedTutors.length === 0 ||
             isImporting
           }
         >

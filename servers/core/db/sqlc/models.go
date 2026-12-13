@@ -12,6 +12,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AnnouncementSeverity string
+
+const (
+	AnnouncementSeverityInfo     AnnouncementSeverity = "info"
+	AnnouncementSeverityWarning  AnnouncementSeverity = "warning"
+	AnnouncementSeverityCritical AnnouncementSeverity = "critical"
+)
+
+func (e *AnnouncementSeverity) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AnnouncementSeverity(s)
+	case string:
+		*e = AnnouncementSeverity(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AnnouncementSeverity: %T", src)
+	}
+	return nil
+}
+
+type NullAnnouncementSeverity struct {
+	AnnouncementSeverity AnnouncementSeverity `json:"announcement_severity"`
+	Valid                bool                 `json:"valid"` // Valid is true if AnnouncementSeverity is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAnnouncementSeverity) Scan(value interface{}) error {
+	if value == nil {
+		ns.AnnouncementSeverity, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AnnouncementSeverity.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAnnouncementSeverity) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AnnouncementSeverity), nil
+}
+
 type CourseType string
 
 const (
@@ -142,6 +185,94 @@ func (ns NullGender) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.Gender), nil
+}
+
+type MailCampaignStatus string
+
+const (
+	MailCampaignStatusDraft           MailCampaignStatus = "draft"
+	MailCampaignStatusSending         MailCampaignStatus = "sending"
+	MailCampaignStatusSent            MailCampaignStatus = "sent"
+	MailCampaignStatusPartiallyFailed MailCampaignStatus = "partially_failed"
+	MailCampaignStatusFailed          MailCampaignStatus = "failed"
+)
+
+func (e *MailCampaignStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MailCampaignStatus(s)
+	case string:
+		*e = MailCampaignStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MailCampaignStatus: %T", src)
+	}
+	return nil
+}
+
+type NullMailCampaignStatus struct {
+	MailCampaignStatus MailCampaignStatus `json:"mail_campaign_status"`
+	Valid              bool               `json:"valid"` // Valid is true if MailCampaignStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMailCampaignStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.MailCampaignStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MailCampaignStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMailCampaignStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MailCampaignStatus), nil
+}
+
+type MailRecipientStatus string
+
+const (
+	MailRecipientStatusPending MailRecipientStatus = "pending"
+	MailRecipientStatusSent    MailRecipientStatus = "sent"
+	MailRecipientStatusFailed  MailRecipientStatus = "failed"
+)
+
+func (e *MailRecipientStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MailRecipientStatus(s)
+	case string:
+		*e = MailRecipientStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MailRecipientStatus: %T", src)
+	}
+	return nil
+}
+
+type NullMailRecipientStatus struct {
+	MailRecipientStatus MailRecipientStatus `json:"mail_recipient_status"`
+	Valid               bool                `json:"valid"` // Valid is true if MailRecipientStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMailRecipientStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.MailRecipientStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MailRecipientStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMailRecipientStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MailRecipientStatus), nil
 }
 
 type NoteTagColor string
@@ -364,6 +495,20 @@ func (ns NullStudyDegree) Value() (driver.Value, error) {
 	return string(ns.StudyDegree), nil
 }
 
+type Announcement struct {
+	ID        uuid.UUID            `json:"id"`
+	Severity  AnnouncementSeverity `json:"severity"`
+	Title     string               `json:"title"`
+	Message   string               `json:"message"`
+	LinkUrl   string               `json:"link_url"`
+	LinkLabel string               `json:"link_label"`
+	StartsAt  pgtype.Timestamptz   `json:"starts_at"`
+	ExpiresAt pgtype.Timestamptz   `json:"expires_at"`
+	Enabled   bool                 `json:"enabled"`
+	CreatedAt pgtype.Timestamptz   `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz   `json:"updated_at"`
+}
+
 type ApplicationAnswerFileUpload struct {
 	ID                    uuid.UUID `json:"id"`
 	ApplicationQuestionID uuid.UUID `json:"application_question_id"`
@@ -436,6 +581,29 @@ type ApplicationQuestionText struct {
 	AccessKey                pgtype.Text `json:"access_key"`
 }
 
+type AuditLog struct {
+	ID            uuid.UUID          `json:"id"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ActorID       pgtype.UUID        `json:"actor_id"`
+	ActorName     string             `json:"actor_name"`
+	ActorEmail    string             `json:"actor_email"`
+	ActorRoles    []string           `json:"actor_roles"`
+	ActorRole     string             `json:"actor_role"`
+	Action        string             `json:"action"`
+	ActionKey     string             `json:"action_key"`
+	Outcome       string             `json:"outcome"`
+	EntityType    pgtype.Text        `json:"entity_type"`
+	EntityID      pgtype.Text        `json:"entity_id"`
+	EntityName    pgtype.Text        `json:"entity_name"`
+	CourseID      pgtype.UUID        `json:"course_id"`
+	CoursePhaseID pgtype.UUID        `json:"course_phase_id"`
+	SourceService string             `json:"source_service"`
+	HttpMethod    pgtype.Text        `json:"http_method"`
+	HttpPath      pgtype.Text        `json:"http_path"`
+	HttpStatus    pgtype.Int4        `json:"http_status"`
+	Metadata      []byte             `json:"metadata"`
+}
+
 type Course struct {
 	ID                  uuid.UUID          `json:"id"`
 	Name                string             `json:"name"`
@@ -451,6 +619,7 @@ type Course struct {
 	LongDescription     pgtype.Text        `json:"long_description"`
 	Archived            bool               `json:"archived"`
 	ArchivedOn          pgtype.Timestamptz `json:"archived_on"`
+	OrgID               pgtype.UUID        `json:"org_id"`
 }
 
 type CourseParticipation struct {
@@ -505,6 +674,7 @@ type CoursePhaseTypeParticipationRequiredInputDto struct {
 	CoursePhaseTypeID uuid.UUID `json:"course_phase_type_id"`
 	DtoName           string    `json:"dto_name"`
 	Specification     []byte    `json:"specification"`
+	Optional          bool      `json:"optional"`
 }
 
 type CoursePhaseTypePhaseProvidedOutputDto struct {
@@ -521,6 +691,7 @@ type CoursePhaseTypePhaseRequiredInputDto struct {
 	CoursePhaseTypeID uuid.UUID `json:"course_phase_type_id"`
 	DtoName           string    `json:"dto_name"`
 	Specification     []byte    `json:"specification"`
+	Optional          bool      `json:"optional"`
 }
 
 type File struct {
@@ -539,6 +710,43 @@ type File struct {
 	CreatedAt        pgtype.Timestamp `json:"created_at"`
 	UpdatedAt        pgtype.Timestamp `json:"updated_at"`
 	DeletedAt        pgtype.Timestamp `json:"deleted_at"`
+}
+
+type MailCampaign struct {
+	ID                  uuid.UUID          `json:"id"`
+	CourseID            uuid.UUID          `json:"course_id"`
+	Name                string             `json:"name"`
+	Subject             string             `json:"subject"`
+	Body                string             `json:"body"`
+	TargetCoursePhaseID pgtype.UUID        `json:"target_course_phase_id"`
+	TargetPassStatuses  []string           `json:"target_pass_statuses"`
+	ReplyToOverride     []byte             `json:"reply_to_override"`
+	CcOverride          []byte             `json:"cc_override"`
+	BccOverride         []byte             `json:"bcc_override"`
+	Status              MailCampaignStatus `json:"status"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	CreatedByID         string             `json:"created_by_id"`
+	CreatedByEmail      string             `json:"created_by_email"`
+	CreatedByName       string             `json:"created_by_name"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	UpdatedByID         string             `json:"updated_by_id"`
+	UpdatedByEmail      string             `json:"updated_by_email"`
+	UpdatedByName       string             `json:"updated_by_name"`
+	SentAt              pgtype.Timestamptz `json:"sent_at"`
+	SentByID            pgtype.Text        `json:"sent_by_id"`
+	SentByEmail         pgtype.Text        `json:"sent_by_email"`
+	SentByName          pgtype.Text        `json:"sent_by_name"`
+}
+
+type MailCampaignRecipient struct {
+	ID                    uuid.UUID           `json:"id"`
+	CampaignID            uuid.UUID           `json:"campaign_id"`
+	CourseID              uuid.UUID           `json:"course_id"`
+	CourseParticipationID uuid.UUID           `json:"course_participation_id"`
+	Email                 string              `json:"email"`
+	Status                MailRecipientStatus `json:"status"`
+	ErrorMessage          string              `json:"error_message"`
+	SentAt                pgtype.Timestamptz  `json:"sent_at"`
 }
 
 type Note struct {
@@ -584,11 +792,28 @@ type NoteWithVersion struct {
 	Tags        []byte             `json:"tags"`
 }
 
+type Org struct {
+	ID           uuid.UUID          `json:"id"`
+	ParentOrgID  pgtype.UUID        `json:"parent_org_id"`
+	Name         string             `json:"name"`
+	Slug         string             `json:"slug"`
+	School       pgtype.Text        `json:"school"`
+	University   pgtype.Text        `json:"university"`
+	Website      pgtype.Text        `json:"website"`
+	ContactEmail pgtype.Text        `json:"contact_email"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type ParticipationDataDependencyGraph struct {
 	FromCoursePhaseID    uuid.UUID `json:"from_course_phase_id"`
 	ToCoursePhaseID      uuid.UUID `json:"to_course_phase_id"`
 	FromCoursePhaseDtoID uuid.UUID `json:"from_course_phase_dto_id"`
 	ToCoursePhaseDtoID   uuid.UUID `json:"to_course_phase_dto_id"`
+}
+
+type PendingUpload struct {
+	StorageKey string             `json:"storage_key"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 type PhaseDataDependencyGraph struct {
@@ -671,6 +896,14 @@ type PrivacyExportWithDoc struct {
 	Documents            []byte             `json:"documents"`
 }
 
+type ProfilePicture struct {
+	UserID          uuid.UUID        `json:"user_id"`
+	UniversityLogin pgtype.Text      `json:"university_login"`
+	FileID          uuid.UUID        `json:"file_id"`
+	CreatedAt       pgtype.Timestamp `json:"created_at"`
+	UpdatedAt       pgtype.Timestamp `json:"updated_at"`
+}
+
 type Student struct {
 	ID                   uuid.UUID        `json:"id"`
 	FirstName            pgtype.Text      `json:"first_name"`
@@ -685,4 +918,10 @@ type Student struct {
 	StudyDegree          StudyDegree      `json:"study_degree"`
 	CurrentSemester      pgtype.Int4      `json:"current_semester"`
 	LastModified         pgtype.Timestamp `json:"last_modified"`
+}
+
+type StudyProgram struct {
+	ID        uuid.UUID   `json:"id"`
+	Name      string      `json:"name"`
+	ShortName pgtype.Text `json:"short_name"`
 }

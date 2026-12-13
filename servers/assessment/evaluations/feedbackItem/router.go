@@ -1,33 +1,38 @@
 package feedbackItem
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
+	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
+	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationCompletion"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/feedbackItem/feedbackItemDTO"
-	"github.com/prompt-edu/prompt/servers/assessment/utils"
+	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
 	log "github.com/sirupsen/logrus"
 )
 
-// setupFeedbackItemRouter sets up feedback item endpoints.
+// RegisterRoutes sets up feedback item endpoints.
 // @Summary Feedback Item Endpoints
 // @Description Manage feedback items for evaluations.
 // @Tags feedback_items
 // @Security BearerAuth
-func setupFeedbackItemRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(routerGroup *gin.RouterGroup, service *FeedbackItemService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	feedbackItemRouter := routerGroup.Group("/evaluation/feedback-items")
 
-	feedbackItemRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), listFeedbackItemsForCoursePhase)
-	feedbackItemRouter.GET("/course-participation/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), getFeedbackItemsForParticipantInPhase)
-	feedbackItemRouter.GET("/tutor/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getFeedbackItemsForTutorInPhase)
+	feedbackItemRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.listFeedbackItemsForCoursePhase)
+	feedbackItemRouter.GET("/course-participation/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireParticipant(), service.getFeedbackItemsForParticipantInPhase)
+	feedbackItemRouter.GET("/tutor/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getFeedbackItemsForTutorInPhase)
 
 	// Student endpoints - access to own feedback items only
-	feedbackItemRouter.GET("/my-feedback", authMiddleware(promptSDK.CourseStudent), getMyFeedbackItems)
-	feedbackItemRouter.POST("", authMiddleware(promptSDK.CourseStudent), createFeedbackItem)
-	feedbackItemRouter.PUT("/:feedbackItemID", authMiddleware(promptSDK.CourseStudent), updateFeedbackItem)
-	feedbackItemRouter.DELETE("/:feedbackItemID", authMiddleware(promptSDK.CourseStudent), deleteFeedbackItem)
+	feedbackItemRouter.GET("/my-feedback", authMiddleware(promptSDK.CourseStudent), service.getMyFeedbackItems)
+	feedbackItemRouter.POST("", authMiddleware(promptSDK.CourseStudent), service.createFeedbackItem)
+	feedbackItemRouter.PUT("/:feedbackItemID", authMiddleware(promptSDK.CourseStudent), service.updateFeedbackItem)
+	feedbackItemRouter.DELETE("/:feedbackItemID", authMiddleware(promptSDK.CourseStudent), service.deleteFeedbackItem)
 }
 
 // listFeedbackItemsForCoursePhase godoc
@@ -40,15 +45,15 @@ func setupFeedbackItemRouter(routerGroup *gin.RouterGroup, authMiddleware func(a
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/feedback-items [get]
-func listFeedbackItemsForCoursePhase(c *gin.Context) {
+func (s *FeedbackItemService) listFeedbackItemsForCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
-	feedbackItems, err := ListFeedbackItemsForCoursePhase(c, coursePhaseID)
+	feedbackItems, err := s.ListFeedbackItemsForCoursePhase(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, feedbackItems)
@@ -65,21 +70,21 @@ func listFeedbackItemsForCoursePhase(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/feedback-items/course-participation/{courseParticipationID} [get]
-func getFeedbackItemsForParticipantInPhase(c *gin.Context) {
+func (s *FeedbackItemService) getFeedbackItemsForParticipantInPhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 	courseParticipationID, err := uuid.Parse(c.Param("courseParticipationID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	feedbackItems, err := ListFeedbackItemsForParticipantInPhase(c, courseParticipationID, coursePhaseID)
+	feedbackItems, err := s.ListFeedbackItemsForParticipantInPhase(c, courseParticipationID, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, feedbackItems)
@@ -96,21 +101,21 @@ func getFeedbackItemsForParticipantInPhase(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/feedback-items/tutor/{courseParticipationID} [get]
-func getFeedbackItemsForTutorInPhase(c *gin.Context) {
+func (s *FeedbackItemService) getFeedbackItemsForTutorInPhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 	courseParticipationID, err := uuid.Parse(c.Param("courseParticipationID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	feedbackItems, err := ListFeedbackItemsForTutorInPhase(c, courseParticipationID, coursePhaseID)
+	feedbackItems, err := s.ListFeedbackItemsForTutorInPhase(c, courseParticipationID, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, feedbackItems)
@@ -126,23 +131,23 @@ func getFeedbackItemsForTutorInPhase(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/feedback-items/my-feedback [get]
-func getMyFeedbackItems(c *gin.Context) {
+func (s *FeedbackItemService) getMyFeedbackItems(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	courseParticipationID, err := utils.GetUserCourseParticipationID(c)
+	courseParticipationID, err := keycloakTokenVerifier.GetUserCourseParticipationID(c)
 	if err != nil {
-		handleError(c, utils.GetUserCourseParticipationIDErrorStatus(err), err)
+		sdkUtils.HandleError(c, keycloakTokenVerifier.GetUserCourseParticipationIDErrorStatus(err), err)
 		return
 	}
 
-	feedbackItems, err := ListFeedbackItemsByAuthorInPhase(c, courseParticipationID, coursePhaseID)
+	feedbackItems, err := s.ListFeedbackItemsByAuthorInPhase(c, courseParticipationID, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, feedbackItems)
@@ -159,25 +164,26 @@ func getMyFeedbackItems(c *gin.Context) {
 // @Success 201 {object} map[string]string
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/feedback-items [post]
-func createFeedbackItem(c *gin.Context) {
+func (s *FeedbackItemService) createFeedbackItem(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var req feedbackItemDTO.CreateFeedbackItemRequest
 	if err := c.BindJSON(&req); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	courseParticipationID, err := utils.GetUserCourseParticipationID(c)
+	courseParticipationID, err := keycloakTokenVerifier.GetUserCourseParticipationID(c)
 	if err != nil {
-		handleError(c, utils.GetUserCourseParticipationIDErrorStatus(err), err)
+		sdkUtils.HandleError(c, keycloakTokenVerifier.GetUserCourseParticipationIDErrorStatus(err), err)
 		return
 	}
 
@@ -189,9 +195,9 @@ func createFeedbackItem(c *gin.Context) {
 
 	req.CoursePhaseID = coursePhaseID
 
-	err = CreateFeedbackItem(c, req)
+	err = s.CreateFeedbackItem(c, c.GetHeader("Authorization"), req)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, feedbackItemErrorStatus(err), err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"message": "Feedback item created successfully"})
@@ -209,33 +215,40 @@ func createFeedbackItem(c *gin.Context) {
 // @Success 201 {object} map[string]string
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/feedback-items/{feedbackItemID} [put]
-func updateFeedbackItem(c *gin.Context) {
+func (s *FeedbackItemService) updateFeedbackItem(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	feedbackItemID, err := uuid.Parse(c.Param("feedbackItemID"))
+	if err != nil {
+		log.Error("Error parsing feedbackItemID: ", err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var req feedbackItemDTO.UpdateFeedbackItemRequest
 	if err := c.BindJSON(&req); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	statusCode, err := utils.ValidateStudentOwnership(c, req.AuthorCourseParticipationID)
+	courseParticipationID, err := keycloakTokenVerifier.GetUserCourseParticipationID(c)
 	if err != nil {
-		handleError(c, statusCode, err)
+		sdkUtils.HandleError(c, keycloakTokenVerifier.GetUserCourseParticipationIDErrorStatus(err), err)
 		return
 	}
 
-	req.CoursePhaseID = coursePhaseID
-
-	err = UpdateFeedbackItem(c, req)
+	err = s.UpdateFeedbackItem(c, c.GetHeader("Authorization"), feedbackItemID, coursePhaseID, courseParticipationID, req)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, feedbackItemErrorStatus(err), err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"message": "Feedback item updated successfully"})
@@ -250,35 +263,52 @@ func updateFeedbackItem(c *gin.Context) {
 // @Success 200 {string} string "OK"
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/feedback-items/{feedbackItemID} [delete]
-func deleteFeedbackItem(c *gin.Context) {
+func (s *FeedbackItemService) deleteFeedbackItem(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		log.Error("Error parsing coursePhaseID: ", err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
 	feedbackItemID, err := uuid.Parse(c.Param("feedbackItemID"))
 	if err != nil {
 		log.Error("Error parsing feedbackItemID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	courseParticipationID, err := utils.GetUserCourseParticipationID(c)
+	courseParticipationID, err := keycloakTokenVerifier.GetUserCourseParticipationID(c)
 	if err != nil {
-		handleError(c, utils.GetUserCourseParticipationIDErrorStatus(err), err)
-		return
-	}
-	if !IsFeedbackItemAuthor(c, feedbackItemID, courseParticipationID) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have permission to delete this feedback item"})
+		sdkUtils.HandleError(c, keycloakTokenVerifier.GetUserCourseParticipationIDErrorStatus(err), err)
 		return
 	}
 
-	err = DeleteFeedbackItem(c, feedbackItemID)
+	err = s.DeleteFeedbackItem(c, c.GetHeader("Authorization"), feedbackItemID, coursePhaseID, courseParticipationID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, feedbackItemErrorStatus(err), err)
 		return
 	}
 	c.Status(http.StatusOK)
 }
 
-func handleError(c *gin.Context, statusCode int, err error) {
-	log.Error(err)
-	c.JSON(statusCode, gin.H{"error": err.Error()})
+func feedbackItemErrorStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrFeedbackItemNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, ErrNotFeedbackItemAuthor), errors.Is(err, coursePhaseConfig.ErrNotStarted),
+		evaluationCompletion.IsTargetAuthorizationError(err):
+		return http.StatusForbidden
+	case errors.Is(err, evaluationCompletion.ErrEvaluationAlreadyCompleted):
+		return http.StatusConflict
+	case errors.Is(err, evaluationCompletion.ErrInvalidEvaluationType),
+		errors.Is(err, evaluationCompletion.ErrSelfEvaluationTargetMismatch):
+		return http.StatusBadRequest
+	default:
+		return http.StatusInternalServerError
+	}
 }

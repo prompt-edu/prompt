@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
-	"github.com/prompt-edu/prompt/servers/core/coursePhase"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseDTO"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/resolution"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
@@ -23,7 +22,7 @@ import (
 
 // copyCoursePhases duplicates all phases from the source course to the target course.
 // It returns a mapping of old phase IDs to new phase IDs.
-func copyCoursePhases(c *gin.Context, qtx *db.Queries, sourceID, targetID uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
+func (s *CourseCopyService) copyCoursePhases(c *gin.Context, qtx *db.Queries, sourceID, targetID uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
 	sequence, err := qtx.GetCoursePhaseSequence(c, sourceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get course phase sequence: %w", err)
@@ -43,7 +42,7 @@ func copyCoursePhases(c *gin.Context, qtx *db.Queries, sourceID, targetID uuid.U
 
 	mapping := make(map[uuid.UUID]uuid.UUID)
 	for oldID := range allPhases {
-		phase, err := coursePhase.GetCoursePhaseByID(c, oldID)
+		phase, err := s.coursePhases.GetCoursePhaseByID(c, oldID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get course phase by ID %s: %w", oldID, err)
 		}
@@ -60,12 +59,11 @@ func copyCoursePhases(c *gin.Context, qtx *db.Queries, sourceID, targetID uuid.U
 		newPhase := coursePhaseDTO.CreateCoursePhase{
 			Name:                phase.Name,
 			IsInitialPhase:      phase.IsInitialPhase,
-			CourseID:            targetID,
 			CoursePhaseTypeID:   phase.CoursePhaseTypeID,
 			RestrictedData:      sanitizedRestrictedData,
 			StudentReadableData: phase.StudentReadableData,
 		}
-		dbModel, err := newPhase.GetDBModel()
+		dbModel, err := newPhase.GetDBModel(targetID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert phase to DB model: %w", err)
 		}
@@ -102,14 +100,14 @@ func setInitialPhase(c *gin.Context, qtx *db.Queries, sourceID, targetID uuid.UU
 // copyPhaseConfigurations sends a request to the phase service to copy configurations
 // for each phase that has a server-side implementation in the source course. It uses the phase ID mapping to ensure
 // the correct phases are targeted.
-func copyPhaseConfigurations(c *gin.Context, phaseIDMap map[uuid.UUID]uuid.UUID) error {
+func (s *CourseCopyService) copyPhaseConfigurations(c *gin.Context, phaseIDMap map[uuid.UUID]uuid.UUID) error {
 	for oldPhaseID, newPhaseID := range phaseIDMap {
-		oldPhase, err := coursePhase.GetCoursePhaseByID(c, oldPhaseID)
+		oldPhase, err := s.coursePhases.GetCoursePhaseByID(c, oldPhaseID)
 		if err != nil {
 			return fmt.Errorf("course phase with ID %s not found: %w", oldPhaseID, err)
 		}
 
-		oldPhaseType, err := CourseCopyServiceSingleton.queries.GetCoursePhaseTypeByID(c, oldPhase.CoursePhaseTypeID)
+		oldPhaseType, err := s.queries.GetCoursePhaseTypeByID(c, oldPhase.CoursePhaseTypeID)
 		if err != nil {
 			return fmt.Errorf("failed to fetch course phase type: %w", err)
 		}
@@ -140,14 +138,27 @@ func copyPhaseConfigurations(c *gin.Context, phaseIDMap map[uuid.UUID]uuid.UUID)
 		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
-			if resp.StatusCode == http.StatusNotFound {
-				log.Warnf("Copy functionality not found for phase service '%s', skipping copy for this phase.", oldPhaseType.Name)
+			if phaseCopyUnavailable(resp.StatusCode) {
+				log.Warnf("Phase service '%s' cannot copy for this caller (%s), skipping copy for this phase.", oldPhaseType.Name, resp.Status)
 				continue
 			}
 			return fmt.Errorf("received non-OK response from phase service '%s': %s", oldPhaseType.Name, resp.Status)
 		}
 	}
 	return nil
+}
+
+// phaseCopyUnavailable reports whether a phase service's copy endpoint cannot copy for the caller:
+// it has none (404), or it refuses the caller's role (400, 403). The copy endpoints sit outside
+// /course_phase/:coursePhaseID, so the SDK resolves no course role there and admits only PROMPT admins.
+// A 401 is an invalid or expired token, which fails the copy rather than dropping a phase's settings.
+// shortcut: refused phases keep no settings in the copy; upgrade once core calls /copy as a service (#2492).
+func phaseCopyUnavailable(status int) bool {
+	switch status {
+	case http.StatusNotFound, http.StatusBadRequest, http.StatusForbidden:
+		return true
+	}
+	return false
 }
 
 func sendRequest(method, authHeader string, body io.Reader, url string) (*http.Response, error) {

@@ -19,25 +19,35 @@ definitions:
     properties:
       action:
         type: string
-      author:
-        type: string
       courseParticipationID:
-        type: string
-      coursePhaseID:
         type: string
     type: object
   actionItemDTO.UpdateActionItemRequest:
     properties:
       action:
         type: string
-      author:
-        type: string
       courseParticipationID:
-        type: string
-      coursePhaseID:
         type: string
       id:
         type: string
+    type: object
+  aiProviderKeyDTO.ProviderKeyStatus:
+    properties:
+      configured:
+        type: boolean
+      keySuffix:
+        type: string
+      setAt:
+        type: string
+      setBy:
+        type: string
+    type: object
+  aiProviderKeyDTO.SetProviderKeyRequest:
+    properties:
+      key:
+        type: string
+    required:
+    - key
     type: object
   assessmentCompletionDTO.AssessmentCompletion:
     properties:
@@ -56,12 +66,64 @@ definitions:
       gradeSuggestion:
         type: number
     type: object
+  assessmentCompletionDTO.BatchCompletionRequest:
+    properties:
+      courseParticipationIDs:
+        items:
+          type: string
+        maxItems: 1000
+        minItems: 1
+        type: array
+    required:
+    - courseParticipationIDs
+    type: object
+  assessmentCompletionDTO.BatchMarkResult:
+    properties:
+      marked:
+        items:
+          type: string
+        type: array
+      skipped:
+        items:
+          $ref: '#/definitions/assessmentCompletionDTO.SkippedCompletion'
+        type: array
+    type: object
+  assessmentCompletionDTO.BatchUnmarkResult:
+    properties:
+      skipped:
+        items:
+          $ref: '#/definitions/assessmentCompletionDTO.SkippedCompletion'
+        type: array
+      unmarked:
+        items:
+          type: string
+        type: array
+    type: object
   assessmentCompletionDTO.GradeWithParticipation:
     properties:
       courseParticipationID:
         type: string
       grade:
         type: number
+    type: object
+  assessmentCompletionDTO.SkipReason:
+    enum:
+    - no_completion
+    - remaining_assessments
+    - already_completed
+    - not_completed
+    type: string
+    x-enum-varnames:
+    - SkipReasonNoCompletion
+    - SkipReasonRemainingAssessments
+    - SkipReasonAlreadyCompleted
+    - SkipReasonNotCompleted
+  assessmentCompletionDTO.SkippedCompletion:
+    properties:
+      courseParticipationID:
+        type: string
+      reason:
+        $ref: '#/definitions/assessmentCompletionDTO.SkipReason'
     type: object
   assessmentDTO.AggregatedEvaluationResult:
     properties:
@@ -134,6 +196,14 @@ definitions:
       evaluations:
         items:
           $ref: '#/definitions/evaluationDTO.Evaluation'
+        type: array
+      independentAssessments:
+        items:
+          $ref: '#/definitions/assessmentDTO.Assessment'
+        type: array
+      myIndependentAssessments:
+        items:
+          $ref: '#/definitions/assessmentDTO.Assessment'
         type: array
       studentScore:
         $ref: '#/definitions/scoreLevelDTO.StudentScore'
@@ -241,8 +311,6 @@ definitions:
         type: string
       courseParticipationID:
         type: string
-      coursePhaseID:
-        type: string
     type: object
   categoryDTO.Category:
     properties:
@@ -258,6 +326,15 @@ definitions:
         type: string
       weight:
         type: integer
+    type: object
+  categoryDTO.CategoryOrder:
+    properties:
+      competencyIDs:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
     type: object
   categoryDTO.CategoryWithCompetencies:
     properties:
@@ -302,6 +379,18 @@ definitions:
         type: string
       weight:
         type: integer
+    type: object
+  categoryDTO.UpdateSchemaOrderRequest:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/categoryDTO.CategoryOrder'
+        type: array
+    type: object
+  categoryDTO.UpdateSchemaOrderResponse:
+    properties:
+      assessmentSchemaID:
+        type: string
     type: object
   competencyDTO.Competency:
     properties:
@@ -353,8 +442,6 @@ definitions:
     type: object
   competencyDTO.UpdateCompetencyRequest:
     properties:
-      categoryID:
-        type: string
       description:
         type: string
       descriptionBad:
@@ -418,6 +505,16 @@ definitions:
     properties:
       actionItemsVisible:
         type: boolean
+      aiEnabled:
+        description: 'Set by the config endpoint, not stored: whether AI is switched
+          on for this deployment.'
+        type: boolean
+      aiProviderKeyConfigured:
+        description: 'Set by the config endpoint, not stored: whether the course phase
+          has a Logos key.'
+        type: boolean
+      assessmentEnabled:
+        type: boolean
       assessmentSchemaID:
         type: string
       coursePhaseID:
@@ -429,6 +526,8 @@ definitions:
       gradeSuggestionVisible:
         type: boolean
       gradingSheetVisible:
+        type: boolean
+      independentAssessmentEnabled:
         type: boolean
       peerEvaluationDeadline:
         type: string
@@ -450,6 +549,8 @@ definitions:
         type: string
       start:
         type: string
+      tutorDisplayName:
+        type: string
       tutorEvaluationDeadline:
         type: string
       tutorEvaluationEnabled:
@@ -463,6 +564,8 @@ definitions:
     properties:
       actionItemsVisible:
         type: boolean
+      assessmentEnabled:
+        type: boolean
       assessmentSchemaId:
         type: string
       coursePhaseId:
@@ -474,6 +577,8 @@ definitions:
       gradeSuggestionVisible:
         type: boolean
       gradingSheetVisible:
+        type: boolean
+      independentAssessmentEnabled:
         type: boolean
       peerEvaluationDeadline:
         type: string
@@ -492,6 +597,9 @@ definitions:
       selfEvaluationStart:
         type: string
       start:
+        type: string
+      tutorDisplayName:
+        maxLength: 50
         type: string
       tutorEvaluationDeadline:
         type: string
@@ -548,6 +656,35 @@ definitions:
           type: string
         type: array
     type: object
+  coursePhaseConfigDTO.EvaluationReminderStatus:
+    properties:
+      lastSentAtByType:
+        additionalProperties:
+          type: string
+        type: object
+    type: object
+  coursePhaseConfigDTO.ReleaseResultsResponse:
+    properties:
+      mailError:
+        type: string
+      mailReport:
+        $ref: '#/definitions/coursePhaseConfigDTO.ResultsReleasedMailReport'
+      message:
+        type: string
+    type: object
+  coursePhaseConfigDTO.ResultsReleasedMailReport:
+    properties:
+      failedEmails:
+        items:
+          type: string
+        type: array
+      requestedRecipients:
+        type: integer
+      successfulEmails:
+        items:
+          type: string
+        type: array
+    type: object
   coursePhaseConfigDTO.SendEvaluationReminderRequest:
     properties:
       evaluationType:
@@ -565,6 +702,8 @@ definitions:
         type: string
       short_name:
         $ref: '#/definitions/pgtype.Text'
+      sort_order:
+        type: integer
       weight:
         type: integer
     type: object
@@ -592,6 +731,20 @@ definitions:
         type: string
       type:
         $ref: '#/definitions/assessmentType.AssessmentType'
+    type: object
+  evaluationDTO.AggregatedEvaluationResult:
+    properties:
+      averageScoreNumeric:
+        type: number
+      competencyID:
+        type: string
+    type: object
+  evaluationDTO.AnonymousFeedbackItem:
+    properties:
+      feedbackText:
+        type: string
+      feedbackType:
+        $ref: '#/definitions/db.FeedbackType'
     type: object
   evaluationDTO.CreateOrUpdateEvaluationRequest:
     properties:
@@ -643,6 +796,45 @@ definitions:
         $ref: '#/definitions/scoreLevelDTO.ScoreLevel'
       type:
         $ref: '#/definitions/assessmentType.AssessmentType'
+    type: object
+  evaluationDTO.SelfEvaluationResult:
+    properties:
+      competencyID:
+        type: string
+      scoreLevel:
+        $ref: '#/definitions/scoreLevelDTO.ScoreLevel'
+    type: object
+  evaluationDTO.StudentEvaluationResults:
+    properties:
+      courseParticipationID:
+        type: string
+      coursePhaseID:
+        type: string
+      peerResults:
+        items:
+          $ref: '#/definitions/evaluationDTO.AggregatedEvaluationResult'
+        type: array
+      selfResults:
+        items:
+          $ref: '#/definitions/evaluationDTO.SelfEvaluationResult'
+        type: array
+    type: object
+  evaluationDTO.TutorEvaluationResults:
+    properties:
+      coursePhaseID:
+        type: string
+      evaluatorCount:
+        type: integer
+      feedbackItems:
+        items:
+          $ref: '#/definitions/evaluationDTO.AnonymousFeedbackItem'
+        type: array
+      results:
+        items:
+          $ref: '#/definitions/evaluationDTO.AggregatedEvaluationResult'
+        type: array
+      tutorID:
+        type: string
     type: object
   feedbackItemDTO.CreateFeedbackItemRequest:
     properties:
@@ -696,12 +888,6 @@ definitions:
     type: object
   feedbackItemDTO.UpdateFeedbackItemRequest:
     properties:
-      authorCourseParticipationID:
-        type: string
-      courseParticipationID:
-        type: string
-      coursePhaseID:
-        type: string
       feedbackText:
         type: string
       feedbackType:
@@ -710,24 +896,9 @@ definitions:
         enum:
         - positive
         - negative
-      id:
-        type: string
-      type:
-        allOf:
-        - $ref: '#/definitions/assessmentType.AssessmentType'
-        enum:
-        - self
-        - peer
-        - tutor
-        - assessment
     required:
-    - authorCourseParticipationID
-    - courseParticipationID
-    - coursePhaseID
     - feedbackText
     - feedbackType
-    - id
-    - type
     type: object
   pgtype.Float8:
     properties:
@@ -819,9 +990,8 @@ definitions:
           CurrentSemester indicates which semester the student is currently in within their program.
           This helps with course eligibility, academic planning, and progress tracking.
       email:
-        description: |-
-          Email is the student's contact email address, must be a valid email format.
-          This is used for notifications, communications, and account recovery.
+        description: Email is the person's contact email address. It is empty when
+          the source does not provide it.
         type: string
       firstName:
         description: FirstName stores the first name as provided during initial application
@@ -878,8 +1048,8 @@ definitions:
         type: string
       universityLogin:
         description: |-
-          UniversityLogin is the student's username for university systems and services.
-          This login is typically used for accessing library, computing resources, and other university platforms.
+          UniversityLogin is the person's username for university systems and services.
+          It is empty when the source does not provide it.
         type: string
     type: object
   promptTypes.StudyDegree:
@@ -968,6 +1138,104 @@ paths:
       summary: Phase Copy Endpoints
       tags:
       - copy
+  /course_phase/{coursePhaseID}/ai/provider-key:
+    delete:
+      description: Removes the Logos key of the course phase, which turns its AI features
+        off.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Remove the AI provider key
+      tags:
+      - ai_provider_key
+    get:
+      description: Returns whether the course phase has a Logos key, its last four
+        characters, and who set it when. Never the key itself.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/aiProviderKeyDTO.ProviderKeyStatus'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the AI provider key status
+      tags:
+      - ai_provider_key
+    put:
+      consumes:
+      - application/json
+      description: Stores the Logos key of the course phase encrypted, replacing a
+        previous one.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: The Logos key
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/aiProviderKeyDTO.SetProviderKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/aiProviderKeyDTO.ProviderKeyStatus'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Set the AI provider key
+      tags:
+      - ai_provider_key
   /course_phase/{coursePhaseID}/assessment-schema:
     get:
       description: List all assessment schemas.
@@ -1316,6 +1584,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: Create or update category assessment comment
       tags:
       - categoryAssessments
@@ -1431,6 +1705,50 @@ paths:
               type: string
             type: object
       summary: List categories with competencies
+      tags:
+      - categories
+  /course_phase/{coursePhaseID}/category/order:
+    put:
+      consumes:
+      - application/json
+      description: Set the order of the categories of a schema and of the competencies
+        within them. A competency listed under another category moves there.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Schema order payload
+        in: body
+        name: order
+        required: true
+        schema:
+          $ref: '#/definitions/categoryDTO.UpdateSchemaOrderRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/categoryDTO.UpdateSchemaOrderResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update schema order
       tags:
       - categories
   /course_phase/{coursePhaseID}/category/peer/with-competencies:
@@ -1864,7 +2182,8 @@ paths:
       - course_phase_config
   /course_phase/{coursePhaseID}/config/release:
     post:
-      description: Release assessment results for the course phase.
+      description: Release assessment results for the course phase and mail the students
+        who were not notified yet.
       parameters:
       - description: Course phase ID
         in: path
@@ -1877,9 +2196,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/coursePhaseConfigDTO.ReleaseResultsResponse'
         "400":
           description: Bad Request
           schema:
@@ -1893,6 +2210,37 @@ paths:
               type: string
             type: object
       summary: Release assessment results
+      tags:
+      - course_phase_config
+  /course_phase/{coursePhaseID}/config/reminders:
+    get:
+      description: Returns when a reminder was last sent for each evaluation type.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/coursePhaseConfigDTO.EvaluationReminderStatus'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get evaluation reminder status
       tags:
       - course_phase_config
   /course_phase/{coursePhaseID}/config/reminders/incomplete:
@@ -2111,6 +2459,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -2147,6 +2501,18 @@ paths:
             type: object
         "403":
           description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
           schema:
             additionalProperties:
               type: string
@@ -2479,6 +2845,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -2515,6 +2887,18 @@ paths:
             type: object
         "403":
           description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
           schema:
             additionalProperties:
               type: string
@@ -2566,6 +2950,18 @@ paths:
             type: object
         "403":
           description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
           schema:
             additionalProperties:
               type: string
@@ -2719,6 +3115,89 @@ paths:
               type: string
             type: object
       summary: List my evaluations
+      tags:
+      - evaluations
+  /course_phase/{coursePhaseID}/evaluation/my-results:
+    get:
+      description: Get released evaluation results for the current student. Only served
+        on phases where the assessment is disabled; assessment-enabled phases expose
+        results through the assessment report instead.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluationDTO.StudentEvaluationResults'
+        "204":
+          description: No Content
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get own evaluation results
+      tags:
+      - evaluations
+  /course_phase/{coursePhaseID}/evaluation/my-tutor-results:
+    get:
+      description: 'Get the anonymized results of the tutor evaluations written about
+        the caller: averages per competency rated by at least two students, the number
+        of evaluators, and the positive or negative feedback texts without authors
+        once at least two students wrote feedback of that type. Only served once the
+        tutor evaluation is enabled, its deadline has passed, the results are released,
+        and the phase providing the teams lists the caller as a tutor.'
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluationDTO.TutorEvaluationResults'
+        "204":
+          description: No Content
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get own tutor evaluation results
       tags:
       - evaluations
   /course_phase/{coursePhaseID}/evaluation/peer/{courseParticipationID}:
@@ -2928,8 +3407,20 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
           schema:
             additionalProperties:
               type: string
@@ -3058,7 +3549,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create a new action item.
+      description: Create a new action item. The author is taken from the authenticated
+        JWT.
       parameters:
       - description: Course phase ID
         in: path
@@ -3086,6 +3578,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -3094,6 +3592,12 @@ paths:
             type: object
         "500":
           description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
           schema:
             additionalProperties:
               type: string
@@ -3132,6 +3636,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -3144,7 +3654,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: Update an action item.
+      description: Update an action item. The author is taken from the authenticated
+        JWT.
       parameters:
       - description: Course phase ID
         in: path
@@ -3177,8 +3688,20 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
           schema:
             additionalProperties:
               type: string
@@ -3420,6 +3943,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: Create or update assessment completion
       tags:
       - assessment_completions
@@ -3462,6 +3991,12 @@ paths:
             type: object
         "500":
           description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
           schema:
             additionalProperties:
               type: string
@@ -3694,6 +4229,58 @@ paths:
       summary: Mark assessment as completed
       tags:
       - assessment_completions
+  /course_phase/{coursePhaseID}/student-assessment/completed/mark-complete/batch:
+    post:
+      consumes:
+      - application/json
+      description: Mark several assessments as completed. Assessments that cannot
+        be marked yet are skipped and reported with a reason.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Course participations to mark
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/assessmentCompletionDTO.BatchCompletionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assessmentCompletionDTO.BatchMarkResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Mark assessments as completed
+      tags:
+      - assessment_completions
   /course_phase/{coursePhaseID}/student-assessment/completed/my-grade-suggestion:
     get:
       description: Get grade suggestion for the current student.
@@ -3735,6 +4322,52 @@ paths:
       summary: Get my grade suggestion
       tags:
       - assessment_completions
+  /course_phase/{coursePhaseID}/student-assessment/completed/unmark/batch:
+    put:
+      consumes:
+      - application/json
+      description: Unmark several assessment completions. Assessments that are not
+        completed are skipped and reported.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Course participations to unmark
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/assessmentCompletionDTO.BatchCompletionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assessmentCompletionDTO.BatchUnmarkResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Unmark assessments as completed
+      tags:
+      - assessment_completions
   /course_phase/{coursePhaseID}/student-assessment/course-participation/{courseParticipationID}:
     get:
       description: List assessments for a course participation in the course phase.
@@ -3771,6 +4404,119 @@ paths:
               type: string
             type: object
       summary: List assessments for student in phase
+      tags:
+      - assessments
+  /course_phase/{coursePhaseID}/student-assessment/independent:
+    post:
+      consumes:
+      - application/json
+      description: Create or update the caller's own score for a student, kept apart
+        from other assessors' scores and from the final assessment. The author identity
+        is taken from the authenticated JWT and any client-sent author fields are
+        ignored.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Assessment payload
+        in: body
+        name: assessment
+        required: true
+        schema:
+          $ref: '#/definitions/assessmentDTO.CreateOrUpdateAssessmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create or update independent assessment
+      tags:
+      - assessments
+  /course_phase/{coursePhaseID}/student-assessment/independent/{independentAssessmentID}:
+    delete:
+      description: Delete one of the caller's own independent scores. Scores of other
+        assessors are reported as not found.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Independent assessment ID
+        in: path
+        name: independentAssessmentID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete own independent assessment
       tags:
       - assessments
   /course_phase/{coursePhaseID}/student-assessment/my-results:

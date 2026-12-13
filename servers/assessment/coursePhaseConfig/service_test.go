@@ -2,9 +2,12 @@ package coursePhaseConfig
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -49,7 +52,7 @@ type CoursePhaseConfigServiceTestSuite struct {
 	suite.Suite
 	suiteCtx                 context.Context
 	cleanup                  func()
-	coursePhaseConfigService CoursePhaseConfigService
+	coursePhaseConfigService *CoursePhaseConfigService
 	testCoursePhaseID        uuid.UUID
 }
 
@@ -64,19 +67,16 @@ func (suite *CoursePhaseConfigServiceTestSuite) SetupSuite() {
 	}()
 
 	suite.suiteCtx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.suiteCtx, "../database_dumps/coursePhaseConfig.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.suiteCtx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/coursePhaseConfig.sql")
 	if err != nil {
-		suite.T().Skipf("skipping db-backed course phase config service tests: %v", err)
+		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.coursePhaseConfigService = CoursePhaseConfigService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	CoursePhaseConfigSingleton = &suite.coursePhaseConfigService
-
-	// Initialize assessmentSchemas singleton for validation (needed for CheckPhaseHasAssessmentData)
-	assessmentSchemas.AssessmentSchemaServiceSingleton = assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn)
+	suite.coursePhaseConfigService = NewCoursePhaseConfigService(
+		*testDB.Queries,
+		testDB.Conn,
+		assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn),
+	)
 
 	// Generate a test course phase ID and insert it with a schema
 	suite.testCoursePhaseID = uuid.New()
@@ -86,7 +86,7 @@ func (suite *CoursePhaseConfigServiceTestSuite) SetupSuite() {
 
 	// Insert a course phase config entry to enable updates
 	_, err = testDB.Conn.Exec(suite.suiteCtx,
-		`INSERT INTO course_phase_config (assessment_schema_id, course_phase_id, self_evaluation_schema, peer_evaluation_schema) 
+		`INSERT INTO course_phase_config (assessment_schema_id, course_phase_id, self_evaluation_schema, peer_evaluation_schema)
 		 VALUES ($1, $2, $3, $4)`,
 		schemaID, suite.testCoursePhaseID, selfSchemaID, peerSchemaID)
 	if err != nil {
@@ -111,7 +111,7 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestGetCoursePhaseConfig() {
 		schemaID, testID)
 	assert.NoError(suite.T(), err)
 
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err, "Should be able to get course phase config")
 	assert.NotNil(suite.T(), config, "Config should not be nil")
 }
@@ -119,7 +119,7 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestGetCoursePhaseConfig() {
 func (suite *CoursePhaseConfigServiceTestSuite) TestGetCoursePhaseConfigCreatesDefaultsOnFirstGet() {
 	testID := uuid.New()
 
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err, "Should lazily create and return the default config")
 	assert.Equal(suite.T(), testID, config.CoursePhaseID)
 	assert.NotEqual(suite.T(), uuid.Nil, config.AssessmentSchemaID, "Default assessment schema should be set")
@@ -132,6 +132,86 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestGetCoursePhaseConfigCreatesD
 	assert.False(suite.T(), config.ResultsReleased, "ResultsReleased should default to FALSE")
 }
 
+func (suite *CoursePhaseConfigServiceTestSuite) TestGetStoredCoursePhaseConfigDoesNotCreateARow() {
+	testID := uuid.New()
+
+	config, err := suite.coursePhaseConfigService.GetStoredCoursePhaseConfig(suite.suiteCtx, testID)
+	assert.NoError(suite.T(), err, "An unconfigured phase should read as the column defaults")
+	assert.Equal(suite.T(), testID, config.CoursePhaseID)
+	assert.True(suite.T(), config.AssessmentEnabled, "AssessmentEnabled should default to TRUE")
+	assert.True(suite.T(), config.EvaluationResultsVisible, "EvaluationResultsVisible should default to TRUE")
+	assert.True(suite.T(), config.GradeSuggestionVisible, "GradeSuggestionVisible should default to TRUE")
+	assert.True(suite.T(), config.ActionItemsVisible, "ActionItemsVisible should default to TRUE")
+	assert.False(suite.T(), config.ResultsReleased, "ResultsReleased should default to FALSE")
+	assert.False(suite.T(), config.GradingSheetVisible, "GradingSheetVisible should default to FALSE")
+
+	var rowCount int
+	err = suite.coursePhaseConfigService.conn.QueryRow(suite.suiteCtx,
+		"SELECT COUNT(*) FROM course_phase_config WHERE course_phase_id = $1", testID).Scan(&rowCount)
+	assert.NoError(suite.T(), err)
+	assert.Zero(suite.T(), rowCount, "Reading the config must not create a row")
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestRequireAssessmentEnabled() {
+	router := gin.New()
+	router.POST("/api/course_phase/:coursePhaseID/write", suite.coursePhaseConfigService.RequireAssessmentEnabled(), func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+
+	post := func(coursePhaseID string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/course_phase/"+coursePhaseID+"/write", nil)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		return resp.Code
+	}
+
+	assert.Equal(suite.T(), http.StatusBadRequest, post("not-a-uuid"))
+
+	unconfiguredID := uuid.New()
+	assert.Equal(suite.T(), http.StatusOK, post(unconfiguredID.String()),
+		"An unconfigured phase defaults to enabled")
+
+	var rowCount int
+	err := suite.coursePhaseConfigService.conn.QueryRow(suite.suiteCtx,
+		"SELECT COUNT(*) FROM course_phase_config WHERE course_phase_id = $1", unconfiguredID).Scan(&rowCount)
+	assert.NoError(suite.T(), err)
+	assert.Zero(suite.T(), rowCount, "The guard must not create a config row")
+
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	enabledID := uuid.New()
+	_, err = suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO course_phase_config (assessment_schema_id, course_phase_id, assessment_enabled)
+		 VALUES ($1, $2, TRUE)`,
+		schemaID, enabledID)
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusOK, post(enabledID.String()))
+
+	disabledID := uuid.New()
+	_, err = suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO course_phase_config (assessment_schema_id, course_phase_id, assessment_enabled)
+		 VALUES ($1, $2, FALSE)`,
+		schemaID, disabledID)
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusConflict, post(disabledID.String()),
+		"Assessment writes must be rejected on evaluation-only phases")
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestGetStoredCoursePhaseConfigReturnsTheStoredRow() {
+	testID := uuid.New()
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+
+	_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO course_phase_config (assessment_schema_id, course_phase_id, assessment_enabled, results_released)
+		 VALUES ($1, $2, FALSE, TRUE)`,
+		schemaID, testID)
+	assert.NoError(suite.T(), err)
+
+	config, err := suite.coursePhaseConfigService.GetStoredCoursePhaseConfig(suite.suiteCtx, testID)
+	assert.NoError(suite.T(), err)
+	assert.False(suite.T(), config.AssessmentEnabled)
+	assert.True(suite.T(), config.ResultsReleased)
+}
+
 func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseConfig_DefaultVisibilitySettings() {
 	// Test that when GradeSuggestionVisible and ActionItemsVisible are nil (not provided),
 	// they default to TRUE as per database defaults
@@ -142,11 +222,11 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseCon
 	req := createTestCoursePhaseConfigRequest(schemaID, testID)
 	// Both fields are nil by default in the test helper
 
-	err := CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
 	assert.NoError(suite.T(), err, "Should successfully create config with nil visibility settings")
 
 	// Verify the config was created with TRUE defaults
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err, "Should be able to get the created config")
 	assert.True(suite.T(), config.GradeSuggestionVisible, "GradeSuggestionVisible should default to TRUE")
 	assert.True(suite.T(), config.ActionItemsVisible, "ActionItemsVisible should default to TRUE")
@@ -164,11 +244,11 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseCon
 	req.GradeSuggestionVisible = &falseValue
 	req.ActionItemsVisible = &falseValue
 
-	err := CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
 	assert.NoError(suite.T(), err, "Should successfully create config with explicit false values")
 
 	// Verify the config was created with FALSE values
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err, "Should be able to get the created config")
 	assert.False(suite.T(), config.GradeSuggestionVisible, "GradeSuggestionVisible should be FALSE")
 	assert.False(suite.T(), config.ActionItemsVisible, "ActionItemsVisible should be FALSE")
@@ -186,11 +266,11 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseCon
 	req.GradeSuggestionVisible = &trueValue
 	req.ActionItemsVisible = &trueValue
 
-	err := CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
 	assert.NoError(suite.T(), err, "Should successfully create config with explicit true values")
 
 	// Verify the config was created with TRUE values
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err, "Should be able to get the created config")
 	assert.True(suite.T(), config.GradeSuggestionVisible, "GradeSuggestionVisible should be TRUE")
 	assert.True(suite.T(), config.ActionItemsVisible, "ActionItemsVisible should be TRUE")
@@ -203,22 +283,22 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestUpdateCoursePhaseConfig_Pres
 
 	// First, create with defaults
 	req := createTestCoursePhaseConfigRequest(schemaID, testID)
-	err := CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
 	assert.NoError(suite.T(), err)
 
 	// Verify initial defaults
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), config.GradeSuggestionVisible)
 	assert.True(suite.T(), config.ActionItemsVisible)
 
 	// Update with nil values (should preserve TRUE)
 	updateReq := createTestCoursePhaseConfigRequest(schemaID, testID)
-	err = CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
+	err = suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
 	assert.NoError(suite.T(), err, "Should successfully update config")
 
 	// Verify values are still TRUE (preserved by COALESCE)
-	updatedConfig, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	updatedConfig, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), updatedConfig.GradeSuggestionVisible, "GradeSuggestionVisible should remain TRUE")
 	assert.True(suite.T(), updatedConfig.ActionItemsVisible, "ActionItemsVisible should remain TRUE")
@@ -234,11 +314,11 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestUpdateCoursePhaseConfig_CanT
 	falseValue := false
 	req.GradeSuggestionVisible = &falseValue
 	req.ActionItemsVisible = &falseValue
-	err := CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
 	assert.NoError(suite.T(), err)
 
 	// Verify initial values are FALSE
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.False(suite.T(), config.GradeSuggestionVisible)
 	assert.False(suite.T(), config.ActionItemsVisible)
@@ -248,11 +328,11 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestUpdateCoursePhaseConfig_CanT
 	trueValue := true
 	updateReq.GradeSuggestionVisible = &trueValue
 	updateReq.ActionItemsVisible = &trueValue
-	err = CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
+	err = suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
 	assert.NoError(suite.T(), err)
 
 	// Verify values are now TRUE
-	updatedConfig, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	updatedConfig, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), updatedConfig.GradeSuggestionVisible, "GradeSuggestionVisible should be TRUE")
 	assert.True(suite.T(), updatedConfig.ActionItemsVisible, "ActionItemsVisible should be TRUE")
@@ -267,17 +347,17 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestReleaseAndUnreleaseResults()
 		schemaID, testID, false)
 	assert.NoError(suite.T(), err)
 
-	err = ReleaseResults(suite.suiteCtx, testID)
+	err = suite.coursePhaseConfigService.ReleaseResults(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), config.ResultsReleased)
 
-	err = UnreleaseResults(suite.suiteCtx, testID)
+	err = suite.coursePhaseConfigService.UnreleaseResults(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 
-	config, err = GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err = suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.False(suite.T(), config.ResultsReleased)
 }
@@ -290,7 +370,7 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseCon
 
 	// Create initial config
 	req := createTestCoursePhaseConfigRequest(oldSchemaID, testID)
-	err := CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
 	assert.NoError(suite.T(), err, "Should successfully create initial config")
 
 	// Create test data structure: category -> competency -> assessment
@@ -313,19 +393,19 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseCon
 	// Insert assessment data to block schema change
 	assessmentID := uuid.New()
 	_, err = suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
-		`INSERT INTO assessment (id, course_participation_id, course_phase_id, competency_id, score_level) 
+		`INSERT INTO assessment (id, course_participation_id, course_phase_id, competency_id, score_level)
 		 VALUES ($1, $2, $3, $4, $5)`,
 		assessmentID, participationID, testID, competencyID, "good")
 	assert.NoError(suite.T(), err)
 
 	// Try to update config with new schema - should fail
 	updateReq := createTestCoursePhaseConfigRequest(newSchemaID, testID)
-	err = CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
+	err = suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
 	assert.Error(suite.T(), err, "Should fail to change schema when assessment data exists")
 	assert.Equal(suite.T(), ErrCannotChangeSchemaWithData, err, "Should return correct error type")
 
 	// Verify schema was not changed
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), oldSchemaID, config.AssessmentSchemaID, "Schema should not have changed")
 }
@@ -338,18 +418,231 @@ func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseCon
 
 	// Create initial config
 	req := createTestCoursePhaseConfigRequest(oldSchemaID, testID)
-	err := CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
 	assert.NoError(suite.T(), err, "Should successfully create initial config")
 
 	// Update config with new schema - should succeed since no data exists
 	updateReq := createTestCoursePhaseConfigRequest(newSchemaID, testID)
-	err = CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
+	err = suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, updateReq)
 	assert.NoError(suite.T(), err, "Should successfully change schema when no assessment data exists")
 
 	// Verify schema was changed
-	config, err := GetCoursePhaseConfig(suite.suiteCtx, testID)
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), newSchemaID, config.AssessmentSchemaID, "Schema should have changed")
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseConfig_AssessmentEnabledDefaultsToTrue() {
+	testID := uuid.New()
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+
+	req := createTestCoursePhaseConfigRequest(schemaID, testID)
+	err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+	assert.NoError(suite.T(), err)
+
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
+	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), config.AssessmentEnabled, "AssessmentEnabled should default to TRUE")
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseConfig_AssessmentEnabledPreservedWhenOmitted() {
+	testID := uuid.New()
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+
+	req := createTestCoursePhaseConfigRequest(schemaID, testID)
+	disabled := false
+	req.AssessmentEnabled = &disabled
+	assert.NoError(suite.T(), suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req))
+
+	// A client that omits the field must not silently re-enable the phase
+	omittedReq := createTestCoursePhaseConfigRequest(schemaID, testID)
+	assert.NoError(suite.T(), suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, omittedReq))
+
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
+	assert.NoError(suite.T(), err)
+	assert.False(suite.T(), config.AssessmentEnabled, "Omitted AssessmentEnabled should preserve the stored value")
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseConfig_TutorDisplayName() {
+	testID := uuid.New()
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	save := func(tutorDisplayName *string) string {
+		req := createTestCoursePhaseConfigRequest(schemaID, testID)
+		req.TutorDisplayName = tutorDisplayName
+		assert.NoError(suite.T(), suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req))
+		config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
+		assert.NoError(suite.T(), err)
+		return config.TutorDisplayName
+	}
+	coach, blank := "  Coach ", "   "
+
+	assert.Equal(suite.T(), "", save(nil), "An unset name should stay empty")
+	assert.Equal(suite.T(), "Coach", save(&coach), "The name should be stored trimmed")
+	assert.Equal(suite.T(), "Coach", save(nil), "An omitted name should preserve the stored value")
+	assert.Equal(suite.T(), "", save(&blank), "A blank name should reset to the default")
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseConfig_IndependentAssessmentEnabled() {
+	testID := uuid.New()
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	save := func(independentAssessmentEnabled *bool) bool {
+		req := createTestCoursePhaseConfigRequest(schemaID, testID)
+		req.IndependentAssessmentEnabled = independentAssessmentEnabled
+		assert.NoError(suite.T(), suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req))
+		config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
+		assert.NoError(suite.T(), err)
+		return config.IndependentAssessmentEnabled
+	}
+	enabled, disabled := true, false
+
+	assert.False(suite.T(), save(nil), "Independent assessment should be opt-in")
+	assert.True(suite.T(), save(&enabled))
+	assert.True(suite.T(), save(nil), "An omitted flag should preserve the stored value")
+	assert.False(suite.T(), save(&disabled))
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestRequireIndependentAssessmentEnabled() {
+	router := gin.New()
+	router.POST("/api/course_phase/:coursePhaseID/write", suite.coursePhaseConfigService.RequireIndependentAssessmentEnabled(), func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+	post := func(coursePhaseID uuid.UUID) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/course_phase/"+coursePhaseID.String()+"/write", nil)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		return resp.Code
+	}
+
+	assert.Equal(suite.T(), http.StatusConflict, post(uuid.New()), "An unconfigured phase has not opted in")
+
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	enabledID := uuid.New()
+	_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO course_phase_config (assessment_schema_id, course_phase_id, independent_assessment_enabled)
+		 VALUES ($1, $2, TRUE)`,
+		schemaID, enabledID)
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusOK, post(enabledID))
+}
+
+// seedAssessmentCompetency creates the category/competency pair assessment rows need.
+// Category names are unique per schema and the suite shares one database, so each call
+// gets its own name.
+func (suite *CoursePhaseConfigServiceTestSuite) seedAssessmentCompetency(schemaID uuid.UUID) uuid.UUID {
+	categoryID := uuid.New()
+	competencyID := uuid.New()
+
+	_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO category (id, name, assessment_schema_id) VALUES ($1, $2, $3)`,
+		categoryID, "Disable Guard Category "+categoryID.String(), schemaID)
+	assert.NoError(suite.T(), err)
+
+	_, err = suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+		`INSERT INTO competency (id, category_id, name) VALUES ($1, $2, $3)`,
+		competencyID, categoryID, "Disable Guard Competency")
+	assert.NoError(suite.T(), err)
+
+	return competencyID
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseConfig_CannotDisableAssessmentWithData() {
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	competencyID := suite.seedAssessmentCompetency(schemaID)
+
+	dataClasses := []struct {
+		name string
+		seed func(phaseID uuid.UUID)
+	}{
+		{"assessment", func(phaseID uuid.UUID) {
+			_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+				`INSERT INTO assessment (id, course_participation_id, course_phase_id, competency_id, score_level)
+				 VALUES ($1, $2, $3, $4, $5)`,
+				uuid.New(), uuid.New(), phaseID, competencyID, "good")
+			assert.NoError(suite.T(), err)
+		}},
+		{"independent assessment", func(phaseID uuid.UUID) {
+			_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+				`INSERT INTO independent_assessment (course_participation_id, course_phase_id, competency_id, score_level, author, author_id)
+				 VALUES ($1, $2, $3, $4, $5, $6)`,
+				uuid.New(), phaseID, competencyID, "good", "Coach", "coach-id")
+			assert.NoError(suite.T(), err)
+		}},
+		{"assessment completion", func(phaseID uuid.UUID) {
+			_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+				`INSERT INTO assessment_completion (course_participation_id, course_phase_id, completed_at, author)
+				 VALUES ($1, $2, NOW(), $3)`,
+				uuid.New(), phaseID, "Tutor")
+			assert.NoError(suite.T(), err)
+		}},
+		{"category comment", func(phaseID uuid.UUID) {
+			_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+				`INSERT INTO category_assessment (id, category_id, course_phase_id, course_participation_id, comment)
+				 SELECT $1, c.category_id, $2, $3, $4 FROM competency c WHERE c.id = $5`,
+				uuid.New(), phaseID, uuid.New(), "Needs work", competencyID)
+			assert.NoError(suite.T(), err)
+		}},
+		{"action item", func(phaseID uuid.UUID) {
+			_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+				`INSERT INTO action_item (id, course_phase_id, course_participation_id, action, author)
+				 VALUES ($1, $2, $3, $4, $5)`,
+				uuid.New(), phaseID, uuid.New(), "Pair up on testing", "Tutor")
+			assert.NoError(suite.T(), err)
+		}},
+	}
+
+	for _, dataClass := range dataClasses {
+		suite.Run(dataClass.name, func() {
+			testID := uuid.New()
+			assert.NoError(suite.T(), suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID,
+				createTestCoursePhaseConfigRequest(schemaID, testID)))
+
+			dataClass.seed(testID)
+
+			req := createTestCoursePhaseConfigRequest(schemaID, testID)
+			disabled := false
+			req.AssessmentEnabled = &disabled
+			err := suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req)
+			assert.Equal(suite.T(), ErrCannotDisableAssessmentWithData, err)
+
+			config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
+			assert.NoError(suite.T(), err)
+			assert.True(suite.T(), config.AssessmentEnabled, "Assessment should stay enabled")
+		})
+	}
+}
+
+func (suite *CoursePhaseConfigServiceTestSuite) TestCreateOrUpdateCoursePhaseConfig_BlankArtifactsDoNotBlockDisabling() {
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	competencyID := suite.seedAssessmentCompetency(schemaID)
+	testID := uuid.New()
+
+	assert.NoError(suite.T(), suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID,
+		createTestCoursePhaseConfigRequest(schemaID, testID)))
+
+	// The UI creates blank action items on click and category comments have no delete route,
+	// so neither may lock the phase. Tabs and newlines count as blank too.
+	for _, blank := range []string{"", "   ", "\t", "\n"} {
+		_, err := suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+			`INSERT INTO action_item (id, course_phase_id, course_participation_id, action, author)
+			 VALUES ($1, $2, $3, $4, $5)`,
+			uuid.New(), testID, uuid.New(), blank, "Tutor")
+		assert.NoError(suite.T(), err)
+
+		_, err = suite.coursePhaseConfigService.conn.Exec(suite.suiteCtx,
+			`INSERT INTO category_assessment (id, category_id, course_phase_id, course_participation_id, comment)
+			 SELECT $1, c.category_id, $2, $3, $4 FROM competency c WHERE c.id = $5`,
+			uuid.New(), testID, uuid.New(), blank, competencyID)
+		assert.NoError(suite.T(), err)
+	}
+
+	req := createTestCoursePhaseConfigRequest(schemaID, testID)
+	disabled := false
+	req.AssessmentEnabled = &disabled
+	assert.NoError(suite.T(), suite.coursePhaseConfigService.CreateOrUpdateCoursePhaseConfig(suite.suiteCtx, testID, req))
+
+	config, err := suite.coursePhaseConfigService.GetCoursePhaseConfig(suite.suiteCtx, testID)
+	assert.NoError(suite.T(), err)
+	assert.False(suite.T(), config.AssessmentEnabled, "Blank artifacts should not block disabling")
 }
 
 // Note: GetTeamsForCoursePhase testing is limited because it requires external HTTP calls

@@ -1,6 +1,6 @@
 services:
   reverse-proxy:
-    image: traefik:v2.11
+    image: traefik:v3.8.0
     command:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
@@ -13,8 +13,6 @@ services:
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
       - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
       - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
-      - "--experimental.plugins.jwt.moduleName=github.com/traefik-plugins/traefik-jwt-plugin"
-      - "--experimental.plugins.jwt.version=v0.7.1"
     restart: unless-stopped
     ports:
       - "80:80"
@@ -27,7 +25,7 @@ services:
     hostname: ${CORE_HOST}
 
   maintenance:
-    image: nginx:alpine
+    image: nginx:1.30.8-alpine
     container_name: prompt-maintenance
     restart: unless-stopped
     volumes:
@@ -49,7 +47,7 @@ services:
     networks:
       - prompt-network
     healthcheck:
-      # BusyBox wget in nginx:alpine does not support --spider/--tries flags; use simple fetch instead
+      # Relies on BusyBox wget, so keep the -alpine variant. It does not support --spider/--tries flags; use simple fetch instead
       test:
         ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
       interval: 30s
@@ -79,6 +77,11 @@ services:
     environment:
       - CORE_HOST
       - SERVER_ADDRESS
+      # Reported as the service version on /info (admin System Status page).
+      - SERVER_IMAGE_TAG=${SERVER_CORE_IMAGE_TAG}
+      - AUDIT_ENABLED
+      - AUDIT_RETENTION_DAYS
+      - AUDIT_INGEST_KEYS
       - DB_HOST
       - DB_PORT
       - DB_NAME
@@ -107,6 +110,8 @@ services:
       - S3_FORCE_PATH_STYLE
       - MAX_FILE_UPLOAD_SIZE_MB
       - ALLOWED_FILE_TYPES
+      - AI_ENABLED
+      - SERVER_AI_HOST
     restart: unless-stopped
     networks:
       - prompt-network
@@ -114,6 +119,7 @@ services:
   server-team-allocation:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-team-allocation:${SERVER_TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-server-team-allocation
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-team-allocation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/team-allocation/api`)"
@@ -132,6 +138,9 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_TEAM_ALLOCATION_IMAGE_TAG}
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_TEAM_ALLOCATION}
       - DB_HOST_TEAM_ALLOCATION
       - DB_PORT_TEAM_ALLOCATION
       - DB_NAME
@@ -147,6 +156,7 @@ services:
   server-self-team-allocation:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-self-team-allocation:${SERVER_SELF_TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-server-self-team-allocation
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-self-team-allocation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/self-team-allocation/api`)"
@@ -165,6 +175,9 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_SELF_TEAM_ALLOCATION_IMAGE_TAG}
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_SELF_TEAM_ALLOCATION}
       - DB_HOST_SELF_TEAM_ALLOCATION
       - DB_PORT_SELF_TEAM_ALLOCATION
       - DB_NAME
@@ -180,6 +193,7 @@ services:
   server-assessment:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-assessment:${SERVER_ASSESSMENT_IMAGE_TAG}"
     container_name: prompt-server-assessment
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-assessment.rule=Host(`${CORE_HOST}`) && PathPrefix(`/assessment/api`)"
@@ -198,6 +212,11 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_ASSESSMENT_IMAGE_TAG}
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_ASSESSMENT}
+      - AI_ENABLED
+      - ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS
       - DB_HOST_ASSESSMENT=db-assessment
       - DB_PORT_ASSESSMENT=5432
       - DB_NAME
@@ -213,6 +232,7 @@ services:
   server-interview:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-interview:${SERVER_INTERVIEW_IMAGE_TAG}"
     container_name: prompt-server-interview
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-interview.rule=Host(`${CORE_HOST}`) && PathPrefix(`/interview/api`)"
@@ -231,6 +251,9 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_INTERVIEW_IMAGE_TAG}
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_INTERVIEW}
       - DB_HOST_INTERVIEW=db-interview
       - DB_PORT_INTERVIEW=5432
       - DB_NAME
@@ -247,6 +270,7 @@ services:
   server-certificate:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-certificate:${SERVER_CERTIFICATE_IMAGE_TAG}"
     container_name: prompt-server-certificate
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server-certificate.rule=Host(`${CORE_HOST}`) && PathPrefix(`/certificate/api`)"
@@ -265,6 +289,9 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_CERTIFICATE_IMAGE_TAG}
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_CERTIFICATE}
       - DB_HOST_CERTIFICATE=db-certificate
       - DB_PORT_CERTIFICATE=5432
       - DB_USER
@@ -279,9 +306,136 @@ services:
     networks:
       - prompt-network
 
+  server-presentation:
+    image: "ghcr.io/prompt-edu/prompt/prompt-server-presentation:${SERVER_PRESENTATION_IMAGE_TAG}"
+    container_name: prompt-server-presentation
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.server-presentation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/presentation/api`)"
+      - "traefik.http.services.server-presentation.loadbalancer.server.port=8080"
+      - "traefik.http.routers.server-presentation.entrypoints=websecure"
+      - "traefik.http.routers.server-presentation.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.server-presentation.middlewares=api-ratelimit"
+    depends_on:
+      db-presentation:
+        condition: service_healthy
+      seaweedfs-s3:
+        condition: service_healthy
+    expose:
+      - "8080"
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_PRESENTATION_IMAGE_TAG}
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_PRESENTATION}
+      - DB_HOST_PRESENTATION=db-presentation
+      - DB_PORT_PRESENTATION=5432
+      - DB_NAME
+      - DB_USER
+      - DB_PASSWORD
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - SENTRY_DSN_PRESENTATION
+      - SENTRY_ENABLED
+      - GITHUB_SHA
+      - S3_BUCKET
+      - S3_REGION
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
+      - S3_ACCESS_KEY
+      - S3_SECRET_KEY
+      - S3_FORCE_PATH_STYLE
+      - S3_PRESIGN_UPLOAD_TTL_SECONDS
+      - S3_PRESIGN_DOWNLOAD_TTL_SECONDS
+      - MAX_FILE_UPLOAD_SIZE_MB
+      - PRESENTATION_ALLOWED_FILE_TYPES
+    networks:
+      - prompt-network
+
+  server-infrastructure-setup:
+    image: "ghcr.io/prompt-edu/prompt/prompt-server-infrastructure-setup:${SERVER_INFRASTRUCTURE_SETUP_IMAGE_TAG}"
+    container_name: prompt-server-infrastructure-setup
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.server-infrastructure-setup.rule=Host(`${CORE_HOST}`) && PathPrefix(`/infrastructure-setup/api`)"
+      - "traefik.http.services.server-infrastructure-setup.loadbalancer.server.port=8080"
+      - "traefik.http.routers.server-infrastructure-setup.entrypoints=websecure"
+      - "traefik.http.routers.server-infrastructure-setup.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.server-infrastructure-setup.middlewares=api-ratelimit"
+    depends_on:
+      db-infrastructure-setup:
+        condition: service_healthy
+    expose:
+      - "8080"
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_INFRASTRUCTURE_SETUP_IMAGE_TAG}
+      - DB_HOST_INFRASTRUCTURE_SETUP=db-infrastructure-setup
+      - DB_PORT_INFRASTRUCTURE_SETUP=5432
+      - DB_USER
+      - DB_NAME
+      - DB_PASSWORD
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - KEYCLOAK_AUTHORIZED_PARTY
+      - ENCRYPTION_KEY
+      - INFRASTRUCTURE_SETUP_ALLOWED_PRIVATE_HOSTS
+      - SENTRY_DSN_INFRASTRUCTURE_SETUP
+      - SENTRY_ENABLED
+    networks:
+      - prompt-network
+
+  # Started only with AI_ENABLED=true, which the deployment turns into COMPOSE_PROFILES=ai.
+  server-ai:
+    image: "ghcr.io/prompt-edu/prompt/prompt-server-ai:${SERVER_AI_IMAGE_TAG}"
+    container_name: prompt-server-ai
+    restart: unless-stopped
+    profiles: [ai]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.server-ai.rule=Host(`${CORE_HOST}`) && PathPrefix(`/ai/api`)"
+      - "traefik.http.services.server-ai.loadbalancer.server.port=8080"
+      - "traefik.http.routers.server-ai.entrypoints=websecure"
+      - "traefik.http.routers.server-ai.tls.certresolver=letsencrypt"
+      # No compress middleware: it would buffer the streamed completions.
+      - "traefik.http.routers.server-ai.middlewares=api-ratelimit"
+    depends_on:
+      db-ai:
+        condition: service_healthy
+    expose:
+      - "8080"
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=${SERVER_AI_IMAGE_TAG}
+      - DB_HOST_AI=db-ai
+      - DB_PORT_AI=5432
+      - DB_NAME
+      - DB_USER
+      - DB_PASSWORD
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - AI_PROVIDER_BASE_URL
+      - AI_ALLOWED_MODELS
+      - AI_ENCRYPTION_KEYS
+      - AI_AUDIT_METADATA_RETENTION_DAYS
+      - AI_SERVICE_KEYS
+      - SENTRY_DSN_AI
+      - SENTRY_ENABLED
+    networks:
+      - prompt-network
+
   db:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-db
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -300,8 +454,9 @@ services:
       - prompt-network
 
   db-team-allocation:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-db-team-allocation
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -320,8 +475,9 @@ services:
       - prompt-network
 
   db-self-team-allocation:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-db-self-team-allocation
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -340,8 +496,9 @@ services:
       - prompt-network
 
   db-interview:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-db-interview
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -360,8 +517,9 @@ services:
       - prompt-network
 
   db-assessment:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-db-assessment
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -380,8 +538,9 @@ services:
       - prompt-network
 
   db-certificate:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-db-certificate
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -399,9 +558,74 @@ services:
     networks:
       - prompt-network
 
+  db-presentation:
+    image: "postgres:15.20-alpine"
+    container_name: prompt-db-presentation
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+      - TZ=Europe/Berlin
+    volumes:
+      - ./postgres_presentation_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "127.0.0.1:5440:5432"
+    networks:
+      - prompt-network
+
+  db-infrastructure-setup:
+    image: "postgres:15.20-alpine"
+    container_name: prompt-db-infrastructure-setup
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+      - TZ=Europe/Berlin
+    volumes:
+      - ./postgres_infrastructure_setup_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "127.0.0.1:5441:5432"
+    networks:
+      - prompt-network
+
+  db-ai:
+    image: "postgres:15.20-alpine"
+    container_name: prompt-db-ai
+    restart: unless-stopped
+    profiles: [ai]
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+      - TZ=Europe/Berlin
+    volumes:
+      - ./postgres_ai_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "127.0.0.1:5442:5432"
+    networks:
+      - prompt-network
+
   client-assessment-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-assessment-component:${ASSESSMENT_IMAGE_TAG}"
     container_name: prompt-client-assessment-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -423,6 +647,7 @@ services:
   client-interview-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-interview-component:${INTERVIEW_IMAGE_TAG}"
     container_name: prompt-client-interview-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -443,6 +668,7 @@ services:
   client-matching-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-matching-component:${MATCHING_IMAGE_TAG}"
     container_name: prompt-client-matching-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -463,6 +689,7 @@ services:
   client-team-allocation-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-team-allocation-component:${TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-client-team-allocation-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -483,6 +710,7 @@ services:
   client-self-team-allocation-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-self-team-allocation-component:${SELF_TEAM_ALLOCATION_IMAGE_TAG}"
     container_name: prompt-client-self-team-allocation-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -503,6 +731,7 @@ services:
   client-example-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-example-component:${EXAMPLE_IMAGE_TAG}"
     container_name: prompt-client-example-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -523,6 +752,7 @@ services:
   client-certificate-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-certificate-component:${CERTIFICATE_IMAGE_TAG}"
     container_name: prompt-client-certificate-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -541,9 +771,78 @@ services:
     networks:
       - prompt-network
 
+  # Started only with the `ai` profile. /ai/api is the AI server's longer, more specific route.
+  client-ai-component:
+    image: "ghcr.io/prompt-edu/prompt/prompt-clients-ai-component:${AI_IMAGE_TAG}"
+    container_name: prompt-client-ai-component
+    restart: unless-stopped
+    profiles: [ai]
+    environment:
+      - TZ=Europe/Berlin
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ai.rule=Host(`${CORE_HOST}`) && PathPrefix(`/ai`)"
+      - "traefik.http.routers.ai.entrypoints=websecure"
+      - "traefik.http.routers.ai.tls.certresolver=letsencrypt"
+      - "traefik.http.middlewares.ai-strip-prefix.stripPrefix.prefixes=/ai"
+      - "traefik.http.routers.ai.middlewares=ai-strip-prefix,ai-compress"
+      - "traefik.http.middlewares.ai-compress.compress=true"
+    expose:
+      - "80"
+    depends_on:
+      - server-core
+      - server-ai
+    networks:
+      - prompt-network
+
+  client-presentation-component:
+    image: "ghcr.io/prompt-edu/prompt/prompt-clients-presentation-component:${PRESENTATION_IMAGE_TAG}"
+    container_name: prompt-client-presentation-component
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Berlin
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.presentation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/presentation`)"
+      - "traefik.http.routers.presentation.entrypoints=websecure"
+      - "traefik.http.routers.presentation.tls.certresolver=letsencrypt"
+      - "traefik.http.middlewares.presentation-strip-prefix.stripPrefix.prefixes=/presentation"
+      - "traefik.http.routers.presentation.middlewares=presentation-strip-prefix,presentation-compress"
+      - "traefik.http.middlewares.presentation-compress.compress=true"
+    expose:
+      - "80"
+    depends_on:
+      - server-core
+      - server-presentation
+    networks:
+      - prompt-network
+
+  client-infrastructure-setup-component:
+    image: "ghcr.io/prompt-edu/prompt/prompt-clients-infrastructure-setup-component:${INFRASTRUCTURE_SETUP_IMAGE_TAG}"
+    container_name: prompt-client-infrastructure-setup-component
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Berlin
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.infrastructure-setup.rule=Host(`${CORE_HOST}`) && PathPrefix(`/infrastructure-setup`)"
+      - "traefik.http.routers.infrastructure-setup.entrypoints=websecure"
+      - "traefik.http.routers.infrastructure-setup.tls.certresolver=letsencrypt"
+      - "traefik.http.middlewares.infrastructure-setup-strip-prefix.stripPrefix.prefixes=/infrastructure-setup"
+      - "traefik.http.routers.infrastructure-setup.middlewares=infrastructure-setup-strip-prefix,infrastructure-setup-compress"
+      - "traefik.http.middlewares.infrastructure-setup-compress.compress=true"
+    expose:
+      - "80"
+    depends_on:
+      - server-core
+      - server-infrastructure-setup
+    networks:
+      - prompt-network
+
   client-core:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-core:${CORE_IMAGE_TAG}"
     container_name: prompt-client-core
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
       - ENVIRONMENT
@@ -563,6 +862,9 @@ services:
       - EXAMPLE_HOST
       - INTERVIEW_HOST
       - CERTIFICATE_HOST
+      - PRESENTATION_HOST
+      - INFRASTRUCTURE_SETUP_HOST
+      - AI_HOST
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.core.rule=Host(`${CORE_HOST}`)"
@@ -578,7 +880,7 @@ services:
 
   # SeaweedFS Master Server
   seaweedfs-master:
-    image: chrislusf/seaweedfs:4.40
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-master
     command: "master -ip=seaweedfs-master -ip.bind=0.0.0.0"
     volumes:
@@ -599,7 +901,7 @@ services:
 
   # SeaweedFS Volume Server
   seaweedfs-volume:
-    image: chrislusf/seaweedfs:4.40
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-volume
     command: "volume -mserver=seaweedfs-master:9333 -ip=seaweedfs-volume -ip.bind=0.0.0.0 -port=8080"
     volumes:
@@ -622,7 +924,7 @@ services:
 
   # SeaweedFS Filer (required for S3)
   seaweedfs-filer:
-    image: chrislusf/seaweedfs:4.40
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-filer
     command: "filer -master=seaweedfs-master:9333 -ip=seaweedfs-filer -ip.bind=0.0.0.0"
     volumes:
@@ -642,7 +944,7 @@ services:
 
   # SeaweedFS S3 Gateway (public access via presigned URLs only)
   seaweedfs-s3:
-    image: chrislusf/seaweedfs:4.40
+    image: chrislusf/seaweedfs:4.56
     container_name: prompt-seaweedfs-s3
     entrypoint:
       - /bin/sh

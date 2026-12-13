@@ -58,6 +58,15 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -103,13 +112,199 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Assigned team UUID",
+                        "description": "OK",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/allocationDTO.Allocation"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Assign a course participation to a team. Only lecturers and admins may change allocations; tutors have read access only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "allocation"
+                ],
+                "summary": "Assign a participant to a team",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Course Participation UUID",
+                        "name": "courseParticipationID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Target team",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/allocationDTO.UpdateAllocationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/allocationDTO.Allocation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Remove the team allocation of a course participation. Only lecturers and admins may change allocations; tutors have read access only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "allocation"
+                ],
+                "summary": "Remove a participant's team allocation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Course Participation UUID",
+                        "name": "courseParticipationID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -755,6 +950,15 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -888,13 +1092,75 @@ const docTemplate = `{
             }
         },
         "/course_phase/{coursePhaseID}/team/tutors": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "List every team each tutor of the course phase leads, one entry per tutor and team, with the tutor's id and university login (empty for a tutor stored without one).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "team"
+                ],
+                "summary": "List tutor assignments",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/teamDTO.TutorAssignment"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "security": [
                     {
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Import tutors for teams in a course phase",
+                "description": "Set the teams of each listed tutor. A tutor is identified by their university login, which is required: their previous assignments in the phase are replaced, and an existing tutor keeps their id.",
                 "consumes": [
                     "application/json"
                 ],
@@ -939,15 +1205,6 @@ const docTemplate = `{
                             }
                         }
                     },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -960,24 +1217,21 @@ const docTemplate = `{
                 }
             }
         },
-        "/course_phase/{coursePhaseID}/team/tutors/{universityLogin}": {
-            "put": {
+        "/course_phase/{coursePhaseID}/team/tutors/me": {
+            "get": {
                 "security": [
                     {
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Reassign a tutor to a different team by their university login",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Get the tutor that the caller's university login belongs to in this course phase, so other phases can match the caller to a team's tutors",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "team"
                 ],
-                "summary": "Update tutor team assignment",
+                "summary": "Get the caller's tutor record",
                 "parameters": [
                     {
                         "type": "string",
@@ -985,30 +1239,26 @@ const docTemplate = `{
                         "name": "coursePhaseID",
                         "in": "path",
                         "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Tutor university login (trimmed and lowercased; used as a lookup key, not format-validated)",
-                        "name": "universityLogin",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "New team ID",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/teamDTO.UpdateTutorTeamRequest"
-                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK"
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/promptTypes.Person"
+                        }
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1206,6 +1456,173 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/team/{teamID}/tutors": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Add one tutor to one team of the course phase. The tutor is identified by their university login, which is required: a tutor who already exists in the phase keeps their id and leads the team in addition to their other teams. Answers 200 instead of 201 when the tutor already leads the team.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "team"
+                ],
+                "summary": "Add a tutor to a team",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Team UUID",
+                        "name": "teamID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Tutor to add",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/teamDTO.TeamTutor"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/promptTypes.Person"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/promptTypes.Person"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/team/{teamID}/tutors/{tutorID}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Remove one tutor from one team of the course phase. A tutor removed from their last team is no longer a tutor of the phase, and the id kept for their login is dropped: a later add can store them under another id, which no longer matches their tutor evaluations. Confirm with the user before removing a tutor's last team, and move a tutor by adding the new team before removing the old one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "team"
+                ],
+                "summary": "Remove a tutor from a team",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Team UUID",
+                        "name": "teamID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tutor UUID",
+                        "name": "tutorID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1441,6 +1858,14 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "allocationDTO.Allocation": {
+            "type": "object",
+            "properties": {
+                "teamAllocation": {
+                    "type": "string"
+                }
+            }
+        },
         "allocationDTO.AllocationWithParticipation": {
             "type": "object",
             "properties": {
@@ -1448,6 +1873,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "teamAllocation": {
+                    "type": "string"
+                }
+            }
+        },
+        "allocationDTO.UpdateAllocationRequest": {
+            "type": "object",
+            "required": [
+                "teamID"
+            ],
+            "properties": {
+                "teamID": {
                     "type": "string"
                 }
             }
@@ -1472,6 +1908,10 @@ const docTemplate = `{
         "promptTypes.Person": {
             "type": "object",
             "properties": {
+                "email": {
+                    "description": "Email is the person's contact email address. It is empty when the source does not provide it.",
+                    "type": "string"
+                },
                 "firstName": {
                     "description": "FirstName stores the first name as provided during initial application or profile updates.",
                     "type": "string"
@@ -1482,6 +1922,10 @@ const docTemplate = `{
                 },
                 "lastName": {
                     "description": "LastName stores the last name as provided during initial application or profile updates.",
+                    "type": "string"
+                },
+                "universityLogin": {
+                    "description": "UniversityLogin is the person's username for university systems and services.\nIt is empty when the source does not provide it.",
                     "type": "string"
                 }
             }
@@ -1720,14 +2164,28 @@ const docTemplate = `{
         "teamDTO.StudentNameUpdateRequest": {
             "type": "object",
             "properties": {
-                "coursePhaseID": {
-                    "type": "string"
-                },
                 "studentNamesPerID": {
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/teamDTO.StudentName"
                     }
+                }
+            }
+        },
+        "teamDTO.TeamTutor": {
+            "type": "object",
+            "properties": {
+                "courseParticipationID": {
+                    "type": "string"
+                },
+                "firstName": {
+                    "type": "string"
+                },
+                "lastName": {
+                    "type": "string"
+                },
+                "universityLogin": {
+                    "type": "string"
                 }
             }
         },
@@ -1737,13 +2195,27 @@ const docTemplate = `{
                 "courseParticipationID": {
                     "type": "string"
                 },
-                "coursePhaseID": {
-                    "type": "string"
-                },
                 "firstName": {
                     "type": "string"
                 },
                 "lastName": {
+                    "type": "string"
+                },
+                "teamIDs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "universityLogin": {
+                    "type": "string"
+                }
+            }
+        },
+        "teamDTO.TutorAssignment": {
+            "type": "object",
+            "properties": {
+                "id": {
                     "type": "string"
                 },
                 "teamID": {
@@ -1758,17 +2230,6 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "newTeamName": {
-                    "type": "string"
-                }
-            }
-        },
-        "teamDTO.UpdateTutorTeamRequest": {
-            "type": "object",
-            "required": [
-                "teamID"
-            ],
-            "properties": {
-                "teamID": {
                     "type": "string"
                 }
             }

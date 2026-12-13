@@ -1,6 +1,6 @@
 import { useCreateInstructorNote } from '@core/network/hooks/useInstructorNotes'
 import { useAuthStore } from '@tumaet/prompt-shared-state'
-import { ProfilePicture } from '@tumaet/prompt-ui-components'
+import { getStudentName, ProfilePicture, useOwnProfilePicture } from '@tumaet/prompt-ui-components'
 import { NoteComposer } from './InstructorNoteComposer'
 
 interface InstructorNotesCreateFormProps {
@@ -13,22 +13,21 @@ export function InstructorNotesCreateForm({
   className = '',
 }: InstructorNotesCreateFormProps) {
   const { user } = useAuthStore()
+  const { data: ownPicture } = useOwnProfilePicture()
   const createNote = useCreateInstructorNote(studentId)
 
   return (
     <div className={`flex gap-3 ${className}`}>
       <div>
         <ProfilePicture
-          email={user?.email ?? ''}
+          src={ownPicture?.url}
           firstName={user?.firstName ?? ''}
           lastName={user?.lastName ?? ''}
         />
       </div>
       <div className='flex-1 min-w-0'>
         <div className='text-sm font-medium'>
-          <span className='font-semibold'>
-            {user?.firstName} {user?.lastName}
-          </span>
+          <span className='font-semibold'>{user ? getStudentName(user) : 'Unknown User'}</span>
         </div>
         <NoteComposer
           onSubmit={async (content, tagIds) => {

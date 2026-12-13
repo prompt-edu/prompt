@@ -1,18 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { env, Role } from '@tumaet/prompt-shared-state'
+import { env, LECTURER_ROLES, Role } from '@tumaet/prompt-shared-state'
 import { Toaster } from '@tumaet/prompt-ui-components'
 import { Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { KeycloakProvider } from './keycloak/KeycloakProvider'
+import { RequireAuth } from './keycloak/RequireAuth'
+import { AdminAuditLogPage } from './managementConsole/adminAuditLog/AdminAuditLogPage'
+import { CourseAuditLogPage } from './managementConsole/courseAuditLog/CourseAuditLogPage'
 import CourseConfiguratorPage from './managementConsole/courseConfigurator/CourseConfiguratorPage'
+import { CourseMailingComposePage } from './managementConsole/courseMailing/CourseMailingComposePage'
+import { CourseMailingOverviewPage } from './managementConsole/courseMailing/CourseMailingOverviewPage'
 import { CourseOverview } from './managementConsole/courseOverview/CourseOverviewPage'
 import { CourseSettingsPage } from './managementConsole/courseSettings/CourseSettingsPage'
 import { CourseUserManagementPage } from './managementConsole/courseUserManagement/pages/CourseUserManagementPage'
 import { ManagementRoot } from './managementConsole/ManagementConsole'
+import { OrgDetailPage } from './managementConsole/orgAdministration/pages/OrgDetailPage'
+import { OrgsOverviewPage } from './managementConsole/orgAdministration/pages/OrgsOverviewPage'
+import { AIRoutes } from './managementConsole/PhaseMapping/ExternalRoutes/AIRoutes'
 import { ExampleRoutes } from './managementConsole/PhaseMapping/ExternalRoutes/ExampleRoutes'
 import { PhaseRouterMapping } from './managementConsole/PhaseMapping/PhaseRouterMapping'
 import { ActiveCoursesPage } from './managementConsole/pages/ActiveCoursesPage'
 import { AdminPrivacyPage } from './managementConsole/pages/AdminPrivacyPage'
+import { AnnouncementsPage } from './managementConsole/pages/AnnouncementsPage/AnnouncementsPage'
 import { ArchivedCoursesPage } from './managementConsole/pages/ArchivedCoursesPage'
 import { StudentNoteTagsPage } from './managementConsole/pages/InstructorNoteTagsPage'
 import { PrivacyDataDeletionPage } from './managementConsole/pages/PrivacyDataDeletionPage'
@@ -20,8 +29,10 @@ import { PrivacyDataExportPage } from './managementConsole/pages/PrivacyDataExpo
 import { PrivacyOverviewPage } from './managementConsole/pages/PrivacyOverviewPage'
 import { StudentDetailPage } from './managementConsole/pages/StudentDetailPage'
 import { StudentsPage } from './managementConsole/pages/StudentsPage'
+import { StudyProgramsPage } from './managementConsole/pages/StudyProgramsPage/StudyProgramsPage'
 import { SystemStatusPage } from './managementConsole/pages/SystemStatusPage/SystemStatusPage'
 import { TemplateCoursesPage } from './managementConsole/pages/TemplateCoursesPage'
+import { OwnOrgRestriction } from './managementConsole/shared/components/OwnOrgRestriction'
 import { PermissionRestriction } from './managementConsole/shared/components/PermissionRestriction'
 import { ApplicationLoginPage } from './publicPages/application/ApplicationLoginPage'
 import { ApplicationAuthenticated } from './publicPages/application/pages/ApplicationAuthenticated/ApplicationAuthenticated'
@@ -53,7 +64,14 @@ export const App = () => {
             <Route path='/imprint' element={<ImprintPage />} />
             <Route path='/' element={<LandingPage />} />
             <Route path='/apply/:phaseId' element={<ApplicationLoginPage />} />
-            <Route path='/apply/:phaseId/authenticated' element={<ApplicationAuthenticated />} />
+            <Route
+              path='/apply/:phaseId/authenticated'
+              element={
+                <RequireAuth>
+                  <ApplicationAuthenticated />
+                </RequireAuth>
+              }
+            />
             <Route path='/management' element={<ManagementRoot />} />
             <Route
               path='/management/courses'
@@ -103,7 +121,9 @@ export const App = () => {
               path='/management/students/:studentId'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction requiredPermissions={[Role.PROMPT_ADMIN]}>
+                  <PermissionRestriction
+                    requiredPermissions={[Role.PROMPT_ADMIN, Role.PROMPT_LECTURER]}
+                  >
                     <StudentDetailPage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -164,16 +184,68 @@ export const App = () => {
               }
             />
             <Route
+              path='/management/admin/study-programs'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={[Role.PROMPT_ADMIN]}>
+                    <StudyProgramsPage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/admin/orgs'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={[Role.PROMPT_ADMIN]}>
+                    <OrgsOverviewPage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/admin/orgs/:orgId'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={[Role.PROMPT_ADMIN]}>
+                    <OrgDetailPage viewer='PROMPT_Admin' />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/org/:orgId'
+              element={
+                <ManagementRoot>
+                  <OwnOrgRestriction>{(role) => <OrgDetailPage viewer={role} />}</OwnOrgRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/admin/audit-log'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={[Role.PROMPT_ADMIN]}>
+                    <AdminAuditLogPage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/admin/announcements'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={[Role.PROMPT_ADMIN]}>
+                    <AnnouncementsPage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
               path='/management/course/:courseId/configurator'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[
-                      Role.PROMPT_ADMIN,
-                      Role.COURSE_LECTURER,
-                      Role.COURSE_EDITOR,
-                    ]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseConfiguratorPage />
                   </PermissionRestriction>
                 </ManagementRoot>
@@ -183,10 +255,18 @@ export const App = () => {
               path='/management/course/:courseId/settings'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[Role.PROMPT_ADMIN, Role.COURSE_LECTURER]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseSettingsPage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/course/:courseId/audit-log'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
+                    <CourseAuditLogPage />
                   </PermissionRestriction>
                 </ManagementRoot>
               }
@@ -195,10 +275,38 @@ export const App = () => {
               path='/management/course/:courseId/user-management'
               element={
                 <ManagementRoot>
-                  <PermissionRestriction
-                    requiredPermissions={[Role.PROMPT_ADMIN, Role.COURSE_LECTURER]}
-                  >
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
                     <CourseUserManagementPage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/course/:courseId/mailing'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
+                    <CourseMailingOverviewPage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/course/:courseId/mailing/new'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
+                    <CourseMailingComposePage />
+                  </PermissionRestriction>
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/course/:courseId/mailing/:campaignId'
+              element={
+                <ManagementRoot>
+                  <PermissionRestriction requiredPermissions={LECTURER_ROLES}>
+                    <CourseMailingComposePage />
                   </PermissionRestriction>
                 </ManagementRoot>
               }
@@ -208,6 +316,16 @@ export const App = () => {
               element={
                 <ManagementRoot>
                   <PhaseRouterMapping />
+                </ManagementRoot>
+              }
+            />
+            <Route
+              path='/management/course/:courseId/ai/*'
+              element={
+                <ManagementRoot>
+                  <Suspense fallback={<div>Fallback</div>}>
+                    <AIRoutes />
+                  </Suspense>
                 </ManagementRoot>
               }
             />

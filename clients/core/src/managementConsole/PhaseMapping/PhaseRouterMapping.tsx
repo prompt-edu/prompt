@@ -6,9 +6,11 @@ import { AssessmentRoutes } from './ExternalRoutes/AssessmentRoutes'
 import { CertificateRoutes } from './ExternalRoutes/CertificateRoutes'
 import { DevOpsChallengeRoutes } from './ExternalRoutes/DevOpsChallengeRoutes'
 import { ExampleRoutes } from './ExternalRoutes/ExampleRoutes'
+import { InfrastructureSetupRoutes } from './ExternalRoutes/InfrastructureSetupRoutes'
 import { InterviewRoutes } from './ExternalRoutes/InterviewRoutes'
 import { IntroCourseDeveloperRoutes } from './ExternalRoutes/IntroCourseDeveloperRoutes'
 import { MatchingRoutes } from './ExternalRoutes/MatchingRoutes'
+import { PresentationRoutes } from './ExternalRoutes/PresentationRoutes'
 import { SelfTeamAllocationRoutes } from './ExternalRoutes/SelfTeamAllocationRoutes'
 import { TeamAllocationRoutes } from './ExternalRoutes/TeamAllocationRoutes'
 
@@ -23,6 +25,8 @@ const PhaseRouter: { [key: string]: React.FC } = {
   'Team Allocation': TeamAllocationRoutes,
   'Self Team Allocation': SelfTeamAllocationRoutes,
   Certificate: CertificateRoutes,
+  Presentation: PresentationRoutes,
+  'Infrastructure Setup': InfrastructureSetupRoutes,
 }
 
 export const PhaseRouterMapping = () => {

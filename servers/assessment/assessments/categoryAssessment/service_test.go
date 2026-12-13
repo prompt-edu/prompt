@@ -7,9 +7,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
+	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
+	"github.com/prompt-edu/prompt/servers/assessment/assessments/assessmentCompletion"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/categoryAssessment/categoryAssessmentDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/assessment/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -18,22 +21,20 @@ type CategoryAssessmentServiceTestSuite struct {
 	suite.Suite
 	suiteCtx context.Context
 	cleanup  func()
-	service  CategoryAssessmentService
+	queries  db.Queries
+	service  *CategoryAssessmentService
 }
 
 func (suite *CategoryAssessmentServiceTestSuite) SetupSuite() {
 	suite.suiteCtx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.suiteCtx, "../../database_dumps/assessments.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.suiteCtx, "../../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../../database_dumps/assessments.sql")
 	if err != nil {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.service = CategoryAssessmentService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	CategoryAssessmentServiceSingleton = &suite.service
-	coursePhaseConfig.CoursePhaseConfigSingleton = coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn)
+	suite.queries = *testDB.Queries
+	coursePhaseConfigService := coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn, assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn))
+	suite.service = NewCategoryAssessmentService(*testDB.Queries, testDB.Conn, assessmentCompletion.NewAssessmentCompletionService(*testDB.Queries, testDB.Conn, coursePhaseConfigService, testutils.CheckTestParticipant), testutils.CheckTestParticipant)
 }
 
 func (suite *CategoryAssessmentServiceTestSuite) TearDownSuite() {
@@ -43,19 +44,19 @@ func (suite *CategoryAssessmentServiceTestSuite) TearDownSuite() {
 }
 
 func (suite *CategoryAssessmentServiceTestSuite) TestCreateOrUpdateCategoryAssessment() {
+	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
 	req := categoryAssessmentDTO.CreateOrUpdateCategoryAssessmentRequest{
 		CategoryID:            uuid.MustParse("25f1c984-ba31-4cf2-aa8e-5662721bf44e"),
-		CoursePhaseID:         uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02"),
 		CourseParticipationID: uuid.New(),
 		Comment:               "Strong understanding of version control workflows.",
 		Author:                "Test Author",
 		AuthorID:              "test-author-id",
 	}
 
-	err := CreateOrUpdateCategoryAssessment(suite.suiteCtx, req)
+	err := suite.service.CreateOrUpdateCategoryAssessment(suite.suiteCtx, "", coursePhaseID, req)
 	assert.NoError(suite.T(), err)
 
-	items, err := ListCategoryAssessmentsByStudentInPhase(suite.suiteCtx, req.CourseParticipationID, req.CoursePhaseID)
+	items, err := suite.service.ListCategoryAssessmentsByStudentInPhase(suite.suiteCtx, req.CourseParticipationID, coursePhaseID)
 	assert.NoError(suite.T(), err)
 	assert.Len(suite.T(), items, 1)
 	assert.Equal(suite.T(), req.CategoryID, items[0].CategoryID)
@@ -65,24 +66,71 @@ func (suite *CategoryAssessmentServiceTestSuite) TestCreateOrUpdateCategoryAsses
 }
 
 func (suite *CategoryAssessmentServiceTestSuite) TestListCategoryAssessmentsByStudentInPhase() {
+	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
 	req := categoryAssessmentDTO.CreateOrUpdateCategoryAssessmentRequest{
 		CategoryID:            uuid.MustParse("815b159b-cab3-49b4-8060-c4722d59241d"),
-		CoursePhaseID:         uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02"),
 		CourseParticipationID: uuid.New(),
 		Comment:               "Clear UI reasoning and implementation notes.",
 		Author:                "Test Author",
 		AuthorID:              "test-author-id",
 	}
 
-	err := CreateOrUpdateCategoryAssessment(suite.suiteCtx, req)
+	err := suite.service.CreateOrUpdateCategoryAssessment(suite.suiteCtx, "", coursePhaseID, req)
 	assert.NoError(suite.T(), err)
 
-	items, err := ListCategoryAssessmentsByStudentInPhase(suite.suiteCtx, req.CourseParticipationID, req.CoursePhaseID)
+	items, err := suite.service.ListCategoryAssessmentsByStudentInPhase(suite.suiteCtx, req.CourseParticipationID, coursePhaseID)
 	assert.NoError(suite.T(), err)
 	assert.Len(suite.T(), items, 1)
 	assert.Equal(suite.T(), req.CourseParticipationID, items[0].CourseParticipationID)
-	assert.Equal(suite.T(), req.CoursePhaseID, items[0].CoursePhaseID)
+	assert.Equal(suite.T(), coursePhaseID, items[0].CoursePhaseID)
 	assert.Equal(suite.T(), req.CategoryID, items[0].CategoryID)
+}
+
+func (suite *CategoryAssessmentServiceTestSuite) TestCreateOrUpdateRejectsCategoryOfOtherSchema() {
+	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
+	selfEvaluationCategoryID := uuid.New()
+	err := suite.queries.CreateCategory(suite.suiteCtx, db.CreateCategoryParams{
+		ID:                 selfEvaluationCategoryID,
+		Name:               "Self Reflection",
+		Weight:             1,
+		AssessmentSchemaID: uuid.MustParse("550e8400-e29b-41d4-a716-446655440001"),
+	})
+	suite.Require().NoError(err)
+
+	for _, categoryID := range []uuid.UUID{selfEvaluationCategoryID, uuid.New()} {
+		req := categoryAssessmentDTO.CreateOrUpdateCategoryAssessmentRequest{
+			CategoryID:            categoryID,
+			CourseParticipationID: uuid.New(),
+			Comment:               "Comment on a category the phase does not assess",
+			Author:                "Test Author",
+			AuthorID:              "test-author-id",
+		}
+
+		err := suite.service.CreateOrUpdateCategoryAssessment(suite.suiteCtx, "", coursePhaseID, req)
+		assert.ErrorIs(suite.T(), err, ErrCategoryNotInPhase)
+
+		items, err := suite.service.ListCategoryAssessmentsByStudentInPhase(suite.suiteCtx, req.CourseParticipationID, coursePhaseID)
+		assert.NoError(suite.T(), err)
+		assert.Empty(suite.T(), items)
+	}
+}
+
+func (suite *CategoryAssessmentServiceTestSuite) TestCreateOrUpdateRejectsParticipantOutsidePhase() {
+	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02")
+	req := categoryAssessmentDTO.CreateOrUpdateCategoryAssessmentRequest{
+		CategoryID:            uuid.MustParse("25f1c984-ba31-4cf2-aa8e-5662721bf44e"),
+		CourseParticipationID: testutils.OutsideParticipationID,
+		Comment:               "Comment on a student outside the phase",
+		Author:                "Test Author",
+		AuthorID:              "test-author-id",
+	}
+
+	err := suite.service.CreateOrUpdateCategoryAssessment(suite.suiteCtx, "", coursePhaseID, req)
+	assert.ErrorIs(suite.T(), err, coursePhaseConfig.ErrParticipantNotInPhase)
+
+	items, err := suite.service.ListCategoryAssessmentsByStudentInPhase(suite.suiteCtx, testutils.OutsideParticipationID, coursePhaseID)
+	assert.NoError(suite.T(), err)
+	assert.Empty(suite.T(), items)
 }
 
 func TestCategoryAssessmentServiceTestSuite(t *testing.T) {

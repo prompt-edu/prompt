@@ -1,4 +1,5 @@
-import { postAdditionalScore } from '@core/network/mutations/postAdditionalScore'
+import { coreApi } from '@core/network/api'
+import { coreCache } from '@core/network/cache'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Button,
@@ -67,15 +68,10 @@ export default function AssessmentScoreUpload({ applications }: AssessmentScoreU
 
   const { mutate: mutateSendScore } = useMutation({
     mutationFn: (additionalScore: AdditionalScoreUpload) => {
-      return postAdditionalScore(phaseId ?? 'undefined', additionalScore)
+      return coreApi.applications.addAdditionalScore(phaseId ?? 'undefined', additionalScore)
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ['application_participations', phaseId],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['application_participations', 'students', phaseId],
-      })
+      coreCache.additionalScoresUploaded(queryClient, phaseId)
       toast({
         title: 'Successfully added the scores!',
         variant: 'default',
@@ -144,11 +140,12 @@ export default function AssessmentScoreUpload({ applications }: AssessmentScoreU
           Upload Scores
         </Button>
       </DialogTrigger>
-      <DialogContent className='sm:max-w-[900px] w-[90vw]'>
+      <DialogContent className='w-[90vw] max-w-[900px] max-h-[90vh] flex flex-col [&>*]:min-w-0'>
         <DialogHeader>
           <DialogTitle>Upload Assessment Scores</DialogTitle>
         </DialogHeader>
-        <div className='mt-4'>
+        {/* Scroll the body, not the dialog, so the close button stays pinned. */}
+        <div className='mt-4 min-h-0 overflow-y-auto'>
           <div style={{ display: state.page === 1 ? 'block' : 'none' }}>
             <AssessmentScoreUploadPage1 ref={page1Ref} />
           </div>

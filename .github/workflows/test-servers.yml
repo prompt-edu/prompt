@@ -2,23 +2,22 @@ name: Test Go Servers
 
 on:
   workflow_call:
+    inputs:
+      servers:
+        description: "JSON array of server directories to test"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: inputs.servers != '[]'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        directory:
-          - assessment
-          - certificate
-          - core
-          - interview
-          - self_team_allocation
-          - team_allocation
-          - example_server
+        directory: ${{ fromJSON(inputs.servers) }}
     steps:
       - uses: actions/checkout@v7
       - name: Setup Go

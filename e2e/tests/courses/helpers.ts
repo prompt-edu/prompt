@@ -9,6 +9,8 @@ export interface CourseSummary {
   id: string
   name: string
   semesterTag: string | null
+  courseType: string
+  ects: number | null
   template: boolean
 }
 
@@ -41,6 +43,7 @@ export interface CreateCourseOptions {
   courseType?: string
   ects?: number
   shortDescription?: string
+  orgID?: string
 }
 
 // Mirrors courseDTO.CreateCourse. The dates are placeholders — the lifecycle
@@ -62,6 +65,7 @@ export async function createCourseViaApi(
       courseType: opts.courseType ?? 'practical course',
       ects: opts.ects ?? 10,
       template: opts.template ?? false,
+      orgID: opts.orgID,
     },
   })
   if (!res.ok()) {
@@ -126,6 +130,7 @@ export interface StaffMember {
   email: string
   firstName: string
   lastName: string
+  universityLogin: string
 }
 
 export interface CourseStaff {

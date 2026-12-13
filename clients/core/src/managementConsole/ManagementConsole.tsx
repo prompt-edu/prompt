@@ -1,4 +1,7 @@
-import { getOwnCourseIDs } from '@core/network/queries/ownCourseIDs'
+import { AnnouncementBar } from '@core/announcementBanner/AnnouncementBar'
+import { coreApi } from '@core/network/api'
+import { coreKeys } from '@core/network/cache'
+import { useOwnOrgs } from '@core/network/hooks/useOrgs'
 import { Footer } from '@core/publicPages/shared/components/Footer'
 import { useQuery } from '@tanstack/react-query'
 import { type Course, useAuthStore, useCourseStore } from '@tumaet/prompt-shared-state'
@@ -14,16 +17,23 @@ import {
 } from '@tumaet/prompt-ui-components'
 import React, { useEffect } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { RequireAuth } from '../keycloak/RequireAuth'
 import { useKeycloak } from '../keycloak/useKeycloak'
-import { getAllCourses } from '../network/queries/course'
 import { Breadcrumbs } from './layout/Breadcrumbs/Breadcrumbs'
 import { AppSidebar } from './layout/Sidebar/AppSidebar'
 import { NavUserMenu } from './layout/Sidebar/CourseSwitchSidebar/components/NavUserMenu'
 import CourseNotFound from './shared/components/CourseNotFound'
 import { EmptyPage } from './shared/components/EmptyPage'
+import { orgLecturerPermissions } from './shared/utils/orgRoles'
 
-export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => {
-  const { keycloak, logout } = useKeycloak()
+export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => (
+  <RequireAuth>
+    <ManagementConsole>{children}</ManagementConsole>
+  </RequireAuth>
+)
+
+const ManagementConsole = ({ children }: { children?: React.ReactNode }) => {
+  const { logout, setOrgLecturerPermissions } = useKeycloak()
   const { user, permissions } = useAuthStore()
   const { courseId } = useParams<{ courseId: string }>()
   const hasChildren = React.Children.count(children) > 0
@@ -45,9 +55,8 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
     isError: isCourseError,
     refetch: refetchCourses,
   } = useQuery<Course[]>({
-    queryKey: ['courses'],
-    queryFn: () => getAllCourses(),
-    enabled: !!keycloak,
+    queryKey: coreKeys.courses.all(),
+    queryFn: () => coreApi.courses.list(),
   })
 
   // getting the course ids of the course a user is enrolled in
@@ -57,17 +66,26 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
     isError: isOwnCourseIdError,
     refetch: refetchOwnCourseIds,
   } = useQuery<string[]>({
-    queryKey: ['own_courses'],
-    queryFn: () => getOwnCourseIDs(),
-    enabled: !!keycloak,
+    queryKey: coreKeys.courses.own(),
+    queryFn: () => coreApi.courses.listOwnIDs(),
   })
+
+  // An org Admin's Lecturer roles come with their orgs, so the course pages wait for them. A caller
+  // without org roles never requests them and gets none.
+  const {
+    data: ownOrgs,
+    isLoading: isOwnOrgsLoading,
+    isError: isOwnOrgsError,
+    refetch: refetchOwnOrgs,
+  } = useOwnOrgs()
 
   const refetch = () => {
     refetchOwnCourseIds()
     refetchCourses()
+    refetchOwnOrgs()
   }
-  const isLoading = !(keycloak && user) || isPending || isOwnCourseIdPending
-  const isError = isCourseError || isOwnCourseIdError
+  const isLoading = !user || isPending || isOwnCourseIdPending || isOwnOrgsLoading
+  const isError = isCourseError || isOwnCourseIdError || isOwnOrgsError
   const courseExists = fetchedCourses?.some((course) => course.id === courseId)
 
   useEffect(() => {
@@ -76,6 +94,11 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
       setCourses([...fetchedCourses])
     }
   }, [fetchedCourses, setCourses])
+
+  // The provider keeps these with the token's roles, so a token refresh never renders without them
+  useEffect(() => {
+    setOrgLecturerPermissions(orgLecturerPermissions(fetchedCourses ?? [], ownOrgs ?? []))
+  }, [fetchedCourses, ownOrgs, setOrgLecturerPermissions])
 
   useEffect(() => {
     if (fetchedOwnCourseIDs) {
@@ -126,7 +149,7 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
     return <ErrorPage onRetry={() => refetch()} onLogout={() => logout()} />
   }
 
-  if (isLoading || !keycloak) {
+  if (isLoading) {
     return (
       <DarkModeProvider>
         <LoadingPage />
@@ -141,7 +164,9 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
 
   return (
     <DarkModeProvider>
+      <AnnouncementBar />
       <SidebarProvider
+        className='min-h-[calc(100svh-var(--announcement-bar-height,0px))] [&>.peer>div:first-child]:h-[calc(100svh-var(--announcement-bar-height,0px))]'
         style={
           {
             '--sidebar-width': 'calc(var(--sidebar-width-icon) + 222px + 1px)',
@@ -149,10 +174,13 @@ export const ManagementRoot = ({ children }: { children?: React.ReactNode }) => 
         }
       >
         <AppSidebar />
-        <SidebarInset>
+        <SidebarInset className='min-h-[calc(100svh-var(--announcement-bar-height,0px))]'>
           {courseId && !courseExists && <CourseNotFound courseId={courseId || ''} />}
-          <header className='sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-background px-4 print:hidden'>
-            <div className='flex min-w-0 items-center gap-2'>
+          <header
+            id='management-header'
+            className='sticky top-0 z-10 md:top-[var(--announcement-bar-height,0px)] flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-background px-4 print:hidden'
+          >
+            <div className='flex min-w-0 flex-1 items-center gap-2'>
               <SidebarTrigger className='-ml-1' />
               <Separator orientation='vertical' className='mr-2 h-4' />
               <Breadcrumbs />

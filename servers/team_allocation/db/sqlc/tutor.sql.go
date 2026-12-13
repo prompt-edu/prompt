@@ -12,109 +12,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getTutorByCourseParticipationID = `-- name: GetTutorByCourseParticipationID :one
-SELECT t.course_phase_id, t.course_participation_id, t.first_name, t.last_name, t.team_id, t.university_login
-FROM tutor t
-WHERE t.course_participation_id = $1
-  AND t.course_phase_id = $2
-`
-
-type GetTutorByCourseParticipationIDParams struct {
-	CourseParticipationID uuid.UUID `json:"course_participation_id"`
-	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
-}
-
-func (q *Queries) GetTutorByCourseParticipationID(ctx context.Context, arg GetTutorByCourseParticipationIDParams) (Tutor, error) {
-	row := q.db.QueryRow(ctx, getTutorByCourseParticipationID, arg.CourseParticipationID, arg.CoursePhaseID)
-	var i Tutor
-	err := row.Scan(
-		&i.CoursePhaseID,
-		&i.CourseParticipationID,
-		&i.FirstName,
-		&i.LastName,
-		&i.TeamID,
-		&i.UniversityLogin,
-	)
-	return i, err
-}
-
-const getTutorByTeamID = `-- name: GetTutorByTeamID :one
-SELECT t.course_phase_id, t.course_participation_id, t.first_name, t.last_name, t.team_id, t.university_login
-FROM tutor t
-WHERE t.team_id = $1
-  AND t.course_phase_id = $2
-`
-
-type GetTutorByTeamIDParams struct {
-	TeamID        uuid.UUID `json:"team_id"`
-	CoursePhaseID uuid.UUID `json:"course_phase_id"`
-}
-
-func (q *Queries) GetTutorByTeamID(ctx context.Context, arg GetTutorByTeamIDParams) (Tutor, error) {
-	row := q.db.QueryRow(ctx, getTutorByTeamID, arg.TeamID, arg.CoursePhaseID)
-	var i Tutor
-	err := row.Scan(
-		&i.CoursePhaseID,
-		&i.CourseParticipationID,
-		&i.FirstName,
-		&i.LastName,
-		&i.TeamID,
-		&i.UniversityLogin,
-	)
-	return i, err
-}
-
-const getTutorTeamByUniversityLogin = `-- name: GetTutorTeamByUniversityLogin :one
-SELECT team_id
-FROM tutor
-WHERE course_phase_id = $1
-  AND university_login = $2
-`
-
-type GetTutorTeamByUniversityLoginParams struct {
-	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
-	UniversityLogin pgtype.Text `json:"university_login"`
-}
-
-func (q *Queries) GetTutorTeamByUniversityLogin(ctx context.Context, arg GetTutorTeamByUniversityLoginParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getTutorTeamByUniversityLogin, arg.CoursePhaseID, arg.UniversityLogin)
-	var team_id uuid.UUID
-	err := row.Scan(&team_id)
-	return team_id, err
-}
-
-const updateTutorTeam = `-- name: UpdateTutorTeam :execrows
-UPDATE tutor
-SET team_id = $3
-WHERE course_phase_id = $1
-  AND university_login = $2
-`
-
-type UpdateTutorTeamParams struct {
-	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
-	UniversityLogin pgtype.Text `json:"university_login"`
-	TeamID          uuid.UUID   `json:"team_id"`
-}
-
-func (q *Queries) UpdateTutorTeam(ctx context.Context, arg UpdateTutorTeamParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateTutorTeam, arg.CoursePhaseID, arg.UniversityLogin, arg.TeamID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const upsertTutor = `-- name: UpsertTutor :exec
+const addTutorToTeam = `-- name: AddTutorToTeam :execrows
 INSERT INTO tutor (course_phase_id, course_participation_id, first_name, last_name, team_id, university_login)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (course_phase_id, course_participation_id) DO UPDATE
-    SET team_id          = EXCLUDED.team_id,
-        university_login = COALESCE(EXCLUDED.university_login, tutor.university_login),
-        first_name       = EXCLUDED.first_name,
-        last_name        = EXCLUDED.last_name
+ON CONFLICT (course_phase_id, university_login, team_id) WHERE university_login IS NOT NULL DO NOTHING
 `
 
-type UpsertTutorParams struct {
+type AddTutorToTeamParams struct {
 	CoursePhaseID         uuid.UUID   `json:"course_phase_id"`
 	CourseParticipationID uuid.UUID   `json:"course_participation_id"`
 	FirstName             string      `json:"first_name"`
@@ -123,8 +27,210 @@ type UpsertTutorParams struct {
 	UniversityLogin       pgtype.Text `json:"university_login"`
 }
 
-func (q *Queries) UpsertTutor(ctx context.Context, arg UpsertTutorParams) error {
-	_, err := q.db.Exec(ctx, upsertTutor,
+// Adds one team to a tutor. A login already on the team inserts nothing, so the caller sees 0 rows;
+// the id already leading the team under another login still fails on the primary key.
+func (q *Queries) AddTutorToTeam(ctx context.Context, arg AddTutorToTeamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addTutorToTeam,
+		arg.CoursePhaseID,
+		arg.CourseParticipationID,
+		arg.FirstName,
+		arg.LastName,
+		arg.TeamID,
+		arg.UniversityLogin,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteTutorAssignments = `-- name: DeleteTutorAssignments :exec
+DELETE
+FROM tutor
+WHERE course_phase_id = $1
+  AND (university_login = $2
+    OR (university_login IS NULL AND course_participation_id = $3))
+`
+
+type DeleteTutorAssignmentsParams struct {
+	CoursePhaseID         uuid.UUID   `json:"course_phase_id"`
+	UniversityLogin       pgtype.Text `json:"university_login"`
+	CourseParticipationID uuid.UUID   `json:"course_participation_id"`
+}
+
+// Removes every team assignment of one tutor, matched by login or, for rows stored without one, by id.
+func (q *Queries) DeleteTutorAssignments(ctx context.Context, arg DeleteTutorAssignmentsParams) error {
+	_, err := q.db.Exec(ctx, deleteTutorAssignments, arg.CoursePhaseID, arg.UniversityLogin, arg.CourseParticipationID)
+	return err
+}
+
+const getTutorAssignmentsByCoursePhase = `-- name: GetTutorAssignmentsByCoursePhase :many
+SELECT course_participation_id, university_login, team_id
+FROM tutor
+WHERE course_phase_id = $1
+ORDER BY university_login, course_participation_id, team_id
+`
+
+type GetTutorAssignmentsByCoursePhaseRow struct {
+	CourseParticipationID uuid.UUID   `json:"course_participation_id"`
+	UniversityLogin       pgtype.Text `json:"university_login"`
+	TeamID                uuid.UUID   `json:"team_id"`
+}
+
+// One row per tutor and team, with the login that identifies the tutor across import sources.
+func (q *Queries) GetTutorAssignmentsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]GetTutorAssignmentsByCoursePhaseRow, error) {
+	rows, err := q.db.Query(ctx, getTutorAssignmentsByCoursePhase, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetTutorAssignmentsByCoursePhaseRow
+	for rows.Next() {
+		var i GetTutorAssignmentsByCoursePhaseRow
+		if err := rows.Scan(&i.CourseParticipationID, &i.UniversityLogin, &i.TeamID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTutorByUniversityLogin = `-- name: GetTutorByUniversityLogin :one
+SELECT t.course_participation_id, t.first_name, t.last_name
+FROM tutor t
+WHERE t.course_phase_id = $1
+  AND t.university_login = $2
+ORDER BY t.course_participation_id
+LIMIT 1
+`
+
+type GetTutorByUniversityLoginParams struct {
+	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
+	UniversityLogin pgtype.Text `json:"university_login"`
+}
+
+type GetTutorByUniversityLoginRow struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	FirstName             string    `json:"first_name"`
+	LastName              string    `json:"last_name"`
+}
+
+func (q *Queries) GetTutorByUniversityLogin(ctx context.Context, arg GetTutorByUniversityLoginParams) (GetTutorByUniversityLoginRow, error) {
+	row := q.db.QueryRow(ctx, getTutorByUniversityLogin, arg.CoursePhaseID, arg.UniversityLogin)
+	var i GetTutorByUniversityLoginRow
+	err := row.Scan(&i.CourseParticipationID, &i.FirstName, &i.LastName)
+	return i, err
+}
+
+const getTutorIDByLogin = `-- name: GetTutorIDByLogin :one
+SELECT course_participation_id
+FROM tutor
+WHERE course_phase_id = $1
+  AND university_login = $2
+ORDER BY course_participation_id
+LIMIT 1
+`
+
+type GetTutorIDByLoginParams struct {
+	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
+	UniversityLogin pgtype.Text `json:"university_login"`
+}
+
+// The id a tutor already carries in this phase, so a re-import keeps the evaluations attached to it.
+func (q *Queries) GetTutorIDByLogin(ctx context.Context, arg GetTutorIDByLoginParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getTutorIDByLogin, arg.CoursePhaseID, arg.UniversityLogin)
+	var course_participation_id uuid.UUID
+	err := row.Scan(&course_participation_id)
+	return course_participation_id, err
+}
+
+const getTutorOnTeamByLogin = `-- name: GetTutorOnTeamByLogin :one
+SELECT course_participation_id, first_name, last_name
+FROM tutor
+WHERE course_phase_id = $1
+  AND team_id = $2
+  AND university_login = $3
+`
+
+type GetTutorOnTeamByLoginParams struct {
+	CoursePhaseID   uuid.UUID   `json:"course_phase_id"`
+	TeamID          uuid.UUID   `json:"team_id"`
+	UniversityLogin pgtype.Text `json:"university_login"`
+}
+
+type GetTutorOnTeamByLoginRow struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	FirstName             string    `json:"first_name"`
+	LastName              string    `json:"last_name"`
+}
+
+// The assignment a login already holds on one team, with the names stored for that team.
+func (q *Queries) GetTutorOnTeamByLogin(ctx context.Context, arg GetTutorOnTeamByLoginParams) (GetTutorOnTeamByLoginRow, error) {
+	row := q.db.QueryRow(ctx, getTutorOnTeamByLogin, arg.CoursePhaseID, arg.TeamID, arg.UniversityLogin)
+	var i GetTutorOnTeamByLoginRow
+	err := row.Scan(&i.CourseParticipationID, &i.FirstName, &i.LastName)
+	return i, err
+}
+
+const getTutorsByCourseParticipationID = `-- name: GetTutorsByCourseParticipationID :many
+SELECT t.course_phase_id, t.course_participation_id, t.first_name, t.last_name, t.team_id, t.university_login
+FROM tutor t
+WHERE t.course_participation_id = $1
+  AND t.course_phase_id = $2
+ORDER BY t.team_id
+`
+
+type GetTutorsByCourseParticipationIDParams struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+}
+
+func (q *Queries) GetTutorsByCourseParticipationID(ctx context.Context, arg GetTutorsByCourseParticipationIDParams) ([]Tutor, error) {
+	rows, err := q.db.Query(ctx, getTutorsByCourseParticipationID, arg.CourseParticipationID, arg.CoursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Tutor
+	for rows.Next() {
+		var i Tutor
+		if err := rows.Scan(
+			&i.CoursePhaseID,
+			&i.CourseParticipationID,
+			&i.FirstName,
+			&i.LastName,
+			&i.TeamID,
+			&i.UniversityLogin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertTutor = `-- name: InsertTutor :exec
+INSERT INTO tutor (course_phase_id, course_participation_id, first_name, last_name, team_id, university_login)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertTutorParams struct {
+	CoursePhaseID         uuid.UUID   `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID   `json:"course_participation_id"`
+	FirstName             string      `json:"first_name"`
+	LastName              string      `json:"last_name"`
+	TeamID                uuid.UUID   `json:"team_id"`
+	UniversityLogin       pgtype.Text `json:"university_login"`
+}
+
+func (q *Queries) InsertTutor(ctx context.Context, arg InsertTutorParams) error {
+	_, err := q.db.Exec(ctx, insertTutor,
 		arg.CoursePhaseID,
 		arg.CourseParticipationID,
 		arg.FirstName,
@@ -133,4 +239,36 @@ func (q *Queries) UpsertTutor(ctx context.Context, arg UpsertTutorParams) error 
 		arg.UniversityLogin,
 	)
 	return err
+}
+
+const lockTutorImport = `-- name: LockTutorImport :exec
+SELECT pg_advisory_xact_lock(hashtextextended(CAST($1 AS uuid)::text, 0))
+`
+
+func (q *Queries) LockTutorImport(ctx context.Context, coursePhaseID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockTutorImport, coursePhaseID)
+	return err
+}
+
+const removeTutorFromTeam = `-- name: RemoveTutorFromTeam :execrows
+DELETE
+FROM tutor
+WHERE course_phase_id = $1
+  AND team_id = $2
+  AND course_participation_id = $3
+`
+
+type RemoveTutorFromTeamParams struct {
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+	TeamID                uuid.UUID `json:"team_id"`
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+}
+
+// Removes one team from a tutor. A tutor left without a team is no longer a tutor of the phase.
+func (q *Queries) RemoveTutorFromTeam(ctx context.Context, arg RemoveTutorFromTeamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeTutorFromTeam, arg.CoursePhaseID, arg.TeamID, arg.CourseParticipationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

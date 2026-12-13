@@ -4,7 +4,7 @@ sidebar_position: 6
 
 # Reusable UI Components
 
-The shared library provides a range of reusable UI components you can easily incorporate into your code.
+The shared library provides a range of reusable UI components you can easily incorporate into your code. It lives in the [`prompt-edu/prompt-lib`](https://github.com/prompt-edu/prompt-lib) repository and is consumed here as the `@tumaet/prompt-ui-components` package, so every component below is imported from that package.
 
 ---
 
@@ -72,7 +72,7 @@ Start by importing the essential components required for the page, including:
    - `useQuery` (from `@tanstack/react-query`): Handles data fetching and caching.
 
 4. **API Query Function**:
-   - `getCoursePhase`: Fetches course phase details using the `phaseId`. This function is part of the shared library and returns a `CoursePhaseWithMetaData` interface, defined in `@tumaet/prompt-shared-state`.
+   - `getCoursePhase`: Fetches course phase details using the `phaseId`. This function is exported from `@tumaet/prompt-shared-state` and returns a `CoursePhaseWithMetaData` interface, defined in the same package.
 
 ### 2. Retrieve Course Phase Data
 
@@ -96,63 +96,9 @@ Start by importing the essential components required for the page, including:
 
 ### 6. Ensure Styling
 
-To ensure proper styling for the `CoursePhaseMailing` component, you need to include the `index.css` file from the `minimal-tiptap` styles directory in the Webpack configuration (`webpack.config.mjs` of the component where the Mailing Page should be added).
+Nothing to do. `CoursePhaseMailing` renders a `minimal-tiptap` rich-text editor whose stylesheet is
+imported by the shared package's own module, and the utilities it needs come from `clients/core`,
+which builds the single Tailwind stylesheet for the whole shell and scans every component directory.
 
-#### Steps to Modify Webpack Configuration
-
-1. Locate the CSS loader configuration within the `module.rules` section of your Webpack configuration file.
-2. Find the existing `include` array for the CSS loader. It should look something like this:
-
-   ```javascript
-   {
-     test: /\.css$/i,
-     include: [
-        path.resolve(__dirname, 'src'),
-        path.resolve(__dirname, '../shared_library/src'),
-     ],
-     use: [
-        'style-loader',
-        'css-loader',
-        'postcss-loader',
-     ],
-   },
-   ```
-
-3. Add the following line to the `include` array:
-
-   ```javascript
-   path.resolve(__dirname, '../shared_library/components/minimal-tiptap/styles/index.css'),
-   ```
-
-4. The updated configuration should look like this:
-
-   ```javascript
-   {
-     test: /\.css$/i,
-     include: [
-        path.resolve(__dirname, 'src'),
-        path.resolve(__dirname, '../shared_library/src'),
-        path.resolve(__dirname, '../shared_library/components/minimal-tiptap/styles/index.css'),
-     ],
-     use: [
-        'style-loader',
-        'css-loader',
-        'postcss-loader',
-     ],
-   },
-   ```
-
-#### Why This Change Is Necessary
-
-1. **Ensures Styles from `minimal-tiptap` are Included**:
-
-   - Without this change, Webpack may not process the CSS file inside `minimal-tiptap/styles`, leading to missing styles in the UI.
-
-2. **Explicitly Includes the Required CSS File**:
-
-   - The `include` option specifies which directories or files Webpack should process with the CSS loaders. Since `index.css` is outside the default `src` and `shared_library/src` paths, it must be explicitly included.
-
-3. **Fixes Potential Styling Issues in the `CoursePhaseMailing` Component**:
-   - If this component relies on `minimal-tiptap`, its styles will not be applied unless Webpack is configured to process them.
-
-By making this change, you ensure that the `minimal-tiptap` styles are correctly loaded, preventing broken or missing UI elements in your application.
+Your phase component has no Tailwind entry of its own and must not add one. See the styling section
+of `docs/contributor/guide/client.md`.

@@ -36,20 +36,20 @@ func (q *Queries) AcceptApplicationIfAutoAccept(ctx context.Context, arg AcceptA
 
 const batchUpdateAdditionalScores = `-- name: BatchUpdateAdditionalScores :exec
 WITH updates AS (
-  SELECT 
+  SELECT
     UNNEST($2::uuid[]) AS course_participation_id,
     UNNEST($3::numeric[]) AS score,
     $4::text[] AS path -- Use $3 as a JSON path array
 )
 UPDATE course_phase_participation
-SET    
+SET
     restricted_data = jsonb_set(
         COALESCE(restricted_data, '{}'),
         updates.path, -- Use dynamic path
         to_jsonb(ROUND(updates.score, 2)) -- Convert the float score to JSONB
     )
 FROM updates
-WHERE 
+WHERE
     course_phase_participation.course_participation_id = updates.course_participation_id
     AND course_phase_participation.course_phase_id = $1::uuid
 `
@@ -72,15 +72,15 @@ func (q *Queries) BatchUpdateAdditionalScores(ctx context.Context, arg BatchUpda
 }
 
 const checkIfCoursePhaseIsApplicationPhase = `-- name: CheckIfCoursePhaseIsApplicationPhase :one
-SELECT 
+SELECT
     cpt.name = 'Application' AS is_application
-FROM 
+FROM
     course_phase cp
-JOIN 
+JOIN
     course_phase_type cpt
-ON 
+ON
     cp.course_phase_type_id = cpt.id
-WHERE 
+WHERE
     cp.id = $1
 `
 
@@ -92,52 +92,40 @@ func (q *Queries) CheckIfCoursePhaseIsApplicationPhase(ctx context.Context, id u
 }
 
 const checkIfCoursePhaseIsOpenApplicationPhase = `-- name: CheckIfCoursePhaseIsOpenApplicationPhase :one
-SELECT 
+SELECT
     cpt.name = 'Application' AS is_application,
-    (cp.restricted_data->>'universityLoginAvailable')::boolean AS university_login_available 
-FROM 
+    (cp.restricted_data->>'universityLoginAvailable')::boolean AS university_login_available,
+    COALESCE((cp.restricted_data->>'externalStudentsAllowed')::boolean, false)::boolean AS external_students_allowed
+FROM
     course_phase cp
-JOIN 
+JOIN
     course_phase_type cpt
-ON 
+ON
     cp.course_phase_type_id = cpt.id
-WHERE 
+JOIN
+    course c
+ON
+    cp.course_id = c.id
+WHERE
     cp.id = $1
+    AND cp.is_initial_phase = true
+    AND c.archived = false
+    AND COALESCE(cp.restricted_data->>'applicationMode', 'apply') = 'apply'
     AND (cp.restricted_data->>'applicationEndDate')::timestamp > NOW()
+    AND (cp.restricted_data->>'applicationStartDate')::timestamp < NOW()
 `
 
 type CheckIfCoursePhaseIsOpenApplicationPhaseRow struct {
 	IsApplication            bool `json:"is_application"`
 	UniversityLoginAvailable bool `json:"university_login_available"`
+	ExternalStudentsAllowed  bool `json:"external_students_allowed"`
 }
 
 func (q *Queries) CheckIfCoursePhaseIsOpenApplicationPhase(ctx context.Context, id uuid.UUID) (CheckIfCoursePhaseIsOpenApplicationPhaseRow, error) {
 	row := q.db.QueryRow(ctx, checkIfCoursePhaseIsOpenApplicationPhase, id)
 	var i CheckIfCoursePhaseIsOpenApplicationPhaseRow
-	err := row.Scan(&i.IsApplication, &i.UniversityLoginAvailable)
+	err := row.Scan(&i.IsApplication, &i.UniversityLoginAvailable, &i.ExternalStudentsAllowed)
 	return i, err
-}
-
-const createApplicationAnswerFileUpload = `-- name: CreateApplicationAnswerFileUpload :exec
-INSERT INTO application_answer_file_upload (id, application_question_id, course_participation_id, file_id)
-VALUES ($1, $2, $3, $4)
-`
-
-type CreateApplicationAnswerFileUploadParams struct {
-	ID                    uuid.UUID `json:"id"`
-	ApplicationQuestionID uuid.UUID `json:"application_question_id"`
-	CourseParticipationID uuid.UUID `json:"course_participation_id"`
-	FileID                uuid.UUID `json:"file_id"`
-}
-
-func (q *Queries) CreateApplicationAnswerFileUpload(ctx context.Context, arg CreateApplicationAnswerFileUploadParams) error {
-	_, err := q.db.Exec(ctx, createApplicationAnswerFileUpload,
-		arg.ID,
-		arg.ApplicationQuestionID,
-		arg.CourseParticipationID,
-		arg.FileID,
-	)
-	return err
 }
 
 const createApplicationAnswerMultiSelect = `-- name: CreateApplicationAnswerMultiSelect :exec
@@ -296,29 +284,43 @@ func (q *Queries) CreateApplicationQuestionText(ctx context.Context, arg CreateA
 	return err
 }
 
-const createOrOverwriteApplicationAnswerFileUpload = `-- name: CreateOrOverwriteApplicationAnswerFileUpload :exec
+const createOrOverwriteApplicationAnswerFileUpload = `-- name: CreateOrOverwriteApplicationAnswerFileUpload :execrows
 INSERT INTO application_answer_file_upload (id, application_question_id, course_participation_id, file_id)
-VALUES ($1, $2, $3, $4)
+SELECT $1, question.id, $2, uploaded_file.id
+FROM files uploaded_file
+JOIN application_question_file_upload question ON question.course_phase_id = uploaded_file.course_phase_id
+WHERE uploaded_file.id = $3
+  AND question.id = $4
+  AND uploaded_file.course_phase_id = $5::uuid
+  AND uploaded_file.deleted_at IS NULL
+  AND ($6::text IS NULL OR uploaded_file.uploaded_by_user_id = $6)
 ON CONFLICT (course_participation_id, application_question_id)
 DO UPDATE
 SET file_id = EXCLUDED.file_id
 `
 
 type CreateOrOverwriteApplicationAnswerFileUploadParams struct {
-	ID                    uuid.UUID `json:"id"`
-	ApplicationQuestionID uuid.UUID `json:"application_question_id"`
-	CourseParticipationID uuid.UUID `json:"course_participation_id"`
-	FileID                uuid.UUID `json:"file_id"`
+	ID                    uuid.UUID   `json:"id"`
+	CourseParticipationID uuid.UUID   `json:"course_participation_id"`
+	FileID                uuid.UUID   `json:"file_id"`
+	ApplicationQuestionID uuid.UUID   `json:"application_question_id"`
+	CoursePhaseID         uuid.UUID   `json:"course_phase_id"`
+	UploadedByUserID      pgtype.Text `json:"uploaded_by_user_id"`
 }
 
-func (q *Queries) CreateOrOverwriteApplicationAnswerFileUpload(ctx context.Context, arg CreateOrOverwriteApplicationAnswerFileUploadParams) error {
-	_, err := q.db.Exec(ctx, createOrOverwriteApplicationAnswerFileUpload,
+func (q *Queries) CreateOrOverwriteApplicationAnswerFileUpload(ctx context.Context, arg CreateOrOverwriteApplicationAnswerFileUploadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createOrOverwriteApplicationAnswerFileUpload,
 		arg.ID,
-		arg.ApplicationQuestionID,
 		arg.CourseParticipationID,
 		arg.FileID,
+		arg.ApplicationQuestionID,
+		arg.CoursePhaseID,
+		arg.UploadedByUserID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createOrOverwriteApplicationAnswerMultiSelect = `-- name: CreateOrOverwriteApplicationAnswerMultiSelect :exec
@@ -668,7 +670,7 @@ SELECT
     s.matriculation_number,
     s.university_login,
     s.has_university_account,
-    s.gender, 
+    s.gender,
     s.nationality,
     s.study_degree,
     s.study_program,
@@ -745,30 +747,31 @@ func (q *Queries) GetAllApplicationParticipations(ctx context.Context, coursePha
 }
 
 const getAllOpenApplicationPhases = `-- name: GetAllOpenApplicationPhases :many
-SELECT 
+SELECT
     cp.id AS course_phase_id,
     c.name AS course_name,
-    c.start_date, 
+    c.start_date,
     c.end_date,
-    c.course_type, 
+    c.course_type,
     c.ects,
     c.short_description,
     c.long_description,
     (cp.restricted_data->>'applicationEndDate')::text AS application_end_date,
     (cp.restricted_data->>'externalStudentsAllowed')::boolean AS external_students_allowed,
     (cp.restricted_data->>'universityLoginAvailable')::boolean AS university_login_available
-FROM 
+FROM
     course_phase cp
-JOIN 
+JOIN
     course_phase_type cpt
     ON cp.course_phase_type_id = cpt.id
-JOIN 
+JOIN
     course c
     ON cp.course_id = c.id
-WHERE 
+WHERE
     cp.is_initial_phase = true
     AND c.archived = false
     AND cpt.name = 'Application'
+    AND COALESCE(cp.restricted_data->>'applicationMode', 'apply') = 'apply'
     AND (cp.restricted_data->>'applicationEndDate')::timestamp > NOW()
     AND (cp.restricted_data->>'applicationStartDate')::timestamp < NOW()
 `
@@ -1020,6 +1023,19 @@ func (q *Queries) GetApplicationFileIDsByCourseParticipationIDs(ctx context.Cont
 	return items, nil
 }
 
+const getApplicationModeForCoursePhase = `-- name: GetApplicationModeForCoursePhase :one
+SELECT COALESCE(restricted_data->>'applicationMode', 'apply')::text AS application_mode
+FROM course_phase
+WHERE id = $1
+`
+
+func (q *Queries) GetApplicationModeForCoursePhase(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getApplicationModeForCoursePhase, id)
+	var application_mode string
+	err := row.Scan(&application_mode)
+	return application_mode, err
+}
+
 const getApplicationPhaseIDForCourse = `-- name: GetApplicationPhaseIDForCourse :one
 SELECT cp.id
 FROM course_phase cp
@@ -1150,7 +1166,7 @@ func (q *Queries) GetApplicationQuestionsTextForCoursePhase(ctx context.Context,
 }
 
 const getExistingAdditionalScores = `-- name: GetExistingAdditionalScores :one
-SELECT 
+SELECT
     restricted_data->>'additional_scores' AS additional_scores
 FROM
     course_phase
@@ -1165,25 +1181,139 @@ func (q *Queries) GetExistingAdditionalScores(ctx context.Context, id uuid.UUID)
 	return additional_scores, err
 }
 
+const getExportedApplicationAnswersForCoursePhase = `-- name: GetExportedApplicationAnswersForCoursePhase :many
+SELECT aat.course_participation_id, aat.application_question_id, aat.answer::text AS answer
+FROM application_answer_text aat
+JOIN application_question_text aqt ON aat.application_question_id = aqt.id
+WHERE aqt.course_phase_id = $1
+  AND aqt.accessible_for_other_phases = true
+  AND aqt.access_key IS NOT NULL
+  AND aqt.access_key <> ''
+  AND aat.answer IS NOT NULL
+  AND aat.answer <> ''
+UNION ALL
+SELECT aams.course_participation_id, aams.application_question_id,
+       array_to_string(aams.answer, ', ')::text AS answer
+FROM application_answer_multi_select aams
+JOIN application_question_multi_select aqms ON aams.application_question_id = aqms.id
+WHERE aqms.course_phase_id = $1
+  AND aqms.accessible_for_other_phases = true
+  AND aqms.access_key IS NOT NULL
+  AND aqms.access_key <> ''
+  AND aams.answer IS NOT NULL
+  AND cardinality(aams.answer) > 0
+`
+
+type GetExportedApplicationAnswersForCoursePhaseRow struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	ApplicationQuestionID uuid.UUID `json:"application_question_id"`
+	Answer                string    `json:"answer"`
+}
+
+// Answers to this phase's exported questions only, so no answer from another phase
+// is transferred and discarded in Go. Multi-select answers arrive pre-joined.
+func (q *Queries) GetExportedApplicationAnswersForCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]GetExportedApplicationAnswersForCoursePhaseRow, error) {
+	rows, err := q.db.Query(ctx, getExportedApplicationAnswersForCoursePhase, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetExportedApplicationAnswersForCoursePhaseRow
+	for rows.Next() {
+		var i GetExportedApplicationAnswersForCoursePhaseRow
+		if err := rows.Scan(&i.CourseParticipationID, &i.ApplicationQuestionID, &i.Answer); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getExportedApplicationQuestionsForCoursePhase = `-- name: GetExportedApplicationQuestionsForCoursePhase :many
+SELECT aqt.id, aqt.access_key::text AS access_key, COALESCE(aqt.title, '')::text AS title,
+       COALESCE(aqt.order_num, 0)::int AS order_num, 'text'::text AS question_type
+FROM application_question_text aqt
+WHERE aqt.course_phase_id = $1
+  AND aqt.accessible_for_other_phases = true
+  AND aqt.access_key IS NOT NULL
+  AND aqt.access_key <> ''
+UNION ALL
+SELECT aqms.id, aqms.access_key::text AS access_key, COALESCE(aqms.title, '')::text AS title,
+       COALESCE(aqms.order_num, 0)::int AS order_num, 'multiselect'::text AS question_type
+FROM application_question_multi_select aqms
+WHERE aqms.course_phase_id = $1
+  AND aqms.accessible_for_other_phases = true
+  AND aqms.access_key IS NOT NULL
+  AND aqms.access_key <> ''
+ORDER BY order_num, question_type
+`
+
+type GetExportedApplicationQuestionsForCoursePhaseRow struct {
+	ID           uuid.UUID `json:"id"`
+	AccessKey    string    `json:"access_key"`
+	Title        string    `json:"title"`
+	OrderNum     int32     `json:"order_num"`
+	QuestionType string    `json:"question_type"`
+}
+
+// Questions of this phase that are exported to later phases, in display order. The
+// exported predicate lives here so it stays in sync with the applicationAnswers
+// projection in course_phase_participation.sql.
+func (q *Queries) GetExportedApplicationQuestionsForCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]GetExportedApplicationQuestionsForCoursePhaseRow, error) {
+	rows, err := q.db.Query(ctx, getExportedApplicationQuestionsForCoursePhase, coursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetExportedApplicationQuestionsForCoursePhaseRow
+	for rows.Next() {
+		var i GetExportedApplicationQuestionsForCoursePhaseRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccessKey,
+			&i.Title,
+			&i.OrderNum,
+			&i.QuestionType,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getOpenApplicationPhase = `-- name: GetOpenApplicationPhase :one
-SELECT 
+SELECT
     cp.id AS course_phase_id,
     c.name AS course_name,
-    c.start_date, 
+    c.start_date,
     c.end_date,
-    c.course_type, 
+    c.course_type,
     c.ects,
     c.short_description,
     c.long_description,
     (cp.restricted_data->>'applicationEndDate')::text AS application_end_date,
     (cp.restricted_data->>'externalStudentsAllowed')::boolean AS external_students_allowed,
-    (cp.restricted_data->>'universityLoginAvailable')::boolean AS university_login_available
-FROM 
+    (cp.restricted_data->>'universityLoginAvailable')::boolean AS university_login_available,
+    -- deliberately public: rendered to applicants on the unauthenticated apply page.
+    -- COALESCE keeps the column non-null, so an unset key does not fail the scan.
+    COALESCE(cp.restricted_data->>'welcomeText', '')::text AS welcome_text,
+    -- deliberately public as well: the form asks for the picture and tells applicants who sees it.
+    COALESCE(cp.restricted_data->>'profilePictureRequirement', 'off')::text AS profile_picture_requirement,
+    COALESCE(cp.restricted_data->>'profilePictureExplanation', '')::text AS profile_picture_explanation,
+    (cp.restricted_data->'hideProfilePicturesUntilAccepted' IS DISTINCT FROM 'false'::jsonb)::boolean AS hide_profile_pictures_until_accepted
+FROM
     course_phase cp
-JOIN 
+JOIN
     course_phase_type cpt
     ON cp.course_phase_type_id = cpt.id
-JOIN 
+JOIN
     course c
     ON cp.course_id = c.id
 WHERE
@@ -1191,22 +1321,27 @@ WHERE
     AND cp.is_initial_phase = true
     AND c.archived = false
     AND cpt.name = 'Application'
+    AND COALESCE(cp.restricted_data->>'applicationMode', 'apply') = 'apply'
     AND (cp.restricted_data->>'applicationEndDate')::timestamp > NOW()
     AND (cp.restricted_data->>'applicationStartDate')::timestamp < NOW()
 `
 
 type GetOpenApplicationPhaseRow struct {
-	CoursePhaseID            uuid.UUID   `json:"course_phase_id"`
-	CourseName               string      `json:"course_name"`
-	StartDate                pgtype.Date `json:"start_date"`
-	EndDate                  pgtype.Date `json:"end_date"`
-	CourseType               CourseType  `json:"course_type"`
-	Ects                     pgtype.Int4 `json:"ects"`
-	ShortDescription         pgtype.Text `json:"short_description"`
-	LongDescription          pgtype.Text `json:"long_description"`
-	ApplicationEndDate       string      `json:"application_end_date"`
-	ExternalStudentsAllowed  bool        `json:"external_students_allowed"`
-	UniversityLoginAvailable bool        `json:"university_login_available"`
+	CoursePhaseID                    uuid.UUID   `json:"course_phase_id"`
+	CourseName                       string      `json:"course_name"`
+	StartDate                        pgtype.Date `json:"start_date"`
+	EndDate                          pgtype.Date `json:"end_date"`
+	CourseType                       CourseType  `json:"course_type"`
+	Ects                             pgtype.Int4 `json:"ects"`
+	ShortDescription                 pgtype.Text `json:"short_description"`
+	LongDescription                  pgtype.Text `json:"long_description"`
+	ApplicationEndDate               string      `json:"application_end_date"`
+	ExternalStudentsAllowed          bool        `json:"external_students_allowed"`
+	UniversityLoginAvailable         bool        `json:"university_login_available"`
+	WelcomeText                      string      `json:"welcome_text"`
+	ProfilePictureRequirement        string      `json:"profile_picture_requirement"`
+	ProfilePictureExplanation        string      `json:"profile_picture_explanation"`
+	HideProfilePicturesUntilAccepted bool        `json:"hide_profile_pictures_until_accepted"`
 }
 
 func (q *Queries) GetOpenApplicationPhase(ctx context.Context, id uuid.UUID) (GetOpenApplicationPhaseRow, error) {
@@ -1224,8 +1359,23 @@ func (q *Queries) GetOpenApplicationPhase(ctx context.Context, id uuid.UUID) (Ge
 		&i.ApplicationEndDate,
 		&i.ExternalStudentsAllowed,
 		&i.UniversityLoginAvailable,
+		&i.WelcomeText,
+		&i.ProfilePictureRequirement,
+		&i.ProfilePictureExplanation,
+		&i.HideProfilePicturesUntilAccepted,
 	)
 	return i, err
+}
+
+const isFileReferencedByApplicationAnswer = `-- name: IsFileReferencedByApplicationAnswer :one
+SELECT EXISTS (SELECT 1 FROM application_answer_file_upload WHERE file_id = $1)
+`
+
+func (q *Queries) IsFileReferencedByApplicationAnswer(ctx context.Context, fileID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isFileReferencedByApplicationAnswer, fileID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const storeApplicationAnswerUpdateTimestamp = `-- name: StoreApplicationAnswerUpdateTimestamp :exec
@@ -1235,7 +1385,7 @@ SET restricted_data = jsonb_set(
     '{student_last_modified}', -- Path to the key
     to_jsonb(NOW())::jsonb     -- Value to set
 )
-WHERE 
+WHERE
  course_phase_id = $1
  AND course_participation_id = $2
 `
@@ -1274,13 +1424,13 @@ func (q *Queries) StoreApplicationAssessmentUpdateTimestamp(ctx context.Context,
 const updateApplicationAssessment = `-- name: UpdateApplicationAssessment :exec
 INSERT INTO application_assessment (id, course_phase_id, course_participation_id, score)
 VALUES (
-    gen_random_uuid(),    
-    $1,                   
-    $2, 
-    $3             
+    gen_random_uuid(),
+    $1,
+    $2,
+    $3
 )
-ON CONFLICT (course_phase_id, course_participation_id) 
-DO UPDATE 
+ON CONFLICT (course_phase_id, course_participation_id)
+DO UPDATE
 SET score = EXCLUDED.score
 `
 
@@ -1347,7 +1497,7 @@ SET
     min_select = COALESCE($7, min_select),
     max_select = COALESCE($8, max_select),
     options = COALESCE($9, options),
-    order_num = COALESCE($10, order_num), 
+    order_num = COALESCE($10, order_num),
     accessible_for_other_phases = COALESCE($11, accessible_for_other_phases),
     access_key = COALESCE($12, access_key)
 WHERE id = $1

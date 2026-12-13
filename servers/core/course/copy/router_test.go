@@ -17,8 +17,8 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/course/copy/courseCopyDTO"
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase"
+	"github.com/prompt-edu/prompt/servers/core/coursePhase/resolution"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -28,14 +28,14 @@ type CourseCopyRouterTestSuite struct {
 	router            *gin.Engine
 	ctx               context.Context
 	cleanup           func()
-	courseCopyService CourseCopyService
+	courseCopyService *CourseCopyService
 }
 
 func (suite *CourseCopyRouterTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up PostgreSQL container
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../../database_dumps/copy_course_test.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../../database_dumps/copy_course_test.sql")
 	if err != nil {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
@@ -46,24 +46,17 @@ func (suite *CourseCopyRouterTestSuite) SetupSuite() {
 	}
 
 	suite.cleanup = cleanup
-	suite.courseCopyService = CourseCopyService{
-		queries:                    *testDB.Queries,
-		conn:                       testDB.Conn,
-		createCourseGroupsAndRoles: mockCreateGroupsAndRoles,
-	}
-
-	CourseCopyServiceSingleton = &suite.courseCopyService
-
-	// Init the permissionValidation service
-	permissionValidation.InitValidationService(*testDB.Queries, testDB.Conn)
+	coursePhaseService := coursePhase.NewCoursePhaseService(*testDB.Queries, testDB.Conn, resolution.NewResolutionService("localhost:8080"))
+	suite.courseCopyService = NewCourseCopyService(*testDB.Queries, testDB.Conn, coursePhaseService, mockCreateGroupsAndRoles, func(ctx context.Context, courseName, iterationName string) error {
+		return nil
+	})
 
 	// Initialize router
 	suite.router = gin.Default()
 	api := suite.router.Group("/api")
-	setupCourseCopyRouter(api, func() gin.HandlerFunc {
+	setupCourseCopyRouter(api, suite.courseCopyService, func() gin.HandlerFunc {
 		return sdkTestUtils.MockAuthMiddleware([]string{"PROMPT_Admin", "iPraktikum-ios24245-Lecturer"})
 	}, sdkTestUtils.MockPermissionMiddleware, sdkTestUtils.MockPermissionMiddleware)
-	coursePhase.InitCoursePhaseModule(api, *testDB.Queries, testDB.Conn)
 }
 
 func (suite *CourseCopyRouterTestSuite) TearDownSuite() {
@@ -98,6 +91,46 @@ func (suite *CourseCopyRouterTestSuite) TestCopyCourse() {
 	assert.Equal(suite.T(), copyCourseRequest.StartDate.Time.Format("2006-01-02"), copiedCourse.StartDate.Time.Format("2006-01-02"), "Copied course start date should match")
 	assert.Equal(suite.T(), copyCourseRequest.EndDate.Time.Format("2006-01-02"), copiedCourse.EndDate.Time.Format("2006-01-02"), "Copied course end date should match")
 	assert.NotEqual(suite.T(), uuid.MustParse(courseID), copiedCourse.ID, "Copied course ID should be different from original course ID")
+}
+
+func (suite *CourseCopyRouterTestSuite) TestCopyCourseRejectsUnknownCourseType() {
+	courseID := "c1f8060d-7381-4b64-a6ea-5ba8e8ac88dd"
+
+	copyCourseRequest := courseCopyDTO.CopyCourseRequest{
+		Name:        "Invalid Type Copy",
+		SemesterTag: pgtype.Text{String: "ws2526", Valid: true},
+		StartDate:   pgtype.Date{Valid: true, Time: time.Now()},
+		EndDate:     pgtype.Date{Valid: true, Time: time.Now().Add(24 * time.Hour)},
+		CourseType:  db.CourseType("workshop"),
+	}
+
+	body, _ := json.Marshal(copyCourseRequest)
+	req, _ := http.NewRequest("POST", "/api/courses/"+courseID+"/copy", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+}
+
+func (suite *CourseCopyRouterTestSuite) TestCopyCourseRejectsAHyphenInTheSemesterTag() {
+	courseID := "c1f8060d-7381-4b64-a6ea-5ba8e8ac88dd"
+
+	copyCourseRequest := courseCopyDTO.CopyCourseRequest{
+		Name:        "lab",
+		SemesterTag: pgtype.Text{String: "ws2526-ios", Valid: true},
+		StartDate:   pgtype.Date{Valid: true, Time: time.Now()},
+		EndDate:     pgtype.Date{Valid: true, Time: time.Now().Add(24 * time.Hour)},
+	}
+
+	body, _ := json.Marshal(copyCourseRequest)
+	req, _ := http.NewRequest("POST", "/api/courses/"+courseID+"/copy", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+	assert.Contains(suite.T(), resp.Body.String(), "the semester tag must not contain")
 }
 
 func TestCourseCopyRouterTestSuite(t *testing.T) {

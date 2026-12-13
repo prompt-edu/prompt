@@ -48,6 +48,29 @@ on:
       certificate_image_tag:
         required: true
         type: string
+      server_presentation_image_tag:
+        required: true
+        type: string
+      presentation_image_tag:
+        required: true
+        type: string
+      server_infrastructure_setup_image_tag:
+        required: true
+        type: string
+      infrastructure_setup_image_tag:
+        required: true
+        type: string
+      server_ai_image_tag:
+        required: true
+        type: string
+      ai_image_tag:
+        required: true
+        type: string
+      release_tag:
+        description: "Release being deployed; shown as the maintenance reason when set"
+        required: false
+        type: string
+        default: ""
 
     secrets:
       VM_SSH_PRIVATE_KEY:
@@ -68,48 +91,22 @@ jobs:
       name: ${{ inputs.environment }}
       url: "https://${{ vars.CORE_HOST }}"
     steps:
-      - name: SSH to VM and Execute Docker-Compose Down
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.2.5
-        with:
-          host: ${{ vars.VM_HOST }}
-          username: ${{ vars.VM_USERNAME }}
-          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
-          # Defined in the Org
-          proxy_host: ${{ vars.DEPLOYMENT_GATEWAY_HOST }}
-          proxy_username: ${{ vars.DEPLOYMENT_GATEWAY_USER }}
-          proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
-          proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
-          script: |
-            # Define services to stop/remove (all except reverse-proxy and maintenance)
-            SERVICES="server-core server-team-allocation server-self-team-allocation server-assessment server-interview server-certificate client-core client-assessment-component client-interview-component client-matching-component client-team-allocation-component client-self-team-allocation-component client-example-component client-certificate-component"
-            # Stop all services except reverse-proxy and maintenance (keep fallback active)
-            docker compose -f docker-compose.prod.yml --env-file=.env.prod stop $SERVICES
-            # Remove stopped containers
-            docker compose -f docker-compose.prod.yml --env-file=.env.prod rm -f $SERVICES
-
       - name: checkout
         uses: actions/checkout@v7
+
+      - name: Write maintenance reason
+        if: inputs.release_tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ inputs.release_tag }}
+        run: |
+          jq -n --arg version "$RELEASE_TAG" --arg releaseUrl "$RELEASE_URL" \
+            '{version: $version, releaseUrl: $releaseUrl}' > maintenance/status.json
 
       - name: Package maintenance assets
         run: |
           tar czf maintenance.tar.gz maintenance
           sha256sum maintenance.tar.gz > maintenance.tar.gz.sha256
-
-      - name: Copy file to VM Host
-        uses: appleboy/scp-action@v1.0.0
-        with:
-          host: ${{ vars.VM_HOST }}
-          username: ${{ vars.VM_USERNAME }}
-          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
-          # Defined in the Org
-          proxy_host: ${{ vars.DEPLOYMENT_GATEWAY_HOST }}
-          proxy_username: ${{ vars.DEPLOYMENT_GATEWAY_USER }}
-          proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
-          proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
-          #####################
-          source: "./docker-compose.prod.yml"
-          target: /home/${{ vars.VM_USERNAME }}
 
       - name: Copy maintenance tarball to VM Host
         uses: appleboy/scp-action@v1.0.0
@@ -125,6 +122,59 @@ jobs:
           #####################
           source: "maintenance.tar.gz*"
           target: /home/${{ vars.VM_USERNAME }}/
+
+      - name: Verify and extract maintenance assets on VM
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ vars.VM_HOST }}
+          username: ${{ vars.VM_USERNAME }}
+          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          # Defined in the Org
+          proxy_host: ${{ vars.DEPLOYMENT_GATEWAY_HOST }}
+          proxy_username: ${{ vars.DEPLOYMENT_GATEWAY_USER }}
+          proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
+          proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
+          script: |
+            cd /home/${{ vars.VM_USERNAME }}
+            mkdir -p maintenance
+            sha256sum -c maintenance.tar.gz.sha256
+            rm -f maintenance/status.json
+            tar xzf maintenance.tar.gz -C /home/${{ vars.VM_USERNAME }}
+
+      - name: SSH to VM and Execute Docker-Compose Down
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ vars.VM_HOST }}
+          username: ${{ vars.VM_USERNAME }}
+          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          # Defined in the Org
+          proxy_host: ${{ vars.DEPLOYMENT_GATEWAY_HOST }}
+          proxy_username: ${{ vars.DEPLOYMENT_GATEWAY_USER }}
+          proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
+          proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
+          script: |
+            # Define services to stop/remove (all except reverse-proxy and maintenance)
+            SERVICES="server-core server-team-allocation server-self-team-allocation server-assessment server-interview server-certificate server-presentation server-infrastructure-setup server-ai client-core client-assessment-component client-interview-component client-matching-component client-team-allocation-component client-self-team-allocation-component client-example-component client-certificate-component client-presentation-component client-infrastructure-setup-component client-ai-component"
+            # Stop all services except reverse-proxy and maintenance (keep fallback active)
+            docker compose -f docker-compose.prod.yml --env-file=.env.prod stop $SERVICES
+            # Remove stopped containers
+            docker compose -f docker-compose.prod.yml --env-file=.env.prod rm -f $SERVICES
+
+      - name: Copy file to VM Host
+        uses: appleboy/scp-action@v1.0.0
+        with:
+          host: ${{ vars.VM_HOST }}
+          username: ${{ vars.VM_USERNAME }}
+          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          # Defined in the Org
+          proxy_host: ${{ vars.DEPLOYMENT_GATEWAY_HOST }}
+          proxy_username: ${{ vars.DEPLOYMENT_GATEWAY_USER }}
+          proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
+          proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
+          #####################
+          source: "./docker-compose.prod.yml"
+          target: /home/${{ vars.VM_USERNAME }}
 
       - name: "Create main.cf and master.cf file"
         run: |
@@ -161,23 +211,6 @@ jobs:
           source: "master.cf"
           target: /home/${{ vars.VM_USERNAME }}/postfix-config/
 
-      - name: Verify and extract maintenance assets on VM
-        uses: appleboy/ssh-action@v1.2.5
-        with:
-          host: ${{ vars.VM_HOST }}
-          username: ${{ vars.VM_USERNAME }}
-          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
-          # Defined in the Org
-          proxy_host: ${{ vars.DEPLOYMENT_GATEWAY_HOST }}
-          proxy_username: ${{ vars.DEPLOYMENT_GATEWAY_USER }}
-          proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
-          proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
-          script: |
-            cd /home/${{ vars.VM_USERNAME }}
-            mkdir -p maintenance
-            sha256sum -c maintenance.tar.gz.sha256
-            tar xzf maintenance.tar.gz -C /home/${{ vars.VM_USERNAME }}
-
       - name: SSH to VM and create .env.prod file
         uses: appleboy/ssh-action@v1.2.5
         with:
@@ -190,7 +223,7 @@ jobs:
           proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
           proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
           script: |
-            touch .env.prod 
+            touch .env.prod
             echo "ENVIRONMENT=${{ inputs.environment }}" > .env.prod
             echo "CORE_HOST=${{ vars.CORE_HOST }}" >> .env.prod
             echo "SERVER_CORE_HOST=${{ vars.SERVER_CORE_HOST }}" >> .env.prod
@@ -202,11 +235,14 @@ jobs:
             echo "EXAMPLE_HOST=${{ vars.EXAMPLE_HOST != '' && vars.EXAMPLE_HOST || vars.CORE_HOST }}" >> .env.prod
             echo "INTERVIEW_HOST=${{ vars.INTERVIEW_HOST != '' && vars.INTERVIEW_HOST || vars.CORE_HOST }}" >> .env.prod
             echo "CERTIFICATE_HOST=${{ vars.CERTIFICATE_HOST != '' && vars.CERTIFICATE_HOST || vars.CORE_HOST }}" >> .env.prod
+            echo "PRESENTATION_HOST=${{ vars.PRESENTATION_HOST != '' && vars.PRESENTATION_HOST || vars.CORE_HOST }}" >> .env.prod
+            echo "INFRASTRUCTURE_SETUP_HOST=${{ vars.INFRASTRUCTURE_SETUP_HOST != '' && vars.INFRASTRUCTURE_SETUP_HOST || vars.CORE_HOST }}" >> .env.prod
+            echo "AI_HOST=${{ vars.AI_HOST != '' && vars.AI_HOST || vars.CORE_HOST }}" >> .env.prod
             echo "CHAIR_NAME_SHORT=${{ vars.CHAIR_NAME_SHORT }}" >> .env.prod
             echo "CHAIR_NAME_LONG=${{ vars.CHAIR_NAME_LONG }}" >> .env.prod
 
 
-            echo "SERVER_ADDRESS=${{ vars.SERVER_ADDRESS }}" >> .env.prod 
+            echo "SERVER_ADDRESS=${{ vars.SERVER_ADDRESS }}" >> .env.prod
             echo "DB_HOST=${{ vars.DB_HOST }}" >> .env.prod
             echo "DB_PORT=${{ vars.DB_PORT }}" >> .env.prod
             echo "DB_NAME=${{ vars.DB_NAME }}" >> .env.prod
@@ -222,6 +258,10 @@ jobs:
             echo "DB_PORT_ASSESSMENT=${{ vars.DB_PORT_ASSESSMENT }}" >> .env.prod
             echo "DB_HOST_CERTIFICATE=${{ vars.DB_HOST_CERTIFICATE }}" >> .env.prod
             echo "DB_PORT_CERTIFICATE=${{ vars.DB_PORT_CERTIFICATE }}" >> .env.prod
+            echo "DB_HOST_PRESENTATION=${{ vars.DB_HOST_PRESENTATION }}" >> .env.prod
+            echo "DB_PORT_PRESENTATION=${{ vars.DB_PORT_PRESENTATION }}" >> .env.prod
+            echo "DB_HOST_INFRASTRUCTURE_SETUP=${{ vars.DB_HOST_INFRASTRUCTURE_SETUP }}" >> .env.prod
+            echo "DB_PORT_INFRASTRUCTURE_SETUP=${{ vars.DB_PORT_INFRASTRUCTURE_SETUP }}" >> .env.prod
 
             echo "KEYCLOAK_HOST=${{ vars.KEYCLOAK_HOST }}" >> .env.prod
             echo "KEYCLOAK_REALM_NAME=${{ vars.KEYCLOAK_REALM_NAME }}" >> .env.prod
@@ -238,6 +278,9 @@ jobs:
             echo "SERVER_SELF_TEAM_ALLOCATION_IMAGE_TAG=${{ inputs.server_self_team_allocation_image_tag }}" >> .env.prod
             echo "SERVER_INTERVIEW_IMAGE_TAG=${{ inputs.server_interview_image_tag }}" >> .env.prod
             echo "SERVER_CERTIFICATE_IMAGE_TAG=${{ inputs.server_certificate_image_tag }}" >> .env.prod
+            echo "SERVER_PRESENTATION_IMAGE_TAG=${{ inputs.server_presentation_image_tag }}" >> .env.prod
+            echo "SERVER_INFRASTRUCTURE_SETUP_IMAGE_TAG=${{ inputs.server_infrastructure_setup_image_tag }}" >> .env.prod
+            echo "SERVER_AI_IMAGE_TAG=${{ inputs.server_ai_image_tag }}" >> .env.prod
 
             echo "CORE_IMAGE_TAG=${{ inputs.core_image_tag }}" >> .env.prod
             echo "EXAMPLE_IMAGE_TAG=${{ inputs.example_image_tag }}" >> .env.prod
@@ -247,6 +290,11 @@ jobs:
             echo "TEAM_ALLOCATION_IMAGE_TAG=${{ inputs.team_allocation_image_tag }}" >> .env.prod
             echo "SELF_TEAM_ALLOCATION_IMAGE_TAG=${{ inputs.self_team_allocation_image_tag }}" >> .env.prod
             echo "CERTIFICATE_IMAGE_TAG=${{ inputs.certificate_image_tag }}" >> .env.prod
+            echo "PRESENTATION_IMAGE_TAG=${{ inputs.presentation_image_tag }}" >> .env.prod
+            echo "INFRASTRUCTURE_SETUP_IMAGE_TAG=${{ inputs.infrastructure_setup_image_tag }}" >> .env.prod
+            echo "AI_IMAGE_TAG=${{ inputs.ai_image_tag }}" >> .env.prod
+
+            echo "ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}" >> .env.prod
 
 
             echo "SENDER_EMAIL=${{ vars.SENDER_EMAIL_ADDRESS }}" >> .env.prod
@@ -256,6 +304,27 @@ jobs:
             echo "SMTP_USERNAME=${{ secrets.SMTP_USERNAME }}" >> .env.prod
             echo "SMTP_PASSWORD=${{ secrets.SMTP_PASSWORD }}" >> .env.prod
 
+            echo "AUDIT_ENABLED=${{ vars.AUDIT_ENABLED || 'false' }}" >> .env.prod
+            echo "AUDIT_RETENTION_DAYS=${{ vars.AUDIT_RETENTION_DAYS }}" >> .env.prod
+            echo "AUDIT_INGEST_KEYS=${{ secrets.AUDIT_INGEST_KEYS }}" >> .env.prod
+            echo "AUDIT_INGEST_KEY_TEAM_ALLOCATION=${{ secrets.AUDIT_INGEST_KEY_TEAM_ALLOCATION }}" >> .env.prod
+            echo "AUDIT_INGEST_KEY_SELF_TEAM_ALLOCATION=${{ secrets.AUDIT_INGEST_KEY_SELF_TEAM_ALLOCATION }}" >> .env.prod
+            echo "AUDIT_INGEST_KEY_ASSESSMENT=${{ secrets.AUDIT_INGEST_KEY_ASSESSMENT }}" >> .env.prod
+            echo "AUDIT_INGEST_KEY_INTERVIEW=${{ secrets.AUDIT_INGEST_KEY_INTERVIEW }}" >> .env.prod
+            echo "AUDIT_INGEST_KEY_CERTIFICATE=${{ secrets.AUDIT_INGEST_KEY_CERTIFICATE }}" >> .env.prod
+            echo "AUDIT_INGEST_KEY_PRESENTATION=${{ secrets.AUDIT_INGEST_KEY_PRESENTATION }}" >> .env.prod
+
+            # AI_ENABLED is the one switch: it selects the compose profile with the AI server and its database.
+            # Keep it off in production until #2290 settles retention and erasure for AI data while AI is off.
+            echo "AI_ENABLED=${{ vars.AI_ENABLED == 'true' && 'true' || 'false' }}" >> .env.prod
+            echo "COMPOSE_PROFILES=${{ vars.AI_ENABLED == 'true' && 'ai' || '' }}" >> .env.prod
+            echo "AI_PROVIDER_BASE_URL=${{ vars.AI_PROVIDER_BASE_URL }}" >> .env.prod
+            echo "AI_ALLOWED_MODELS=${{ vars.AI_ALLOWED_MODELS }}" >> .env.prod
+            echo "AI_ENCRYPTION_KEYS=${{ secrets.AI_ENCRYPTION_KEYS }}" >> .env.prod
+            echo "AI_SERVICE_KEYS=${{ secrets.AI_SERVICE_KEYS }}" >> .env.prod
+            echo "ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS=${{ secrets.ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS }}" >> .env.prod
+            echo "AI_AUDIT_METADATA_RETENTION_DAYS=${{ vars.AI_AUDIT_METADATA_RETENTION_DAYS || '1825' }}" >> .env.prod
+
             echo "SENTRY_ENABLED=${{ vars.SENTRY_ENABLED || 'false' }}" >> .env.prod
             echo "SENTRY_DSN_CORE=${{ vars.SENTRY_DSN_CORE }}" >> .env.prod
             echo "SENTRY_DSN_TEAM_ALLOCATION=${{ vars.SENTRY_DSN_TEAM_ALLOCATION }}" >> .env.prod
@@ -264,6 +333,9 @@ jobs:
             echo "SENTRY_DSN_EXAMPLE_SERVER=${{ vars.SENTRY_DSN_EXAMPLE_SERVER }}" >> .env.prod
             echo "SENTRY_DSN_INTERVIEW=${{ vars.SENTRY_DSN_INTERVIEW }}" >> .env.prod
             echo "SENTRY_DSN_CERTIFICATE=${{ vars.SENTRY_DSN_CERTIFICATE }}" >> .env.prod
+            echo "SENTRY_DSN_PRESENTATION=${{ vars.SENTRY_DSN_PRESENTATION }}" >> .env.prod
+            echo "SENTRY_DSN_INFRASTRUCTURE_SETUP=${{ vars.SENTRY_DSN_INFRASTRUCTURE_SETUP }}" >> .env.prod
+            echo "SENTRY_DSN_AI=${{ vars.SENTRY_DSN_AI }}" >> .env.prod
 
             echo "ACME_EMAIL=${{ vars.ACME_EMAIL }}" >> .env.prod
 
@@ -290,6 +362,10 @@ jobs:
           proxy_key: ${{ secrets.DEPLOYMENT_GATEWAY_SSH_KEY }}
           proxy_port: ${{ vars.DEPLOYMENT_GATEWAY_PORT }}
           script: |
-            docker compose -f docker-compose.prod.yml --env-file=.env.prod up --pull=always -d
+            docker compose -f docker-compose.prod.yml --env-file=.env.prod up --pull=always -d && rm -f /home/${{ vars.VM_USERNAME }}/maintenance/status.json
+            # Switching AI off must stop its database too, which the deploy otherwise keeps running.
+            if [ "${{ vars.AI_ENABLED }}" != "true" ]; then
+              docker compose -f docker-compose.prod.yml --env-file=.env.prod stop server-ai db-ai client-ai-component || true
+            fi
             # Clean up old/unused images after successful deployment
             docker image prune -a -f --filter "until=24h"

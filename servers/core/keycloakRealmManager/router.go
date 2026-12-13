@@ -7,45 +7,56 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/keycloakRealmManager/keycloakRealmDTO"
 	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	"github.com/prompt-edu/prompt/servers/core/utils"
 )
 
-// setupKeycloakRouter sets up the keycloak endpoints
+// RegisterRoutes mounts the keycloak endpoints on the given router group.
 // @Summary Keycloak Endpoints
 // @Description Endpoints for managing Keycloak groups and students
 // @Tags keycloak
 // @Security BearerAuth
-func setupKeycloakRouter(router *gin.RouterGroup, authMiddleware func() gin.HandlerFunc, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(routerGroup *gin.RouterGroup, service *KeycloakRealmService, authMiddleware func() gin.HandlerFunc, checkCoursePermission permissionValidation.PermissionCheck) {
+	setupKeycloakRouter(routerGroup, service, authMiddleware, checkAccessControlByIDWrapper(checkCoursePermission))
+}
+
+// initializes the handler func with CheckCoursePermissions
+func checkAccessControlByIDWrapper(check permissionValidation.PermissionCheck) func(allowedRoles ...string) gin.HandlerFunc {
+	return func(allowedRoles ...string) gin.HandlerFunc {
+		return permissionValidation.CheckAccessControlByID(check, "courseID", allowedRoles...)
+	}
+}
+
+func setupKeycloakRouter(router *gin.RouterGroup, s *KeycloakRealmService, authMiddleware func() gin.HandlerFunc, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	keycloak := router.Group("/keycloak/:courseID", authMiddleware())
-	keycloak.PUT("/group", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), createCustomGroup)
-	keycloak.GET("/group/:groupName/students", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), getStudentsInGroup)
+	keycloak.PUT("/group", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.createCustomGroup)
+	keycloak.GET("/group/:groupName/students", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.getStudentsInGroup)
 	// Adding Students to the editor role of a course
-	keycloak.PUT("/group/editor/students", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), addStudentsToEditorGroup)
+	keycloak.PUT("/group/editor/students", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.addStudentsToEditorGroup)
 	// Adding Students to a custom group
-	keycloak.PUT("/group/:groupName/students", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), addStudentsToGroup)
+	keycloak.PUT("/group/:groupName/students", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.addStudentsToGroup)
 
 	// Course staff management (Lecturer & Editor membership)
-	keycloak.GET("/group/staff", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), getCourseStaff)
-	keycloak.PUT("/group/:groupName/members/:userID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), addCourseStaffMember)
-	keycloak.DELETE("/group/:groupName/members/:userID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), removeCourseStaffMember)
+	keycloak.GET("/group/staff", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.getCourseStaff)
+	keycloak.PUT("/group/:groupName/members/:userID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.addCourseStaffMember)
+	keycloak.DELETE("/group/:groupName/members/:userID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.removeCourseStaffMember)
 
-	// Realm-wide Keycloak user search. Not nested under :courseID because the
-	// query has no course context; permissionValidation.CheckAccessControlByRole
-	// matches CourseLecturer against any role suffix, so "is a lecturer of some
-	// course" passes without needing a courseID. Don't refactor this back under
-	// :courseID without re-checking that comment.
+	// Realm-wide Keycloak user search, for adding course staff and org members. Not nested under
+	// :courseID because the query has no course context; permissionValidation.CheckAccessControlByRole
+	// matches CourseLecturer against any role suffix, so "is a lecturer of some course" passes
+	// without needing a courseID, and OrgAdmin passes for an Admin of any org. Don't refactor this
+	// back under :courseID without re-checking that comment.
 	realmWide := router.Group("/keycloak", authMiddleware())
 	realmWide.GET("/users/search",
-		permissionValidation.CheckAccessControlByRole(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer),
-		searchKeycloakUsers,
+		permissionValidation.CheckAccessControlByRole(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.OrgAdmin),
+		s.searchKeycloakUsers,
 	)
 	// Service-account health probe for the admin system-status page.
 	realmWide.GET("/status",
 		permissionValidation.CheckAccessControlByRole(permissionValidation.PromptAdmin),
-		getKeycloakStatus,
+		s.getKeycloakStatus,
 	)
 }
 
@@ -61,22 +72,22 @@ func setupKeycloakRouter(router *gin.RouterGroup, authMiddleware func() gin.Hand
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/{courseID}/group [put]
-func createCustomGroup(c *gin.Context) {
+func (s *KeycloakRealmService) createCustomGroup(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("courseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var newGroupName keycloakRealmDTO.CreateGroup
 	if err := c.BindJSON(&newGroupName); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	id, err := AddCustomGroup(c, courseID, newGroupName.GroupName)
+	id, err := s.AddCustomGroup(c, courseID, newGroupName.GroupName)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		writeServiceError(c, err)
 		return
 	}
 
@@ -96,28 +107,28 @@ func createCustomGroup(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/{courseID}/group/{groupName}/students [put]
-func addStudentsToGroup(c *gin.Context) {
+func (s *KeycloakRealmService) addStudentsToGroup(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("courseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	groupName := c.Param("groupName")
 	if groupName == "" {
-		handleError(c, http.StatusBadRequest, errors.New("group name is required"))
+		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("group name is required"))
 		return
 	}
 
 	var request keycloakRealmDTO.AddStudentsToGroup
 	if err := c.BindJSON(&request); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	addingReport, err := AddStudentsToGroup(c, courseID, request.StudentsToAdd, groupName)
+	addingReport, err := s.AddStudentsToGroup(c, courseID, request.StudentsToAdd, groupName)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -136,22 +147,22 @@ func addStudentsToGroup(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/{courseID}/group/editor/students [put]
-func addStudentsToEditorGroup(c *gin.Context) {
+func (s *KeycloakRealmService) addStudentsToEditorGroup(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("courseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var request keycloakRealmDTO.AddStudentsToGroup
 	if err := c.BindJSON(&request); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	addingReport, err := AddStudentsToEditorGroup(c, courseID, request.StudentsToAdd)
+	addingReport, err := s.AddStudentsToEditorGroup(c, courseID, request.StudentsToAdd)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -169,33 +180,27 @@ func addStudentsToEditorGroup(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/{courseID}/group/{groupName}/students [get]
-func getStudentsInGroup(c *gin.Context) {
+func (s *KeycloakRealmService) getStudentsInGroup(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("courseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	groupName := c.Param("groupName")
 	if groupName == "" {
-		handleError(c, http.StatusBadRequest, errors.New("group name is required"))
+		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("group name is required"))
 		return
 	}
 
-	students, err := GetStudentsInGroup(c, courseID, groupName)
+	students, err := s.GetStudentsInGroup(c, courseID, groupName)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	c.IndentedJSON(http.StatusOK, students)
 
-}
-
-func handleError(c *gin.Context, statusCode int, err error) {
-	c.JSON(statusCode, utils.ErrorResponse{
-		Error: err.Error(),
-	})
 }
 
 // getCourseStaff godoc
@@ -207,16 +212,16 @@ func handleError(c *gin.Context, statusCode int, err error) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/{courseID}/group/staff [get]
-func getCourseStaff(c *gin.Context) {
+func (s *KeycloakRealmService) getCourseStaff(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("courseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	staff, err := GetCourseStaff(c, courseID)
+	staff, err := s.GetCourseStaff(c, courseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -235,17 +240,16 @@ func getCourseStaff(c *gin.Context) {
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/{courseID}/group/{groupName}/members/{userID} [put]
-func addCourseStaffMember(c *gin.Context) {
+func (s *KeycloakRealmService) addCourseStaffMember(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("courseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	groupName := c.Param("groupName")
-	targetUserID := c.Param("userID")
-	if targetUserID == "" {
-		handleError(c, http.StatusBadRequest, errors.New("userID is required"))
+	targetUserID, ok := staffMemberID(c)
+	if !ok {
 		return
 	}
 
@@ -254,11 +258,11 @@ func addCourseStaffMember(c *gin.Context) {
 		// Defence in depth: the auth middleware should always set the caller's
 		// Keycloak `sub` here. If it didn't, refuse the mutation rather than
 		// silently writing audit lines with an empty caller.
-		handleError(c, http.StatusUnauthorized, errors.New("missing caller identity"))
+		sdkUtils.HandleError(c, http.StatusUnauthorized, errors.New("missing caller identity"))
 		return
 	}
 
-	if err := AddUserToCourseGroup(c, courseID, groupName, targetUserID, callerUserID); err != nil {
+	if err := s.AddUserToCourseGroup(c, courseID, groupName, targetUserID, callerUserID); err != nil {
 		writeServiceError(c, err)
 		return
 	}
@@ -277,17 +281,16 @@ func addCourseStaffMember(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/{courseID}/group/{groupName}/members/{userID} [delete]
-func removeCourseStaffMember(c *gin.Context) {
+func (s *KeycloakRealmService) removeCourseStaffMember(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("courseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	groupName := c.Param("groupName")
-	targetUserID := c.Param("userID")
-	if targetUserID == "" {
-		handleError(c, http.StatusBadRequest, errors.New("userID is required"))
+	targetUserID, ok := staffMemberID(c)
+	if !ok {
 		return
 	}
 
@@ -296,11 +299,11 @@ func removeCourseStaffMember(c *gin.Context) {
 		// Defence in depth: the auth middleware should always set the caller's
 		// Keycloak `sub` here. If it didn't, refuse the mutation - an empty
 		// callerUserID would also defeat the self-removal guard.
-		handleError(c, http.StatusUnauthorized, errors.New("missing caller identity"))
+		sdkUtils.HandleError(c, http.StatusUnauthorized, errors.New("missing caller identity"))
 		return
 	}
 
-	if err := RemoveUserFromCourseGroup(c, courseID, groupName, targetUserID, callerUserID); err != nil {
+	if err := s.RemoveUserFromCourseGroup(c, courseID, groupName, targetUserID, callerUserID); err != nil {
 		writeServiceError(c, err)
 		return
 	}
@@ -308,8 +311,22 @@ func removeCourseStaffMember(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// staffMemberID returns the Keycloak user ID in the URL in its canonical form, or refuses the
+// request. Keycloak user IDs are UUIDs, so only a well-formed one is passed on to Keycloak. The
+// canonical form also keeps the self-removal guard from missing an uppercase spelling of the
+// caller's ID.
+func staffMemberID(c *gin.Context) (string, bool) {
+	userID, err := uuid.Parse(c.Param("userID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return "", false
+	}
+	return userID.String(), true
+}
+
 // searchKeycloakUsers godoc
-// @Summary Search Keycloak users by name, email, or username
+// @Summary Search Keycloak users by name, email, username, or university login
+// @Description Match the name, email and username as Keycloak's search does, and the university login exactly, ignoring case. The user with that login is listed first.
 // @Tags keycloak
 // @Produce json
 // @Param q query string true "Search query (>=2 characters)"
@@ -318,20 +335,20 @@ func removeCourseStaffMember(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /keycloak/users/search [get]
-func searchKeycloakUsers(c *gin.Context) {
+func (s *KeycloakRealmService) searchKeycloakUsers(c *gin.Context) {
 	query := c.Query("q")
 
 	limit := 20
 	if raw := c.Query("limit"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil {
-			handleError(c, http.StatusBadRequest, errors.New("limit must be an integer"))
+			sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("limit must be an integer"))
 			return
 		}
 		limit = parsed
 	}
 
-	results, err := SearchKeycloakUsers(c, query, limit)
+	results, err := s.SearchKeycloakUsers(c, query, limit)
 	if err != nil {
 		writeServiceError(c, err)
 		return
@@ -346,18 +363,18 @@ func searchKeycloakUsers(c *gin.Context) {
 // @Produce json
 // @Success 200 {object} keycloakRealmDTO.KeycloakStatus
 // @Router /keycloak/status [get]
-func getKeycloakStatus(c *gin.Context) {
-	c.IndentedJSON(http.StatusOK, GetKeycloakStatus(c))
+func (s *KeycloakRealmService) getKeycloakStatus(c *gin.Context) {
+	c.IndentedJSON(http.StatusOK, s.GetKeycloakStatus(c))
 }
 
 // writeServiceError maps service-layer sentinel errors to HTTP status codes.
 func writeServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidGroupName), errors.Is(err, ErrSelfRemoval), errors.Is(err, ErrInvalidQuery):
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 	case errors.Is(err, ErrUserNotFound):
-		handleError(c, http.StatusNotFound, err)
+		sdkUtils.HandleError(c, http.StatusNotFound, err)
 	default:
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 	}
 }

@@ -1,6 +1,7 @@
 x-client-build-args: &client-build-args
   IMAGE_TAG: local
   NODE_ENV: development
+  MF_BUILD_VERSION: local
 
 x-client-additional-contexts: &client-additional-contexts
   "ghcr.io/prompt-edu/prompt/prompt-clients-base:local": "service:clients-base"
@@ -10,7 +11,7 @@ services:
     build:
       context: ./servers/core
       dockerfile: ../Dockerfile
-    container_name: prompt-server-core
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-core
     depends_on:
       db:
         condition: service_healthy
@@ -19,7 +20,7 @@ services:
       seaweedfs-s3:
         condition: service_healthy
     ports:
-      - "8080:8080"
+      - "${PROMPT_PORT_8080:-8080}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
@@ -31,6 +32,11 @@ services:
       - DB_NAME=${DB_CORE_NAME}
       - SSL_MODE
       - SERVER_ADDRESS
+      # Reported as the service version on /info; the dev stack builds from source.
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_RETENTION_DAYS
+      - AUDIT_INGEST_KEYS
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - KEYCLOAK_CLIENT_ID
@@ -54,26 +60,31 @@ services:
       - S3_FORCE_PATH_STYLE
       - MAX_FILE_UPLOAD_SIZE_MB
       - ALLOWED_FILE_TYPES
+      - AI_ENABLED
+      - SERVER_AI_HOST
     restart: unless-stopped
 
   server-team-allocation:
     build:
       context: ./servers/team_allocation
       dockerfile: ../Dockerfile
-    container_name: prompt-server-team-allocation
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-team-allocation
     depends_on:
       db-team-allocation:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     ports:
-      - "8083:8080"
+      - "${PROMPT_PORT_8083:-8083}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_TEAM_ALLOCATION:-}
       - DB_HOST_TEAM_ALLOCATION
       - DB_PORT_TEAM_ALLOCATION
       - DB_NAME=${DB_TEAM_ALLOCATION_NAME}
@@ -88,20 +99,23 @@ services:
     build:
       context: ./servers/self_team_allocation
       dockerfile: ../Dockerfile
-    container_name: prompt-server-self-team-allocation
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-self-team-allocation
     depends_on:
       db-self-team-allocation:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     ports:
-      - "8084:8080"
+      - "${PROMPT_PORT_8084:-8084}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_SELF_TEAM_ALLOCATION:-}
       - DB_HOST_SELF_TEAM_ALLOCATION
       - DB_PORT_SELF_TEAM_ALLOCATION
       - DB_NAME=${DB_SELF_TEAM_ALLOCATION_NAME}
@@ -116,20 +130,25 @@ services:
     build:
       context: ./servers/assessment
       dockerfile: ../Dockerfile
-    container_name: prompt-server-assessment
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-assessment
     depends_on:
       db-assessment:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     ports:
-      - "8085:8080"
+      - "${PROMPT_PORT_8085:-8085}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_ASSESSMENT:-}
+      - AI_ENABLED
+      - ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS
       - DB_HOST_ASSESSMENT
       - DB_PORT_ASSESSMENT
       - DB_NAME=${DB_ASSESSMENT_NAME}
@@ -144,20 +163,23 @@ services:
     build:
       context: ./servers/certificate
       dockerfile: Dockerfile
-    container_name: prompt-server-certificate
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-certificate
     depends_on:
       db-certificate:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     ports:
-      - "8088:8080"
+      - "${PROMPT_PORT_8088:-8088}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_CERTIFICATE:-}
       - DB_USER=${DB_CERTIFICATE_USER}
       - DB_PASSWORD=${DB_CERTIFICATE_PASSWORD}
       - DB_HOST_CERTIFICATE
@@ -169,25 +191,61 @@ services:
       - SENTRY_DSN_CERTIFICATE
       - SENTRY_ENABLED
 
-  # Example server (example service)
-  server-example:
+  server-infrastructure-setup:
     build:
-      context: ./servers/example_server
+      context: ./servers/infrastructure_setup
       dockerfile: ../Dockerfile
-    container_name: prompt-server-example
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-infrastructure-setup
     depends_on:
-      db-example-server:
+      db-infrastructure-setup:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     ports:
-      - "8086:8080"
+      - "${PROMPT_PORT_8091:-8091}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - DB_USER=${DB_INFRASTRUCTURE_SETUP_USER}
+      - DB_PASSWORD=${DB_INFRASTRUCTURE_SETUP_PASSWORD}
+      - DB_HOST_INFRASTRUCTURE_SETUP=${DB_INFRASTRUCTURE_SETUP_HOST}
+      - DB_PORT_INFRASTRUCTURE_SETUP=${DB_INFRASTRUCTURE_SETUP_PORT}
+      - DB_NAME=${DB_INFRASTRUCTURE_SETUP_NAME}
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - KEYCLOAK_AUTHORIZED_PARTY
+      - ENCRYPTION_KEY
+      - INFRASTRUCTURE_SETUP_ALLOWED_PRIVATE_HOSTS
+      - DEBUG
+      - SENTRY_DSN_INFRASTRUCTURE_SETUP
+      - SENTRY_ENABLED
+
+  # Example server (example service)
+  server-example:
+    build:
+      context: ./servers/example_server
+      dockerfile: ../Dockerfile
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-example
+    depends_on:
+      db-example-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    ports:
+      - "${PROMPT_PORT_8086:-8086}:8080"
+    extra_hosts:
+      - "localhost:host-gateway"
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_EXAMPLE_SERVER:-}
       - DB_HOST_EXAMPLE_SERVER
       - DB_PORT_EXAMPLE_SERVER
       - DB_NAME=${DB_EXAMPLE_NAME}
@@ -203,20 +261,23 @@ services:
     build:
       context: ./servers/interview
       dockerfile: ../Dockerfile
-    container_name: prompt-server-interview
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-interview
     depends_on:
       db-interview:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     ports:
-      - "8087:8080"
+      - "${PROMPT_PORT_8087:-8087}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_INTERVIEW:-}
       - DB_HOST_INTERVIEW
       - DB_PORT_INTERVIEW
       - DB_NAME=${DB_INTERVIEW_NAME}
@@ -228,13 +289,95 @@ services:
       - SENTRY_DSN_INTERVIEW
       - SENTRY_ENABLED
 
+  server-presentation:
+    build:
+      context: ./servers/presentation
+      dockerfile: ../Dockerfile
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-presentation
+    depends_on:
+      db-presentation:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      seaweedfs-s3:
+        condition: service_healthy
+    ports:
+      - "${PROMPT_PORT_8089:-8089}:8080"
+    extra_hosts:
+      - "localhost:host-gateway"
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - AUDIT_ENABLED
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_PRESENTATION:-}
+      - DB_HOST_PRESENTATION
+      - DB_PORT_PRESENTATION
+      - DB_NAME=${DB_PRESENTATION_NAME}
+      - DB_USER=${DB_PRESENTATION_USER}
+      - DB_PASSWORD=${DB_PRESENTATION_PASSWORD}
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - DEBUG
+      - SENTRY_DSN_PRESENTATION
+      - SENTRY_ENABLED
+      - S3_BUCKET
+      - S3_REGION
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
+      - S3_ACCESS_KEY
+      - S3_SECRET_KEY
+      - S3_FORCE_PATH_STYLE
+      - S3_PRESIGN_UPLOAD_TTL_SECONDS
+      - S3_PRESIGN_DOWNLOAD_TTL_SECONDS
+      - MAX_FILE_UPLOAD_SIZE_MB
+      - PRESENTATION_ALLOWED_FILE_TYPES
+
+  # Started only with the `ai` profile, which the Makefile enables when AI_ENABLED=true.
+  server-ai:
+    build:
+      context: ./servers/ai
+      dockerfile: ../Dockerfile
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-server-ai
+    profiles: [ai]
+    depends_on:
+      db-ai:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    ports:
+      - "${PROMPT_PORT_8092:-8092}:8080"
+    extra_hosts:
+      - "localhost:host-gateway"
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - DB_HOST_AI
+      - DB_PORT_AI
+      - DB_NAME=${DB_AI_NAME}
+      - DB_USER=${DB_AI_USER}
+      - DB_PASSWORD=${DB_AI_PASSWORD}
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - DEBUG
+      - AI_PROVIDER_BASE_URL
+      - AI_ALLOWED_MODELS
+      - AI_ENCRYPTION_KEYS
+      - AI_AUDIT_METADATA_RETENTION_DAYS
+      - AI_SERVICE_KEYS
+      - SENTRY_DSN_AI
+      - SENTRY_ENABLED
+
   client-core:
     build:
       context: ./clients/core
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-client-core
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-core
     environment:
       - ENVIRONMENT
       - CORE_HOST=${CORE_API_HOST}
@@ -246,6 +389,9 @@ services:
       - EXAMPLE_HOST
       - INTERVIEW_HOST
       - CERTIFICATE_HOST
+      - PRESENTATION_HOST
+      - INFRASTRUCTURE_SETUP_HOST
+      - AI_HOST
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - CHAIR_NAME_SHORT
@@ -255,7 +401,7 @@ services:
       - SERVER_CORE_IMAGE_TAG
       - SENTRY_DSN_CLIENT
     ports:
-      - "3000:80"
+      - "${PROMPT_PORT_3000:-3000}:80"
     depends_on:
       - clients-base
 
@@ -265,9 +411,9 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-client-example-component
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-example-component
     ports:
-      - "3001:80"
+      - "${PROMPT_PORT_3001:-3001}:80"
     depends_on:
       - clients-base
 
@@ -275,9 +421,11 @@ services:
     build:
       context: ./clients/assessment_component
       dockerfile: Dockerfile
-    container_name: prompt-client-assessment-component
+      args: *client-build-args
+      additional_contexts: *client-additional-contexts
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-assessment-component
     ports:
-      - "3002:80"
+      - "${PROMPT_PORT_3002:-3002}:80"
     depends_on:
       - clients-base
 
@@ -287,9 +435,9 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-client-interview-component
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-interview-component
     ports:
-      - "3005:80"
+      - "${PROMPT_PORT_3005:-3005}:80"
     depends_on:
       - clients-base
 
@@ -299,9 +447,9 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-client-matching-component
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-matching-component
     ports:
-      - "3006:80"
+      - "${PROMPT_PORT_3006:-3006}:80"
     depends_on:
       - clients-base
 
@@ -311,9 +459,9 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-client-team-allocation-component
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-team-allocation-component
     ports:
-      - "3007:80"
+      - "${PROMPT_PORT_3007:-3007}:80"
     depends_on:
       - clients-base
 
@@ -323,21 +471,59 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-client-self-team-allocation-component
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-self-team-allocation-component
     ports:
-      - "3008:80"
+      - "${PROMPT_PORT_3008:-3008}:80"
     depends_on:
       - clients-base
 
-  client-certificate:
+  client-certificate-component:
     build:
       context: ./clients/certificate_component
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-client-certificate
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-certificate-component
     ports:
-      - "3009:80"
+      - "${PROMPT_PORT_3009:-3009}:80"
+    depends_on:
+      - clients-base
+
+  # Started only with the `ai` profile, like the AI server it shows the audit records of.
+  client-ai-component:
+    build:
+      context: ./clients/ai_component
+      dockerfile: Dockerfile
+      args: *client-build-args
+      additional_contexts: *client-additional-contexts
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-ai-component
+    profiles: [ai]
+    ports:
+      - "${PROMPT_PORT_3013:-3013}:80"
+    depends_on:
+      - clients-base
+
+  client-presentation-component:
+    build:
+      context: ./clients/presentation_component
+      dockerfile: Dockerfile
+      args: *client-build-args
+      additional_contexts: *client-additional-contexts
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-presentation-component
+    ports:
+      - "${PROMPT_PORT_3011:-3011}:80"
+    depends_on:
+      - clients-base
+
+  client-infrastructure-setup-component:
+    build:
+      context: ./clients/infrastructure_setup_component
+      dockerfile: Dockerfile
+      args: *client-build-args
+      additional_contexts: *client-additional-contexts
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-client-infrastructure-setup-component
+    ports:
+      - "${PROMPT_PORT_3012:-3012}:80"
     depends_on:
       - clients-base
 
@@ -348,8 +534,8 @@ services:
     image: ghcr.io/prompt-edu/prompt/prompt-clients-base:local
 
   db:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-db
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db
     environment:
       - POSTGRES_USER=${DB_CORE_USER}
       - POSTGRES_PASSWORD=${DB_CORE_PASSWORD}
@@ -363,11 +549,11 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5432:5432"
+      - "${PROMPT_PORT_5432:-5432}:5432"
 
   db-team-allocation:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-db-team-allocation
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-team-allocation
     environment:
       - POSTGRES_USER=${DB_TEAM_ALLOCATION_USER}
       - POSTGRES_PASSWORD=${DB_TEAM_ALLOCATION_PASSWORD}
@@ -385,11 +571,11 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5434:5432"
+      - "${PROMPT_PORT_5434:-5434}:5432"
 
   db-assessment:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-db-assessment
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-assessment
     environment:
       - POSTGRES_USER=${DB_ASSESSMENT_USER}
       - POSTGRES_PASSWORD=${DB_ASSESSMENT_PASSWORD}
@@ -407,12 +593,12 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5435:5432"
+      - "${PROMPT_PORT_5435:-5435}:5432"
 
   # Database for the example server
   db-example-server:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-db-example-server
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-example-server
     environment:
       - POSTGRES_USER=${DB_EXAMPLE_USER:-prompt-postgres}
       - POSTGRES_PASSWORD=${DB_EXAMPLE_PASSWORD:-prompt-postgres}
@@ -429,11 +615,11 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5437:5432"
+      - "${PROMPT_PORT_5437:-5437}:5432"
 
   db-interview:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-db-interview
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-interview
     environment:
       - POSTGRES_USER=${DB_INTERVIEW_USER:-prompt-postgres}
       - POSTGRES_PASSWORD=${DB_INTERVIEW_PASSWORD:-prompt-postgres}
@@ -450,11 +636,11 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5438:5432"
+      - "${PROMPT_PORT_5438:-5438}:5432"
 
   db-self-team-allocation:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-db-self-team-allocation
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-self-team-allocation
     environment:
       - POSTGRES_USER=${DB_SELF_TEAM_ALLOCATION_USER}
       - POSTGRES_PASSWORD=${DB_SELF_TEAM_ALLOCATION_PASSWORD}
@@ -472,11 +658,11 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5436:5432"
+      - "${PROMPT_PORT_5436:-5436}:5432"
 
   db-certificate:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-db-certificate
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-certificate
     environment:
       - POSTGRES_USER=${DB_CERTIFICATE_USER}
       - POSTGRES_PASSWORD=${DB_CERTIFICATE_PASSWORD}
@@ -494,11 +680,74 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5439:5432"
+      - "${PROMPT_PORT_5439:-5439}:5432"
+
+  db-presentation:
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-presentation
+    environment:
+      - POSTGRES_USER=${DB_PRESENTATION_USER}
+      - POSTGRES_PASSWORD=${DB_PRESENTATION_PASSWORD}
+      - POSTGRES_DB=${DB_PRESENTATION_NAME}
+      - TZ=Europe/Berlin
+    volumes:
+      - ./postgres_presentation_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -d ${DB_PRESENTATION_NAME} -U ${DB_PRESENTATION_USER}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${PROMPT_PORT_5440:-5440}:5432"
+
+  db-infrastructure-setup:
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-infrastructure-setup
+    environment:
+      - POSTGRES_USER=${DB_INFRASTRUCTURE_SETUP_USER}
+      - POSTGRES_PASSWORD=${DB_INFRASTRUCTURE_SETUP_PASSWORD}
+      - POSTGRES_DB=${DB_INFRASTRUCTURE_SETUP_NAME}
+      - TZ=Europe/Berlin
+    volumes:
+      - ./postgres_infrastructure_setup_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -d ${DB_INFRASTRUCTURE_SETUP_NAME} -U ${DB_INFRASTRUCTURE_SETUP_USER}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${PROMPT_PORT_5441:-5441}:5432"
+
+  db-ai:
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-db-ai
+    profiles: [ai]
+    environment:
+      - POSTGRES_USER=${DB_AI_USER}
+      - POSTGRES_PASSWORD=${DB_AI_PASSWORD}
+      - POSTGRES_DB=${DB_AI_NAME}
+      - TZ=Europe/Berlin
+    volumes:
+      - ./postgres_ai_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d ${DB_AI_NAME} -U ${DB_AI_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${PROMPT_PORT_5442:-5442}:5432"
 
   keycloak-db:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-keycloak-db
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-keycloak-db
     environment:
       - POSTGRES_USER=${KEYCLOAK_DB_USER}
       - POSTGRES_PASSWORD=${KEYCLOAK_DB_PASSWORD}
@@ -516,11 +765,11 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5431:5432"
+      - "${PROMPT_PORT_5431:-5431}:5432"
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.6.3
-    container_name: prompt-keycloak
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-keycloak
     command:
       - start-dev
       - --import-realm
@@ -536,7 +785,7 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KC_IMPORT_REALM: /opt/keycloak/data/import/realm.json
       KC_HOSTNAME: "localhost"
-      KC_HOSTNAME_PORT: "8081"
+      KC_HOSTNAME_PORT: "${PROMPT_PORT_8081:-8081}"
       KC_HOSTNAME_STRICT: "false"
       KC_HOSTNAME_STRICT_HTTPS: "false"
       KC_HTTP_ENABLED: "true"
@@ -545,8 +794,8 @@ services:
         condition: service_healthy
     restart: unless-stopped
     ports:
-      - "8081:8080"
-      - "9000:9000"
+      - "${PROMPT_PORT_8081:-8081}:8080"
+      - "${PROMPT_PORT_9000:-9000}:9000"
     volumes:
       - ./keycloakConfig.json:/opt/keycloak/data/import/realm.json:ro
     healthcheck:
@@ -559,10 +808,10 @@ services:
   # SeaweedFS Master Server
   seaweedfs-master:
     image: chrislusf/seaweedfs:latest
-    container_name: prompt-seaweedfs-master
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-seaweedfs-master
     ports:
-      - "9333:9333"   # Master API
-      - "19333:19333" # Master gRPC
+      - "${PROMPT_PORT_9333:-9333}:9333"   # Master API
+      - "${PROMPT_PORT_19333:-19333}:19333" # Master gRPC
     command: "master -ip=seaweedfs-master -ip.bind=0.0.0.0"
     volumes:
       - ./seaweedfs_master_data:/data
@@ -576,10 +825,10 @@ services:
   # SeaweedFS Volume Server
   seaweedfs-volume:
     image: chrislusf/seaweedfs:latest
-    container_name: prompt-seaweedfs-volume
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-seaweedfs-volume
     ports:
-      - "8333:8080"   # Volume API
-      - "18080:18080" # Volume gRPC
+      - "${PROMPT_PORT_8333:-8333}:8080"   # Volume API
+      - "${PROMPT_PORT_18080:-18080}:18080" # Volume gRPC
     command: "volume -mserver=seaweedfs-master:9333 -ip=seaweedfs-volume -ip.bind=0.0.0.0 -port=8080"
     volumes:
       - ./seaweedfs_volume_data:/data
@@ -596,9 +845,9 @@ services:
   # SeaweedFS S3 Gateway
   seaweedfs-s3:
     image: chrislusf/seaweedfs:latest
-    container_name: prompt-seaweedfs-s3
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-seaweedfs-s3
     ports:
-      - "8334:8333"   # S3 API
+      - "${PROMPT_PORT_8334:-8334}:8333"   # S3 API
     entrypoint:
       - /bin/sh
       - -ec
@@ -643,9 +892,9 @@ services:
   # SeaweedFS Filer (required for S3)
   seaweedfs-filer:
     image: chrislusf/seaweedfs:latest
-    container_name: prompt-seaweedfs-filer
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-seaweedfs-filer
     ports:
-      - "8888:8888"   # Filer API
+      - "${PROMPT_PORT_8888:-8888}:8888"   # Filer API
     command: "filer -master=seaweedfs-master:9333 -ip=seaweedfs-filer -ip.bind=0.0.0.0"
     volumes:
       - ./seaweedfs_filer_data:/data
@@ -658,3 +907,63 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # One-shot seeding of the demo course into every service database.
+  # Run with `make seed`, never started by `docker compose up` (its profile keeps
+  # it out). The servers own the schemas, so scripts/seed.sh waits for each
+  # database to reach the migration version its source tree declares before
+  # inserting anything.
+  seed:
+    image: "postgres:15.20-alpine"
+    profiles: ["seed"]
+    entrypoint: ["/seed.sh"]
+    volumes:
+      - ./seed:/seed:ro
+      - ./servers:/servers:ro
+      - ./scripts/seed.sh:/seed.sh:ro
+    environment:
+      - SEED_SQL_ROOT=/seed
+      - SEED_MIGRATIONS_ROOT=/servers
+      # SEED_DB_* is the fallback for every database; each service then
+      # overrides it with its own credentials, so a password changed for one
+      # database fails against that database instead of silently reusing core's.
+      - SEED_DB_NAME=${DB_CORE_NAME}
+      - SEED_DB_USER=${DB_CORE_USER}
+      - SEED_DB_PASSWORD=${DB_CORE_PASSWORD}
+      - SEED_CORE_HOST=db
+      - SEED_CORE_PORT=5432
+      - SEED_TEAM_ALLOCATION_HOST=db-team-allocation
+      - SEED_TEAM_ALLOCATION_PORT=5432
+      - SEED_TEAM_ALLOCATION_NAME=${DB_TEAM_ALLOCATION_NAME}
+      - SEED_TEAM_ALLOCATION_USER=${DB_TEAM_ALLOCATION_USER}
+      - SEED_TEAM_ALLOCATION_PASSWORD=${DB_TEAM_ALLOCATION_PASSWORD}
+      - SEED_SELF_TEAM_ALLOCATION_HOST=db-self-team-allocation
+      - SEED_SELF_TEAM_ALLOCATION_PORT=5432
+      - SEED_SELF_TEAM_ALLOCATION_NAME=${DB_SELF_TEAM_ALLOCATION_NAME}
+      - SEED_SELF_TEAM_ALLOCATION_USER=${DB_SELF_TEAM_ALLOCATION_USER}
+      - SEED_SELF_TEAM_ALLOCATION_PASSWORD=${DB_SELF_TEAM_ALLOCATION_PASSWORD}
+      - SEED_ASSESSMENT_HOST=db-assessment
+      - SEED_ASSESSMENT_PORT=5432
+      - SEED_ASSESSMENT_NAME=${DB_ASSESSMENT_NAME}
+      - SEED_ASSESSMENT_USER=${DB_ASSESSMENT_USER}
+      - SEED_ASSESSMENT_PASSWORD=${DB_ASSESSMENT_PASSWORD}
+      - SEED_INTERVIEW_HOST=db-interview
+      - SEED_INTERVIEW_PORT=5432
+      - SEED_INTERVIEW_NAME=${DB_INTERVIEW_NAME}
+      - SEED_INTERVIEW_USER=${DB_INTERVIEW_USER}
+      - SEED_INTERVIEW_PASSWORD=${DB_INTERVIEW_PASSWORD}
+      - SEED_CERTIFICATE_HOST=db-certificate
+      - SEED_CERTIFICATE_PORT=5432
+      - SEED_CERTIFICATE_NAME=${DB_CERTIFICATE_NAME}
+      - SEED_CERTIFICATE_USER=${DB_CERTIFICATE_USER}
+      - SEED_CERTIFICATE_PASSWORD=${DB_CERTIFICATE_PASSWORD}
+      - SEED_PRESENTATION_HOST=db-presentation
+      - SEED_PRESENTATION_PORT=5432
+      - SEED_PRESENTATION_NAME=${DB_PRESENTATION_NAME}
+      - SEED_PRESENTATION_USER=${DB_PRESENTATION_USER}
+      - SEED_PRESENTATION_PASSWORD=${DB_PRESENTATION_PASSWORD}
+      - SEED_EXAMPLE_SERVER_HOST=db-example-server
+      - SEED_EXAMPLE_SERVER_PORT=5432
+      - SEED_EXAMPLE_SERVER_NAME=${DB_EXAMPLE_NAME:-prompt}
+      - SEED_EXAMPLE_SERVER_USER=${DB_EXAMPLE_USER:-prompt-postgres}
+      - SEED_EXAMPLE_SERVER_PASSWORD=${DB_EXAMPLE_PASSWORD:-prompt-postgres}

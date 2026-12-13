@@ -13,6 +13,13 @@ export class CoursesPage {
     await this.page.goto('/management/courses')
   }
 
+  // Same-document navigation through the shell's sidebar. page.goto() reloads
+  // the document, which drops whatever stylesheet a remote injected - so any
+  // test about the cascade across remotes has to come back this way.
+  async gotoFromSidebar() {
+    await this.page.getByTestId('sidebar-home').click()
+  }
+
   async expectLoaded() {
     await expect(this.heading).toBeVisible()
   }
@@ -27,6 +34,20 @@ export class CoursesPage {
 
   card(courseId: string): Locator {
     return this.page.getByTestId(`course-card-${courseId}`)
+  }
+
+  // ── Card-view search ─────────────────────────────────────────────────────
+
+  searchInput(): Locator {
+    return this.page.getByRole('searchbox', { name: 'Search courses' })
+  }
+
+  async search(query: string) {
+    await this.searchInput().fill(query)
+  }
+
+  noMatchesMessage(): Locator {
+    return this.page.getByText('No courses match your search.')
   }
 
   // Clicks the "Go to course" action within a specific course's card.

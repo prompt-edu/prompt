@@ -23,8 +23,21 @@ Once the assessment phase is set up, students and instructors can begin evaluati
 ### For Instructors/Tutors
 
 1. **Review Submissions**: Monitor student progress and submissions in the phase overview.
-2. **Conduct Assessments**: Use the tutor template to assess students.
+2. **Conduct Assessments**: Use the tutor template to assess students. Course Editors can set, change and reset
+   scores for the students of the teams they tutor.
 3. **Provide Feedback**: Offer constructive comments to support student development.
+4. **Finalize Assessments**: Mark an assessment as final on the student's assessment page, or select
+   several students in the participants table and use **Mark as final** from the actions menu.
+   Students with unassessed competencies or no grade suggestion are skipped. **Unmark final** reopens
+   assessments until the deadline has passed.
+5. **Export Reports**: Select students in the participants table and use **Export JSON** or
+   **Export PDF** from the actions menu to download a zip with one file per student. The tutor
+   overview offers the same actions for tutor evaluations, with one file per tutor listing every
+   team they lead. The **Self Evaluations** and **Peer Evaluations** overviews offer **Export PDF**;
+   selected participants without any evaluations are skipped.
+6. **Read Your Tutor Evaluation**: Once the tutor evaluation deadline has passed and the results
+   are released, tutors find what their students wrote about them on the phase page (see
+   [Tutors Seeing Their Tutor Evaluation Results](#tutors-seeing-their-tutor-evaluation-results)).
 
 > 💡 **Tip**: Regularly check for updates and communicate with your team to ensure timely submissions.
 
@@ -50,28 +63,29 @@ This opens a dialog for setting the phase's behavior and schedule.
 
 You must define the following core settings:
 
-| Setting                 | Description                                                                |
-| ----------------------- | -------------------------------------------------------------------------- |
-| **Assessment Template** | Select which assessment template to use (defines the competency structure) |
-| **Start Date**          | When the assessment phase begins (using the timeframe selector)            |
-| **Deadline**            | When the assessment phase ends (using the timeframe selector)              |
+| Setting                 | Description                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Assessment Enabled**  | Turn off to run the phase for evaluations only, without any lecturer grading                                                 |
+| **Assessment Template** | Select which assessment template to use (defines the competency structure). Only required while **Assessment Enabled** is on |
+| **Start Date**          | When the assessment phase begins (using the timeframe selector)                                                              |
+| **Deadline**            | When the assessment phase ends (using the timeframe selector)                                                                |
 
 #### Visibility Settings
 
 Control when students can see their assessment results:
 
-| Setting                       | Description                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| **Grade Suggestions Visible** | When enabled, students can view their grade suggestions after the deadline has passed             |
-| **Action Items Visible**      | When enabled, students can see their action items (feedback points) after the deadline has passed |
+| Setting                                        | Description                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Show grade suggestions and general remarks** | When enabled, students can view their grade suggestion and the General Remarks after you release the results |
+| **Show action items**                          | When enabled, students can see their action items (feedback points) after you release the results            |
 
-> 💡 **Note**: Both visibility settings only take effect **after the assessment deadline**. Before the deadline, grade suggestions and action items are never visible to students, regardless of these settings. This ensures students cannot see preliminary results during the active assessment phase.
+> 💡 **Note**: Both visibility settings only take effect **after you release the results**. The deadline does not release them. Until you release, grade suggestions and action items are never visible to students, regardless of these settings. This ensures students cannot see preliminary results during the active assessment phase.
 
 **Use Cases:**
 
-- **Grade Suggestions**: Enable this when you want students to see their overall performance score
+- **Grade Suggestions and General Remarks**: Enable this when you want students to see their overall performance score and the written General Remarks. The General Remarks have no setting of their own, so hiding the grade suggestion hides them too
 - **Action Items**: Enable this to share specific feedback points and improvement suggestions with students
-- **Both Disabled**: Use when you want to keep all assessment results private (e.g., for administrative purposes only)
+- **Both Disabled**: Use when you want to keep all assessment results private (e.g., for administrative purposes only). If the assessment sheet is hidden as well, the release dialog warns you before you release. After the release, students see a note that no results are shared for this phase. Before the release, they see that results have not been released yet
 
 #### Optional Evaluation Types
 
@@ -90,6 +104,113 @@ Each evaluation type has its own:
 - **Deadline**: When this evaluation closes
 
 > ⚠️ **Note**: All timestamps use **system time (Europe/Berlin) with deadlines ending at 23:59**.
+
+#### Renaming Tutors
+
+If your course calls its tutors something else, such as coaches or project leads, set the **Display
+name** in the **Tutor-Evaluation** settings card. The phase then uses that name instead of "Tutor" in
+the settings, the tutor overview and results pages, the participants table, the students' evaluation
+page and the reminder emails. The sidebar entry is renamed as well, so with the display name "Coach"
+it reads **Coach Overview**. The name is shown exactly as you enter it, also in the middle of a
+sentence, so an abbreviation such as "PL" stays uppercase. Leave the field empty to go back to
+"Tutor" and **Tutor Overview**.
+
+#### Independent Assessments
+
+Turn on **Independent assessments** in the **Assessment workflow** section of the assessment
+settings when several people, for example a coach and a project lead, should each assess a student
+on their own before agreeing on the final assessment. The setting is off by default.
+
+With it on, a participant's assessment page has two tabs:
+
+- **My assessment** opens first. You score each competency on your own. Nobody else's scores and no
+  self or peer evaluation results are shown here. Comments, action items and the grade suggestion
+  are not part of it.
+- **Final assessment** is the assessment the student receives, with the same comments, grade
+  suggestion and **Mark as final** as without the setting. A purple icon above a score level shows
+  that independent assessors picked that level. Hover over it to see who.
+
+The icons follow **Show evaluation results before submission**: they appear when that switch is on
+or the assessment is marked as final. The switch is on by default, so if assessors should not see
+each other's scores before they meet, turn it off until you agree on the final assessment together.
+
+To remove one of your own scores, use the reset button next to the competency on **My assessment**.
+Nobody else's scores can be removed there. Independent scores can no longer be changed or removed once
+the final assessment is marked as final. Turning the setting off hides the tabs but keeps the scores,
+so they come back when you turn it on again.
+
+#### Notifying Students About Released Results
+
+The **Results Released Mailing** card on the **Settings** page holds a mail that is sent when you
+release the results. Write the subject and content, turn on **Notify Students on Release** and save.
+The switch stays disabled until the course has a reply-to address in its mailing settings and the
+mail has a subject and content.
+
+- Only students who can see their results receive the mail: those whose assessment is marked as final,
+  or every participant in an evaluation-only phase
+- Each student receives the mail once. If you unrelease and release the results again, only students
+  who were not notified before are mailed
+- A student whose mail could not be delivered is mailed again when you unrelease and release the
+  results again
+- If sending times out, PROMPT cannot tell who received the mail, so the students of that release
+  are not mailed again automatically
+- Besides the usual student placeholders, `{{coursePhaseName}}` and `{{coursePhaseLink}}` are available
+
+#### Tutors Seeing Their Tutor Evaluation Results
+
+When the tutor evaluation is enabled, its deadline has passed, and you release the results, every
+tutor of a team sees a **Your Tutor Evaluation Results** card on the phase page. **View your results** opens a page with
+what their students wrote about them. PROMPT matches the signed-in staff member to a tutor by their
+university login in the team allocation phase that provides the teams, so the card only appears for
+tutors listed there.
+
+> 🔒 **Tutor results are anonymized.** A tutor sees the number of students who evaluated them, the
+> average score of each competency that at least two students rated, and the written feedback
+> without names. Positive and negative feedback are each shown only once at least two students wrote
+> that kind, so no text points to a single student. Unreleasing the results hides the page again.
+
+> ⏰ **Set a tutor evaluation deadline.** Tutors only see their results after the tutor evaluation
+> deadline, even when the results are already released. While students can still submit, a tutor
+> who reloads after each submission could otherwise tell from the changing averages and texts what
+> that student wrote. A phase without a tutor evaluation deadline never shows tutors their results.
+
+#### Evaluation-Only Phases
+
+Turning **Assessment Enabled** off keeps the self, peer and tutor evaluations but removes the
+lecturer-facing grading workflow from the phase. When it is off:
+
+- The assessment schema, timeframe and visibility settings are hidden, and no assessment schema is required
+- The participants table drops the score and grade-suggestion columns and tracks evaluation progress only
+- Statistics, the per-participant assessment page and the assessment schema detail page are unavailable
+- The CampusOnline grade export is hidden, since the phase produces no grades
+- **Release Results** publishes evaluation results instead: each student sees their own self-evaluation
+  and the averaged scores their peers gave them, with a PDF export
+
+> 🔒 **Peer averages shown to students are anonymized**, here and in the assessment report alike. A
+> competency with fewer than two distinct peer raters is not shown at all, so an average can never
+> reveal a single teammate's score. Multiple ratings from the same peer do not satisfy that threshold.
+
+**Unlocking a phase whose toggle is greyed out:** the switch locks as soon as tutor-facing assessment
+data exists, so existing grades can never be hidden. To switch such a phase to evaluations only, remove
+that data first, in this order:
+
+1. Open the participant's assessment page and **Delete Summary** (removes the final status, grade
+   suggestion and general remarks; this also works after the deadline)
+2. Delete the individual competency assessments
+3. Delete the action items
+4. Clear the category comments (saving an empty comment is enough)
+
+#### Logos Key for AI Features
+
+When AI is enabled for your PROMPT instance, the **Settings** page has an **AI Features** card. AI
+features of the phase call the model through Logos, the TUM AET gateway, with a key that belongs to
+this phase. Paste the key and click **Save Key**. Without a key, the phase shows no AI features.
+
+- Only course lecturers and admins see the card and can set, replace or remove the key
+- The key is stored encrypted and is never shown again. The card shows its last four characters,
+  who set it and when
+- Logos meters usage per key. To give several phases a shared budget, enter the same key in each
+- Copying a course does not copy the key, and deleting the phase deletes it
 
 ---
 
@@ -156,6 +277,20 @@ Competencies are individual skills within categories:
 - **Edit Categories**: Click the edit icon next to any category
 - **Edit Competencies**: Click the edit icon next to any competency
 - **Delete Items**: Click the trash icon (⚠️ this cannot be undone)
+- **Reorder**: Drag a category by its header to move it, or drag a competency card to change its position within its category or to move it into another category. Students, tutors, and exports show categories and competencies in this order. New categories and competencies are added at the end.
+
+Like other template changes, editing and reordering are disabled once assessment data has been submitted for the template.
+
+### Templates of a Deleted Phase
+
+Deleting an assessment phase permanently removes its configuration, assessments, evaluations, feedback, and action items. Templates the phase created are deleted with it, unless another phase still uses them. A copied course reuses the templates of the original course, for example. Such a template stays, and the phase using it (the one that starts first, if several do) becomes its owner and can keep editing it. The global default templates are never deleted.
+
+### Exporting a Template
+
+Open the template from the Settings page and click **Export** above its categories:
+
+- **PDF**: Downloads the empty template as a PDF in the same layout as an exported assessment, with every competency and its score level descriptions.
+- **JSON**: Downloads a machine-readable copy that **Import** accepts, for example to reuse the template in another phase.
 
 📺 **Video Tutorial**: Coming soon
 
@@ -166,6 +301,46 @@ Competencies are individual skills within categories:
 Self and peer evaluation results appear in the assessment view automatically when the self/peer evaluation uses the **same schema** as the assessment. Because both then share the same competencies, each evaluation score lines up with its assessment competency without any extra configuration.
 
 If a **different schema** is configured for self or peer evaluation, those scores are not shown in the assessment view (feedback items are still shown).
+
+📺 **Video Tutorial**: Coming soon
+
+---
+
+## 🎓 Exporting Grades to CampusOnline
+
+The **CampusOnline Grade Export** card at the bottom of the assessment settings fills your PROMPT grades into the exam list from CampusOnline, so you do not have to retype them.
+
+The grades come from the **grade suggestion** of every assessment that is marked as final. Assessments that are not yet finalized are skipped.
+
+### The Workflow
+
+1. In CampusOnline, download the exam list for your course as a CSV file.
+2. In PROMPT, open **Settings** in the assessment phase and upload that file into the CampusOnline Grade Export card.
+3. Check the summary. PROMPT reports which rows it filled, which it skipped, and why.
+4. Click **Download Filled CSV**.
+5. Upload the downloaded file back into CampusOnline.
+
+Steps 1 and 5 happen in CampusOnline; PROMPT is only involved in the middle.
+
+### How Students Are Matched
+
+PROMPT matches each row of your file to a student of the phase by **registration number** (compared against the student's matriculation number, ignoring leading zeros). Whenever the registration number matches nobody, whether the row has none or carries a number no student of the phase has, PROMPT falls back to matching by **family name and first name**.
+
+If a row could match more than one student, PROMPT leaves it empty rather than guessing. Rows matched by name only are flagged in the summary so you can spot-check them.
+
+### What Gets Changed
+
+Only the **GRADE** and **DATE_OF_ASSESSMENT** columns are written. Every other column, the column order, the delimiter and the file's text encoding are handed back exactly as CampusOnline delivered them, so the file stays importable.
+
+### Warnings to Watch For
+
+| Warning                                      | What it means                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Graded students missing from the CSV**      | These students are graded in PROMPT but have no row in your file, so their grade is not exported. Usually the wrong exam date or course group was downloaded. |
+| **No matching student in this phase**        | The row belongs to a student who does not participate in this assessment phase.                                            |
+| **Not graded in PROMPT yet**                 | The student was found, but their assessment is not marked as final. Finish grading and upload the file again.              |
+| **Matches more than one student**            | Two students share the same name, so the row was left empty. Add the registration number to the file to resolve it.        |
+| **Existing grades replaced**                 | The file already contained grades in those rows and PROMPT overwrote them.                                                |
 
 📺 **Video Tutorial**: Coming soon
 

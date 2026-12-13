@@ -2,6 +2,9 @@ package teams
 
 import (
 	"context"
+	"fmt"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,31 +21,27 @@ import (
 
 type TeamsServiceTestSuite struct {
 	suite.Suite
-	ctx           context.Context
-	testDB        *sdkTestUtils.TestDB[*db.Queries]
-	cleanup       func()
-	activePhaseID uuid.UUID
-	futurePhaseID uuid.UUID
+	ctx               context.Context
+	testDB            *sdkTestUtils.TestDB[*db.Queries]
+	cleanup           func()
+	activePhaseID     uuid.UUID
+	futurePhaseID     uuid.UUID
+	teamsService      *TeamsService
+	assignmentService *AssignmentService
 }
 
 func (suite *TeamsServiceTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/base.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/base.sql")
 	require.NoError(suite.T(), err)
 	suite.testDB = testDB
 	suite.cleanup = cleanup
 	suite.activePhaseID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 	suite.futurePhaseID = uuid.MustParse("22222222-2222-2222-2222-222222222222")
 
-	TeamsServiceSingleton = &TeamsService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	AssignmentServiceSingleton = &AssignmentService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	timeframe.TimeframeServiceSingleton = timeframe.NewTimeframeService(*testDB.Queries, testDB.Conn)
+	timeframeService := timeframe.NewTimeframeService(*testDB.Queries)
+	suite.teamsService = NewTeamsService(*testDB.Queries, testDB.Conn, timeframeService)
+	suite.assignmentService = NewAssignmentService(*testDB.Queries, testDB.Conn)
 }
 
 func (suite *TeamsServiceTestSuite) TearDownSuite() {
@@ -52,7 +51,7 @@ func (suite *TeamsServiceTestSuite) TearDownSuite() {
 }
 
 func (suite *TeamsServiceTestSuite) TestGetAllTeamsReturnsSeedData() {
-	teams, err := GetAllTeams(suite.ctx, suite.activePhaseID)
+	teams, err := suite.teamsService.GetAllTeams(suite.ctx, suite.activePhaseID)
 
 	require.NoError(suite.T(), err)
 	suite.GreaterOrEqual(len(teams), 2)
@@ -69,7 +68,7 @@ func (suite *TeamsServiceTestSuite) TestGetAllTeamsReturnsSeedData() {
 func (suite *TeamsServiceTestSuite) TestGetTeamByID() {
 	teamID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
-	team, err := GetTeamByID(suite.ctx, suite.activePhaseID, teamID)
+	team, err := suite.teamsService.GetTeamByID(suite.ctx, suite.activePhaseID, teamID)
 
 	require.NoError(suite.T(), err)
 	require.Equal(suite.T(), teamID, team.ID)
@@ -79,7 +78,7 @@ func (suite *TeamsServiceTestSuite) TestCreateNewTeams() {
 	coursePhaseID := uuid.New()
 	names := []string{"Team-" + uuid.NewString()[0:8], "Team-" + uuid.NewString()[0:8]}
 
-	err := CreateNewTeams(suite.ctx, names, coursePhaseID)
+	err := suite.teamsService.CreateNewTeams(suite.ctx, names, coursePhaseID, uuid.Nil)
 
 	require.NoError(suite.T(), err)
 
@@ -89,16 +88,104 @@ func (suite *TeamsServiceTestSuite) TestCreateNewTeams() {
 }
 
 func (suite *TeamsServiceTestSuite) TestCreateNewTeamsRejectsEmptyName() {
-	err := CreateNewTeams(suite.ctx, []string{"", "Valid"}, uuid.New())
+	err := suite.teamsService.CreateNewTeams(suite.ctx, []string{"   ", "Valid"}, uuid.New(), uuid.Nil)
 
-	require.Error(suite.T(), err)
+	require.ErrorIs(suite.T(), err, ErrInvalidTeamName)
+}
+
+func (suite *TeamsServiceTestSuite) TestCreateNewTeamsRejectsInvalidNames() {
+	for _, name := range []string{strings.Repeat("a", MaxTeamNameLength+1), "Line\nBreak"} {
+		err := suite.teamsService.CreateNewTeams(suite.ctx, []string{name}, uuid.New(), uuid.Nil)
+		require.ErrorIs(suite.T(), err, ErrInvalidTeamName, name)
+	}
+}
+
+func (suite *TeamsServiceTestSuite) TestCreateNewTeamsTrimsNameAndRecordsCreator() {
+	coursePhaseID := uuid.New()
+	creatorID := uuid.New()
+
+	err := suite.teamsService.CreateNewTeams(suite.ctx, []string{"  Padded  "}, coursePhaseID, creatorID)
+	require.NoError(suite.T(), err)
+
+	dbTeams, err := suite.testDB.Queries.GetTeamsByCoursePhase(suite.ctx, coursePhaseID)
+	require.NoError(suite.T(), err)
+	require.Len(suite.T(), dbTeams, 1)
+	require.Equal(suite.T(), "Padded", dbTeams[0].Name)
+	require.Equal(suite.T(), pgtype.UUID{Bytes: creatorID, Valid: true}, dbTeams[0].CreatedByCourseParticipationID)
+}
+
+func (suite *TeamsServiceTestSuite) TestCreateNewTeamsRejectsDuplicateName() {
+	coursePhaseID := uuid.New()
+	suite.createTeam(coursePhaseID, "Taken")
+
+	err := suite.teamsService.CreateNewTeams(suite.ctx, []string{"Taken"}, coursePhaseID, uuid.Nil)
+	require.ErrorIs(suite.T(), err, ErrDuplicateTeamName)
+
+	err = suite.teamsService.CreateNewTeams(suite.ctx, []string{"Twice", "Twice"}, coursePhaseID, uuid.Nil)
+	require.ErrorIs(suite.T(), err, ErrDuplicateTeamName)
+}
+
+// Regression test for GHSA-6j73-qvgm-8p23: a student cannot create more than
+// MaxTeamsCreatedPerStudent teams, even with concurrent requests.
+func (suite *TeamsServiceTestSuite) TestCreateNewTeamsLimitsTeamsPerStudent() {
+	coursePhaseID := uuid.New()
+	creatorID := uuid.New()
+
+	const attempts = 10
+	var wg sync.WaitGroup
+	errs := make(chan error, attempts)
+	for i := range attempts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- suite.teamsService.CreateNewTeams(suite.ctx, []string{fmt.Sprintf("Spam %d", i)}, coursePhaseID, creatorID)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	succeeded := 0
+	for err := range errs {
+		if err == nil {
+			succeeded++
+			continue
+		}
+		require.ErrorIs(suite.T(), err, ErrTeamLimitReached)
+	}
+	require.Equal(suite.T(), MaxTeamsCreatedPerStudent, succeeded)
+
+	dbTeams, err := suite.testDB.Queries.GetTeamsByCoursePhase(suite.ctx, coursePhaseID)
+	require.NoError(suite.T(), err)
+	require.Len(suite.T(), dbTeams, MaxTeamsCreatedPerStudent)
+
+	// Lecturers are not limited.
+	err = suite.teamsService.CreateNewTeams(suite.ctx, []string{"Lecturer 1", "Lecturer 2", "Lecturer 3"}, coursePhaseID, uuid.Nil)
+	require.NoError(suite.T(), err)
+}
+
+func (suite *TeamsServiceTestSuite) TestCreateNewTeamsLimitsTeamsPerPhaseForStudents() {
+	coursePhaseID := uuid.New()
+	for i := range MaxTeamsPerPhase {
+		suite.createTeam(coursePhaseID, fmt.Sprintf("Existing %d", i))
+	}
+
+	err := suite.teamsService.CreateNewTeams(suite.ctx, []string{"One too many"}, coursePhaseID, uuid.New())
+	require.ErrorIs(suite.T(), err, ErrTeamLimitReached)
+}
+
+func (suite *TeamsServiceTestSuite) TestUpdateTeamRejectsInvalidName() {
+	coursePhaseID := uuid.New()
+	teamID := suite.createTeam(coursePhaseID, "Before")
+
+	err := suite.teamsService.UpdateTeam(suite.ctx, coursePhaseID, teamID, " ")
+	require.ErrorIs(suite.T(), err, ErrInvalidTeamName)
 }
 
 func (suite *TeamsServiceTestSuite) TestUpdateTeam() {
 	coursePhaseID := uuid.New()
 	teamID := suite.createTeam(coursePhaseID, "Original")
 
-	err := UpdateTeam(suite.ctx, coursePhaseID, teamID, "Updated")
+	err := suite.teamsService.UpdateTeam(suite.ctx, coursePhaseID, teamID, "Updated")
 
 	require.NoError(suite.T(), err)
 
@@ -115,7 +202,7 @@ func (suite *TeamsServiceTestSuite) TestAssignAndLeaveTeam() {
 	teamID := suite.createTeam(coursePhaseID, "Assignables")
 	participantID := uuid.New()
 
-	err := AssignTeam(suite.ctx, coursePhaseID, teamID, participantID, "Sam", "Student")
+	err := suite.assignmentService.AssignTeam(suite.ctx, coursePhaseID, teamID, participantID, "Sam", "Student")
 	require.NoError(suite.T(), err)
 
 	row, err := suite.testDB.Queries.GetAssignmentForStudent(suite.ctx, db.GetAssignmentForStudentParams{
@@ -125,7 +212,7 @@ func (suite *TeamsServiceTestSuite) TestAssignAndLeaveTeam() {
 	require.NoError(suite.T(), err)
 	require.Equal(suite.T(), teamID, row.TeamID)
 
-	err = LeaveTeam(suite.ctx, coursePhaseID, teamID, participantID)
+	err = suite.assignmentService.LeaveTeam(suite.ctx, coursePhaseID, teamID, participantID)
 	require.NoError(suite.T(), err)
 
 	_, err = suite.testDB.Queries.GetAssignmentForStudent(suite.ctx, db.GetAssignmentForStudentParams{
@@ -139,7 +226,7 @@ func (suite *TeamsServiceTestSuite) TestDeleteTeam() {
 	coursePhaseID := uuid.New()
 	teamID := suite.createTeam(coursePhaseID, "Disposable")
 
-	err := DeleteTeam(suite.ctx, coursePhaseID, teamID)
+	err := suite.teamsService.DeleteTeam(suite.ctx, coursePhaseID, teamID)
 	require.NoError(suite.T(), err)
 
 	_, err = suite.testDB.Queries.GetTeamWithStudentNamesByTeamID(suite.ctx, db.GetTeamWithStudentNamesByTeamIDParams{
@@ -150,7 +237,7 @@ func (suite *TeamsServiceTestSuite) TestDeleteTeam() {
 }
 
 func (suite *TeamsServiceTestSuite) TestValidateTimeframeInsideWindow() {
-	allowed, err := ValidateTimeframe(suite.ctx, suite.activePhaseID)
+	allowed, err := suite.teamsService.ValidateTimeframe(suite.ctx, suite.activePhaseID)
 
 	require.NoError(suite.T(), err)
 	require.True(suite.T(), allowed)
@@ -160,9 +247,9 @@ func (suite *TeamsServiceTestSuite) TestValidateTimeframeOutsideWindow() {
 	coursePhaseID := uuid.New()
 	suite.setTimeframe(coursePhaseID, time.Now().Add(24*time.Hour), time.Now().Add(48*time.Hour))
 
-	allowed, err := ValidateTimeframe(suite.ctx, coursePhaseID)
+	allowed, err := suite.teamsService.ValidateTimeframe(suite.ctx, coursePhaseID)
 
-	require.Error(suite.T(), err)
+	require.ErrorIs(suite.T(), err, ErrOutsideTimeframe)
 	require.False(suite.T(), allowed)
 }
 
@@ -171,18 +258,18 @@ func (suite *TeamsServiceTestSuite) TestImportTutorsAndGetTutors() {
 	teamID := suite.createTeam(coursePhaseID, "TutorTeam")
 	tutors := []teamDTO.Tutor{
 		{
-			CoursePhaseID:         coursePhaseID,
 			CourseParticipationID: uuid.New(),
 			FirstName:             "Ina",
 			LastName:              "Instructor",
-			TeamID:                teamID,
+			UniversityLogin:       "in01str",
+			TeamIDs:               []uuid.UUID{teamID},
 		},
 	}
 
-	err := ImportTutors(suite.ctx, coursePhaseID, tutors)
+	err := suite.teamsService.ImportTutors(suite.ctx, coursePhaseID, tutors)
 	require.NoError(suite.T(), err)
 
-	result, err := GetTutorsByCoursePhase(suite.ctx, coursePhaseID)
+	result, err := suite.teamsService.GetTutorAssignments(suite.ctx, coursePhaseID)
 	require.NoError(suite.T(), err)
 	require.Len(suite.T(), result, 1)
 }
@@ -191,14 +278,14 @@ func (suite *TeamsServiceTestSuite) TestCreateAndDeleteManualTutor() {
 	coursePhaseID := uuid.New()
 	teamID := suite.createTeam(coursePhaseID, "ManualTutorTeam")
 
-	err := CreateManualTutor(suite.ctx, coursePhaseID, "Manual", "Tutor", teamID)
+	err := suite.teamsService.CreateManualTutor(suite.ctx, coursePhaseID, "Manual", "Tutor", teamID)
 	require.NoError(suite.T(), err)
 
-	tutors, err := GetTutorsByCoursePhase(suite.ctx, coursePhaseID)
+	tutors, err := suite.teamsService.GetTutorAssignments(suite.ctx, coursePhaseID)
 	require.NoError(suite.T(), err)
 	require.Len(suite.T(), tutors, 1)
 
-	err = DeleteTutor(suite.ctx, coursePhaseID, tutors[0].CourseParticipationID)
+	err = suite.teamsService.DeleteTutor(suite.ctx, coursePhaseID, tutors[0].ID)
 	require.NoError(suite.T(), err)
 }
 
@@ -216,8 +303,8 @@ func (suite *TeamsServiceTestSuite) createTeam(coursePhaseID uuid.UUID, name str
 func (suite *TeamsServiceTestSuite) setTimeframe(coursePhaseID uuid.UUID, start, end time.Time) {
 	err := suite.testDB.Queries.SetTimeframe(suite.ctx, db.SetTimeframeParams{
 		CoursePhaseID: coursePhaseID,
-		Starttime:     pgtype.Timestamp{Time: start, Valid: true},
-		Endtime:       pgtype.Timestamp{Time: end, Valid: true},
+		Starttime:     pgtype.Timestamptz{Time: start, Valid: true},
+		Endtime:       pgtype.Timestamptz{Time: end, Valid: true},
 	})
 	require.NoError(suite.T(), err)
 }

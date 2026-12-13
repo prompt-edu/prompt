@@ -16,12 +16,12 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-func validateUpdateForm(ctx context.Context, coursePhaseID uuid.UUID, updateForm applicationDTO.UpdateForm) error {
+func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhaseID uuid.UUID, updateForm applicationDTO.UpdateForm) error {
 	ctxWithTimeout, cancel := db.GetTimeoutContext(ctx)
 	defer cancel()
 
 	// Check if course phase is application phase
-	isApplicationPhase, err := ApplicationServiceSingleton.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
+	isApplicationPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
 		log.Error("could not validate application form: ", err)
 		return errors.New("could not validate the application form")
@@ -31,18 +31,18 @@ func validateUpdateForm(ctx context.Context, coursePhaseID uuid.UUID, updateForm
 	}
 
 	// Get all questions for the course phase
-	applicationQuestionsText, err := ApplicationServiceSingleton.queries.GetApplicationQuestionsTextForCoursePhase(ctxWithTimeout, coursePhaseID)
+	applicationQuestionsText, err := s.queries.GetApplicationQuestionsTextForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
 		log.Error("could not validate application form: ", err)
 		return errors.New("could not validate the application form")
 	}
 
-	applicationQuestionsMultiSelect, err := ApplicationServiceSingleton.queries.GetApplicationQuestionsMultiSelectForCoursePhase(ctxWithTimeout, coursePhaseID)
+	applicationQuestionsMultiSelect, err := s.queries.GetApplicationQuestionsMultiSelectForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
 		return errors.New("could not validate the application form")
 	}
 
-	applicationQuestionsFileUpload, err := ApplicationServiceSingleton.queries.GetApplicationQuestionsFileUploadForCoursePhase(ctxWithTimeout, coursePhaseID)
+	applicationQuestionsFileUpload, err := s.queries.GetApplicationQuestionsFileUploadForCoursePhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
 		return errors.New("could not validate the application form")
 	}
@@ -257,13 +257,13 @@ func validateExportSettings(accessibleForOtherPhases pgtype.Bool, accessKey pgty
 	return nil
 }
 
-func validateApplicationManualAdd(ctx context.Context, coursePhaseID uuid.UUID, application applicationDTO.PostApplication) error {
+func (s *ApplicationService) validateApplicationManualAdd(ctx context.Context, coursePhaseID uuid.UUID, application applicationDTO.PostApplication) error {
 	ctxWithTimeout, cancel := db.GetTimeoutContext(ctx)
 	defer cancel()
 
 	// Check if course phase is application phase
 	// But we don't check if it's open, since we're manually adding an application
-	isApplicationPhase, err := ApplicationServiceSingleton.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
+	isApplicationPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
 		log.Error("could not validate application: ", err)
 		return errors.New("could not validate the application")
@@ -272,15 +272,146 @@ func validateApplicationManualAdd(ctx context.Context, coursePhaseID uuid.UUID, 
 		return errors.New("course phase is not an application phase")
 	}
 
-	return validateAnswers(ctx, coursePhaseID, application)
+	return s.validateAnswers(ctx, coursePhaseID, application)
 }
 
-func validateApplication(ctx context.Context, coursePhaseID uuid.UUID, application applicationDTO.PostApplication, authenticatedRoute bool) error {
+// maxImportRows bounds a single CSV import. Each row runs several queries inside one transaction,
+// so an unbounded file would hold a long-running transaction open.
+const maxImportRows = 2000
+
+func (s *ApplicationService) validateApplicationImport(ctx context.Context, coursePhaseID uuid.UUID, req applicationDTO.ImportApplicationRequest) error {
+	ctxWithTimeout, cancel := db.GetTimeoutContext(ctx)
+	defer cancel()
+
+	if len(req.Rows) == 0 {
+		return errors.New("import contains no rows")
+	}
+	if len(req.Rows) > maxImportRows {
+		return fmt.Errorf("too many rows in import: %d (maximum is %d)", len(req.Rows), maxImportRows)
+	}
+
+	isApplicationPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
+	if err != nil {
+		log.Error("could not validate import: ", err)
+		return errors.New("could not validate the import")
+	}
+	if !isApplicationPhase {
+		return errors.New("course phase is not an application phase")
+	}
+
+	importMode, err := s.IsImportModePhase(ctxWithTimeout, coursePhaseID)
+	if err != nil {
+		log.Error("could not validate import: ", err)
+		return errors.New("could not validate the import")
+	}
+	if !importMode {
+		return errors.New("course phase is not in import mode")
+	}
+
+	if req.PassStatus != db.PassStatusPassed && req.PassStatus != db.PassStatusNotAssessed {
+		return errors.New("invalid pass status for import")
+	}
+
+	// The import reuses an existing question when a title already exists, keeping its persisted
+	// allowed length. Load those lengths so answer validation matches what the service enforces.
+	existingQuestions, err := s.queries.GetApplicationQuestionsTextForCoursePhase(ctxWithTimeout, coursePhaseID)
+	if err != nil {
+		log.Error("could not validate import: ", err)
+		return errors.New("could not validate the import")
+	}
+	existingLengthByTitle := make(map[string]int, len(existingQuestions))
+	for _, q := range existingQuestions {
+		existingLengthByTitle[q.Title.String] = int(q.AllowedLength.Int32)
+	}
+
+	// Validate the imported question columns. Titles must be unique too: the import service
+	// resolves questions by title, so two columns sharing a title would collapse onto one
+	// question and silently overwrite each other's answers.
+	questionColumns := make(map[string]bool, len(req.NewQuestions))
+	questionTitles := make(map[string]bool, len(req.NewQuestions))
+	allowedLengthByColumn := make(map[string]int, len(req.NewQuestions))
+	for _, q := range req.NewQuestions {
+		if q.ColumnKey == "" {
+			return errors.New("question column key cannot be empty")
+		}
+		if q.Title == "" {
+			return errors.New("question title cannot be empty")
+		}
+		if q.AllowedLength < 1 {
+			return fmt.Errorf("allowed length for question %q must be at least 1", q.Title)
+		}
+		if questionColumns[q.ColumnKey] {
+			return fmt.Errorf("duplicate question column key: %s", q.ColumnKey)
+		}
+		if questionTitles[q.Title] {
+			return fmt.Errorf("duplicate question title: %s", q.Title)
+		}
+		questionColumns[q.ColumnKey] = true
+		questionTitles[q.Title] = true
+		// Reused titles keep the persisted limit; genuinely new questions use the requested one.
+		if persisted, ok := existingLengthByTitle[q.Title]; ok {
+			allowedLengthByColumn[q.ColumnKey] = persisted
+		} else {
+			allowedLengthByColumn[q.ColumnKey] = q.AllowedLength
+		}
+	}
+
+	// Validate the rows. Both login and email carry unique indexes on the student row, so a duplicate
+	// of either inside the file must be caught here: otherwise the second row aborts the whole
+	// transaction mid-import with an opaque 23505 conflict instead of a clear, row-identifying error.
+	seenLogins := make(map[string]bool, len(req.Rows))
+	seenEmails := make(map[string]bool, len(req.Rows))
+	for _, row := range req.Rows {
+		login := strings.ToLower(strings.TrimSpace(row.Student.UniversityLogin))
+		if login == "" {
+			return errors.New("university login is required for all rows")
+		}
+		if seenLogins[login] {
+			return fmt.Errorf("duplicate university login in file: %s", login)
+		}
+		seenLogins[login] = true
+
+		email := strings.ToLower(strings.TrimSpace(row.Student.Email))
+		if email != "" {
+			if seenEmails[email] {
+				return fmt.Errorf("duplicate email in file: %s", email)
+			}
+			seenEmails[email] = true
+		}
+
+		studentInput := row.Student
+		studentInput.HasUniversityAccount = true
+		studentInput.UniversityLogin = login
+		if err := student.ValidateImport(studentInput); err != nil {
+			return fmt.Errorf("invalid student %s: %w", login, err)
+		}
+
+		for _, ans := range row.Answers {
+			if !questionColumns[ans.ColumnKey] {
+				return fmt.Errorf("answer column %s does not map to an import question", ans.ColumnKey)
+			}
+			if maxLen := allowedLengthByColumn[ans.ColumnKey]; maxLen > 0 && utf8.RuneCountInString(ans.Answer) > maxLen {
+				return fmt.Errorf("answer for %q in column %q exceeds the allowed length of %d", login, ans.ColumnKey, maxLen)
+			}
+		}
+	}
+
+	return nil
+}
+
+// externalRouteAllowed reports whether the unauthenticated apply routes may be used for a
+// phase. They serve external students and, when the phase offers no university login,
+// university students as well. Otherwise everyone must apply through the login.
+func externalRouteAllowed(applicationDetails db.CheckIfCoursePhaseIsOpenApplicationPhaseRow) bool {
+	return applicationDetails.ExternalStudentsAllowed || !applicationDetails.UniversityLoginAvailable
+}
+
+func (s *ApplicationService) validateApplication(ctx context.Context, coursePhaseID uuid.UUID, application applicationDTO.PostApplication, authenticatedRoute bool) error {
 	ctxWithTimeout, cancel := db.GetTimeoutContext(ctx)
 	defer cancel()
 
 	// Check if course phase is application phase
-	applicationDetails, err := ApplicationServiceSingleton.queries.CheckIfCoursePhaseIsOpenApplicationPhase(ctxWithTimeout, coursePhaseID)
+	applicationDetails, err := s.queries.CheckIfCoursePhaseIsOpenApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
 		log.Error("could not validate application: ", err)
 		return errors.New("could not validate the application. the application deadline might have passed")
@@ -289,14 +420,24 @@ func validateApplication(ctx context.Context, coursePhaseID uuid.UUID, applicati
 		return errors.New("course phase is not an application phase")
 	}
 
-	if !authenticatedRoute && applicationDetails.UniversityLoginAvailable && application.Student.HasUniversityAccount {
-		return errors.New("student with university data MUST log in to apply")
+	if !authenticatedRoute {
+		if applicationDetails.UniversityLoginAvailable && application.Student.HasUniversityAccount {
+			return errors.New("student with university data MUST log in to apply")
+		}
+		if !externalRouteAllowed(applicationDetails) {
+			return errors.New("this course phase does not accept external applications")
+		}
+		// Without a university login, university students also use this route, so it stays
+		// open, but only for them unless the phase allows external students.
+		if !applicationDetails.ExternalStudentsAllowed && !application.Student.HasUniversityAccount {
+			return errors.New("this course phase does not accept external applications")
+		}
 	}
 
-	return validateAnswers(ctx, coursePhaseID, application)
+	return s.validateAnswers(ctx, coursePhaseID, application)
 }
 
-func validateAnswers(ctx context.Context, coursePhaseID uuid.UUID, application applicationDTO.PostApplication) error {
+func (s *ApplicationService) validateAnswers(ctx context.Context, coursePhaseID uuid.UUID, application applicationDTO.PostApplication) error {
 	// 1. Check that the student is valid
 	err := student.Validate(application.Student)
 	if err != nil {
@@ -304,18 +445,18 @@ func validateAnswers(ctx context.Context, coursePhaseID uuid.UUID, application a
 	}
 
 	// 2. Get all questions for the course phase
-	applicationQuestionsText, err := ApplicationServiceSingleton.queries.GetApplicationQuestionsTextForCoursePhase(ctx, coursePhaseID)
+	applicationQuestionsText, err := s.queries.GetApplicationQuestionsTextForCoursePhase(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("could not validate application: ", err)
 		return errors.New("could not validate the application")
 	}
 
-	applicationQuestionsMultiSelect, err := ApplicationServiceSingleton.queries.GetApplicationQuestionsMultiSelectForCoursePhase(ctx, coursePhaseID)
+	applicationQuestionsMultiSelect, err := s.queries.GetApplicationQuestionsMultiSelectForCoursePhase(ctx, coursePhaseID)
 	if err != nil {
 		return errors.New("could not validate the application")
 	}
 
-	applicationQuestionsFileUpload, err := ApplicationServiceSingleton.queries.GetApplicationQuestionsFileUploadForCoursePhase(ctx, coursePhaseID)
+	applicationQuestionsFileUpload, err := s.queries.GetApplicationQuestionsFileUploadForCoursePhase(ctx, coursePhaseID)
 	if err != nil {
 		return errors.New("could not validate the application")
 	}
@@ -450,12 +591,12 @@ func contains(options []string, selection string) bool {
 }
 
 // TODO: update
-func validateUpdateAssessment(ctx context.Context, coursePhaseID, courseParticipationID uuid.UUID, assessment applicationDTO.PutAssessment) error {
+func (s *ApplicationService) validateUpdateAssessment(ctx context.Context, coursePhaseID, courseParticipationID uuid.UUID, assessment applicationDTO.PutAssessment) error {
 	ctxWithTimeout, cancel := db.GetTimeoutContext(ctx)
 	defer cancel()
 
 	// Check if course phase is assessment phase
-	isAssessmentPhase, err := ApplicationServiceSingleton.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
+	isAssessmentPhase, err := s.queries.CheckIfCoursePhaseIsApplicationPhase(ctxWithTimeout, coursePhaseID)
 	if err != nil {
 		log.Error("could not validate assessment: ", err)
 		return errors.New("could not validate the assessment")
@@ -465,7 +606,7 @@ func validateUpdateAssessment(ctx context.Context, coursePhaseID, courseParticip
 	}
 
 	// Check if the course participation is valid
-	courseParticipation, err := ApplicationServiceSingleton.queries.GetCourseParticipation(ctxWithTimeout, courseParticipationID)
+	courseParticipation, err := s.queries.GetCourseParticipation(ctxWithTimeout, courseParticipationID)
 	if err != nil || courseParticipation.ID != courseParticipationID {
 		log.Error("could not validate assessment: ", err)
 		return errors.New("could not validate the assessment")

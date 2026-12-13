@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase"
+	"github.com/prompt-edu/prompt/servers/core/coursePhase/resolution"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
 	"github.com/stretchr/testify/assert"
@@ -25,25 +25,21 @@ type CourseTestSuite struct {
 	router        *gin.Engine
 	ctx           context.Context
 	cleanup       func()
-	courseService CourseService
+	courseService *CourseService
 }
 
 func (suite *CourseTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up PostgreSQL container
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/course_test.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/course_test.sql")
 	if err != nil {
 		log.Fatalf("Failed to set up test database: %v", err)
 	}
 
 	suite.cleanup = cleanup
-	suite.courseService = CourseService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-
-	CourseServiceSingleton = &suite.courseService
+	coursePhaseService := coursePhase.NewCoursePhaseService(*testDB.Queries, testDB.Conn, resolution.NewResolutionService("localhost:8080"))
+	suite.courseService = NewCourseService(*testDB.Queries, testDB.Conn, coursePhaseService, nil, nil, nil)
 	suite.router = gin.Default()
 }
 
@@ -214,53 +210,39 @@ func (suite *CourseTestSuite) TestValidateUpdateCourseData() {
 	}
 }
 
-func (suite *CourseTestSuite) TestValidateUpdateCourseOrder() {
-	// set up CoursePhaseService
-	coursePhase.InitCoursePhaseModule(suite.router.Group("/api"), suite.courseService.queries, suite.courseService.conn)
-
+func TestValidateCourseIdentifier(t *testing.T) {
+	const invalidName = `invalid course name or semester tag: the name must not contain "-", "/", "%", "?", "#", ";" or control characters`
+	const invalidSemesterTag = `invalid course name or semester tag: the semester tag must not contain "-", "/", "%", "?", "#", ";" or control characters`
 	tests := []struct {
-		name          string
-		courseID      uuid.UUID
-		orderedPhases []uuid.UUID
-		expectedError string
+		name, courseName, semesterTag, expectedError string
 	}{
-		{
-			name:     "valid course phase order",
-			courseID: uuid.MustParse("3f42d322-e5bf-4faa-b576-51f2cab14c2e"),
-			orderedPhases: []uuid.UUID{
-				uuid.MustParse("3d1f3b00-87f3-433b-a713-178c4050411b"),
-				uuid.MustParse("92bb0532-39e5-453d-bc50-fa61ea0128b2"),
-			},
-			expectedError: "",
-		},
-		// Example of a failing test:
-		// {
-		// 	name:     "invalid course ID in phase",
-		// 	courseID: uuid.MustParse("3f42d322-e5bf-4faa-b576-51f2cab14c2e"),
-		// 	orderedPhases: []uuid.UUID{
-		// 		uuid.MustParse("3d1f3b00-87f3-433b-a713-178c4050411c"),
-		// 	},
-		// 	expectedError: "course id must be the same for all course phases",
-		// },
+		{"valid", "iPraktikum", "ios2425", ""},
+		{"spaces are allowed", "Agile Project Management", "ws2425", ""},
+		{"non-Latin letters are allowed", "Übung 日本語", "ws2425", ""},
+		{"tab in the name", "lab\t1", "ws24", invalidName},
+		{"line feed in the semester tag", "lab", "ws24\n", invalidSemesterTag},
+		{"delete character in the name", "lab\x7f", "ws24", invalidName},
+		{"hyphen in the name", "ios-lab", "ws24", invalidName},
+		{"hyphen in the semester tag", "lab", "ws24-ios", invalidSemesterTag},
+		{"slash in the name", "ios/Lecturer", "ws24", invalidName},
+		{"slash in the semester tag", "lab", "ws24/ios", invalidSemesterTag},
+		{"percent sign in the name", "100% Lab", "ws24", invalidName},
+		{"question mark in the name", "lab?1", "ws24", invalidName},
+		{"number sign in the name", "lab#1", "ws28", invalidName},
+		{"number sign in the semester tag", "lab", "ws#28", invalidSemesterTag},
+		{"semicolon in the name", "lab;section=1", "ws24", invalidName},
+		{"semicolon in the semester tag", "lab", "ws;24", invalidSemesterTag},
+		{"empty name", "", "ws24", "invalid course name or semester tag: the name is required"},
+		{"empty semester tag", "lab", "", "invalid course name or semester tag: the semester tag is required"},
 	}
-
 	for _, tt := range tests {
-		suite.T().Run(tt.name, func(t *testing.T) {
-			// Convert orderedPhases to a slice of CoursePhaseGraph entries
-			var phaseGraph []courseDTO.CoursePhaseGraph
-			for _, phaseID := range tt.orderedPhases {
-				phaseGraph = append(phaseGraph, courseDTO.CoursePhaseGraph{
-					FromCoursePhaseID: uuid.Nil, // or another valid UUID if needed
-					ToCoursePhaseID:   phaseID,
-				})
-			}
-
-			err := validateUpdateCourseOrder(context.Background(), tt.courseID, phaseGraph)
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateCourseIdentifier(tt.courseName, tt.semesterTag)
 			if tt.expectedError == "" {
-				assert.NoError(t, err, "Expected no error, got %v", err)
+				assert.NoError(t, err)
 			} else {
-				assert.Error(t, err, "Expected an error but got none")
-				assert.EqualError(t, err, tt.expectedError, "Error message did not match")
+				assert.ErrorIs(t, err, ErrInvalidCourseIdentifier)
+				assert.EqualError(t, err, tt.expectedError)
 			}
 		})
 	}

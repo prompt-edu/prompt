@@ -1,8 +1,6 @@
-import {
-  type AdminPrivacyDeletionRequest,
-  type AuditorDecision,
-  decideOnDeletionRequest,
-} from '@core/network/queries/privacyStudentDataDeletion'
+import type { AdminPrivacyDeletionRequest, AuditorDecision } from '@core/interfaces/privacy'
+import { coreApi } from '@core/network/api'
+import { coreCache } from '@core/network/cache'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Button,
@@ -54,9 +52,9 @@ export function PrivacyDeletionReviewDialog({
 
   const mutation = useMutation({
     mutationFn: (decision: AuditorDecision) =>
-      decideOnDeletionRequest(request!.id, { decision, note }),
+      coreApi.privacy.decideOnDeletion(request!.id, { decision, note }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['privacy', 'admin', 'deletions'] })
+      coreCache.privacyDeletionsChanged(queryClient)
       setNote('')
       onClose()
     },
@@ -86,7 +84,7 @@ export function PrivacyDeletionReviewDialog({
                     className='flex items-center gap-3 hover:text-blue-500'
                   >
                     <ProfilePicture
-                      email={request.student_email ?? ''}
+                      studentId={request.student_id ?? undefined}
                       firstName={request.student_first_name ?? ''}
                       lastName={request.student_last_name ?? ''}
                       size='md'

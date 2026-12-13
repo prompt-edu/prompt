@@ -4,14 +4,20 @@
 # (no host volume mounts on the databases) so every run starts from a clean,
 # deterministically seeded state.
 #
-# Run:   make test-e2e        (full Docker, CI-identical)
+# Run:   make test-e2e-shard SHARD=<name>   (one shard, same runner as CI)
 #
 # Env comes from e2e/.env.e2e (committed, test-only credentials).
+#
+# Ports and container names below are stack 0's. The Makefile runs the stack
+# of worktree n as the Compose project prompt-<n>-e2e, with containers named
+# prompt-<n>-e2e-* and every published port shifted by n * 100, so several
+# worktrees can run it at once (docs/contributor/setup.md).
 # ============================================================================
 
 x-client-build-args: &client-build-args
   IMAGE_TAG: local
   NODE_ENV: development
+  MF_BUILD_VERSION: local
 
 x-client-additional-contexts: &client-additional-contexts
   "ghcr.io/prompt-edu/prompt/prompt-clients-base:local": "service:clients-base"
@@ -21,7 +27,7 @@ services:
     build:
       context: ./servers/core
       dockerfile: ../Dockerfile
-    container_name: prompt-e2e-server-core
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-core
     depends_on:
       db:
         condition: service_healthy
@@ -29,12 +35,21 @@ services:
         condition: service_healthy
       seaweedfs-s3:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     # Alternate host port (18090) so the e2e stack can run alongside a dev stack.
     ports:
-      - "18090:8080"
+      - "${PROMPT_PORT_18090:-18090}:8080"
     extra_hosts:
       - "localhost:host-gateway"
     environment:
+      # Not `development`: that branch of the phase-type init registers every
+      # phase service as http://localhost:<port>, which core cannot reach from
+      # its own container. The e2e stack fronts the phase services through the
+      # client-core nginx proxy, so the types need the {CORE_HOST} form the
+      # deployed stacks use. The former e2e_seed.sql pinned those rows by hand;
+      # the shared seed no longer does, because core owns course_phase_type.
+      - ENVIRONMENT=production
       - CORE_HOST
       - DB_USER=${DB_CORE_USER}
       - DB_PASSWORD=${DB_CORE_PASSWORD}
@@ -43,6 +58,8 @@ services:
       - DB_NAME=${DB_CORE_NAME}
       - SSL_MODE
       - SERVER_ADDRESS
+      # Reported as the service version on /info (asserted by tests/api/service-info).
+      - SERVER_IMAGE_TAG=local
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - KEYCLOAK_CLIENT_ID
@@ -50,6 +67,9 @@ services:
       - KEYCLOAK_ID_OF_CLIENT
       - KEYCLOAK_AUTHORIZED_PARTY
       - DEBUG
+      # Audit log enabled for e2e coverage of the audit-log pages.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEYS
       - S3_BUCKET
       - S3_REGION
       - S3_ENDPOINT
@@ -58,6 +78,13 @@ services:
       - S3_FORCE_PATH_STYLE
       - MAX_FILE_UPLOAD_SIZE_MB
       - ALLOWED_FILE_TYPES
+      # Campaign mails are submitted to the mailpit catcher over SMTP.
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - SENDER_EMAIL=prompt-e2e@example.com
+      - SENDER_NAME=PROMPT E2E
+      # Only the `ai` shard switches AI on, together with COMPOSE_PROFILES=ai.
+      - AI_ENABLED=${AI_ENABLED:-false}
     # No container healthcheck: the server image is distroless (no shell/wget).
     # Readiness is polled by the runner's global-setup against /api/hello instead.
 
@@ -67,7 +94,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-core
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-core
     depends_on:
       clients-base:
         condition: service_started
@@ -95,9 +122,17 @@ services:
         condition: service_started
       client-certificate:
         condition: service_started
+      server-presentation:
+        condition: service_started
+      client-presentation:
+        condition: service_started
       server-team-allocation:
         condition: service_started
       client-team-allocation:
+        condition: service_started
+      server-infrastructure-setup:
+        condition: service_started
+      client-infrastructure-setup:
         condition: service_started
     # Adds the /self-team-allocation/* proxy locations that Traefik provides
     # in prod (client prefix stripped, API prefix kept).
@@ -106,7 +141,7 @@ services:
     # Alternate host port (4000) so the e2e stack can run alongside a dev stack.
     # The e2e realm's redirect URIs / web origins point at localhost:4000.
     ports:
-      - "4000:80"
+      - "${PROMPT_PORT_4000:-4000}:80"
     environment:
       - ENVIRONMENT
       - CORE_HOST=${CORE_API_HOST}
@@ -118,6 +153,9 @@ services:
       - EXAMPLE_HOST
       - INTERVIEW_HOST
       - CERTIFICATE_HOST
+      - PRESENTATION_HOST
+      - INFRASTRUCTURE_SETUP_HOST
+      - AI_HOST
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - CHAIR_NAME_SHORT
@@ -141,7 +179,7 @@ services:
     build:
       context: ./servers/self_team_allocation
       dockerfile: ../Dockerfile
-    container_name: prompt-e2e-server-self-team-allocation
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-self-team-allocation
     depends_on:
       db-self-team-allocation:
         condition: service_healthy
@@ -152,6 +190,7 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
       - SSL_MODE
       # The service reads generic DB_USER/DB_PASSWORD/DB_NAME but
       # service-specific host/port vars.
@@ -163,6 +202,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
+      # Audit key provisioned so this phase reports to core once it wires a sink.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_SELF_TEAM_ALLOCATION}
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /self-team-allocation/api/info through the client-core proxy.
@@ -173,7 +215,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-self-team-allocation
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-self-team-allocation
     depends_on:
       - clients-base
     # No host port: the remote is served through the client-core nginx proxy
@@ -186,15 +228,16 @@ services:
       start_period: 10s
 
   db-self-team-allocation:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-db-self-team-allocation
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-self-team-allocation
     environment:
       - POSTGRES_USER=${DB_SELF_TEAM_ALLOCATION_USER}
       - POSTGRES_PASSWORD=${DB_SELF_TEAM_ALLOCATION_PASSWORD}
       - POSTGRES_DB=${DB_SELF_TEAM_ALLOCATION_NAME}
       - TZ=Europe/Berlin
-    # No seed: the phase server runs its own migrations on the empty DB and
-    # the tests create all phase data themselves.
+    # No init seed: the shared seed under seed/ is data only, so it is applied
+    # by the `seed` service below, once this phase server has migrated the
+    # database.
     healthcheck:
       test:
         [
@@ -212,7 +255,7 @@ services:
     build:
       context: ./servers/example_server
       dockerfile: ../Dockerfile
-    container_name: prompt-e2e-server-example
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-example
     depends_on:
       db-example:
         condition: service_healthy
@@ -223,6 +266,7 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
       - SSL_MODE
       # The service reads generic DB_USER/DB_PASSWORD/DB_NAME but
       # service-specific host/port vars.
@@ -234,6 +278,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
+      # Audit key provisioned so this phase reports to core once it wires a sink.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_EXAMPLE_SERVER}
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /example-service/api/info through the client-core proxy.
@@ -244,7 +291,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-example
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-example
     depends_on:
       - clients-base
     # No host port: the remote is served through the client-core nginx proxy
@@ -257,15 +304,16 @@ services:
       start_period: 10s
 
   db-example:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-db-example
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-example
     environment:
       - POSTGRES_USER=${DB_EXAMPLE_USER}
       - POSTGRES_PASSWORD=${DB_EXAMPLE_PASSWORD}
       - POSTGRES_DB=${DB_EXAMPLE_NAME}
       - TZ=Europe/Berlin
-    # No seed: the phase server runs its own migrations on the empty DB and
-    # the tests create all phase data themselves.
+    # No init seed: the shared seed under seed/ is data only, so it is applied
+    # by the `seed` service below, once this phase server has migrated the
+    # database.
     healthcheck:
       test:
         ["CMD-SHELL", "pg_isready -d ${DB_EXAMPLE_NAME} -U ${DB_EXAMPLE_USER}"]
@@ -280,7 +328,7 @@ services:
     build:
       context: ./servers/assessment
       dockerfile: ../Dockerfile
-    container_name: prompt-e2e-server-assessment
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-assessment
     depends_on:
       db-assessment:
         condition: service_healthy
@@ -291,6 +339,7 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
       - SSL_MODE
       # The service reads generic DB_USER/DB_PASSWORD/DB_NAME but
       # service-specific host/port vars.
@@ -302,6 +351,11 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
+      # Audit key provisioned so this phase reports to core once it wires a sink.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_ASSESSMENT}
+      - AI_ENABLED=${AI_ENABLED:-false}
+      - ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /assessment/api/info through the client-core proxy.
@@ -312,7 +366,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-assessment
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-assessment
     depends_on:
       - clients-base
     # No host port: the remote is served through the client-core nginx proxy
@@ -325,16 +379,16 @@ services:
       start_period: 10s
 
   db-assessment:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-db-assessment
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-assessment
     environment:
       - POSTGRES_USER=${DB_ASSESSMENT_USER}
       - POSTGRES_PASSWORD=${DB_ASSESSMENT_PASSWORD}
       - POSTGRES_DB=${DB_ASSESSMENT_NAME}
       - TZ=Europe/Berlin
-    # No seed: the phase server runs its own migrations on the empty DB (they
-    # create the default assessment/evaluation schemas) and the tests create
-    # all phase data themselves.
+    # No init seed: the phase server's own migrations create the default
+    # assessment/evaluation schemas, and the shared seed under seed/ is data
+    # only, so it is applied by the `seed` service below afterwards.
     healthcheck:
       test:
         [
@@ -354,7 +408,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-matching
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-matching
     depends_on:
       - clients-base
     # No host port: the remote is served through the client-core nginx proxy
@@ -373,7 +427,7 @@ services:
     build:
       context: ./servers/interview
       dockerfile: ../Dockerfile
-    container_name: prompt-e2e-server-interview
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-interview
     depends_on:
       db-interview:
         condition: service_healthy
@@ -384,6 +438,7 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
       - SSL_MODE
       # The service reads generic DB_USER/DB_PASSWORD/DB_NAME but
       # service-specific host/port vars.
@@ -395,6 +450,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
+      # Audit key provisioned so this phase reports to core once it wires a sink.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_INTERVIEW}
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /interview/api/info through the client-core proxy.
@@ -405,7 +463,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-interview
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-interview
     depends_on:
       - clients-base
     # No host port: the remote is served through the client-core nginx proxy
@@ -418,15 +476,16 @@ services:
       start_period: 10s
 
   db-interview:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-db-interview
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-interview
     environment:
       - POSTGRES_USER=${DB_INTERVIEW_USER}
       - POSTGRES_PASSWORD=${DB_INTERVIEW_PASSWORD}
       - POSTGRES_DB=${DB_INTERVIEW_NAME}
       - TZ=Europe/Berlin
-    # No seed: the phase server runs its own migrations on the empty DB and
-    # the tests create all slots/assignments themselves.
+    # No init seed: the shared seed under seed/ is data only, so it is applied
+    # by the `seed` service below, once this phase server has migrated the
+    # database.
     healthcheck:
       test:
         [
@@ -446,7 +505,7 @@ services:
       # Certificate ships its own Dockerfile (bundles the Typst compiler +
       # golang-migrate), unlike the phase servers that share ../Dockerfile.
       dockerfile: Dockerfile
-    container_name: prompt-e2e-server-certificate
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-certificate
     depends_on:
       db-certificate:
         condition: service_healthy
@@ -457,6 +516,7 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
       - SSL_MODE
       # The service reads generic DB_USER/DB_PASSWORD/DB_NAME but
       # service-specific host/port vars.
@@ -468,6 +528,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
+      # Audit key provisioned so this phase reports to core once it wires a sink.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_CERTIFICATE}
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /certificate/api/info through the client-core proxy.
@@ -478,7 +541,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-certificate
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-certificate
     depends_on:
       - clients-base
     # No host port: the remote is served through the client-core nginx proxy
@@ -491,12 +554,161 @@ services:
       start_period: 10s
 
   db-certificate:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-db-certificate
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-certificate
     environment:
       - POSTGRES_USER=${DB_CERTIFICATE_USER}
       - POSTGRES_PASSWORD=${DB_CERTIFICATE_PASSWORD}
       - POSTGRES_DB=${DB_CERTIFICATE_NAME}
+      - TZ=Europe/Berlin
+    # No init seed: the shared seed under seed/ is data only, so it is applied
+    # by the `seed` service below, once this phase server has migrated the
+    # database.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -d ${DB_CERTIFICATE_NAME} -U ${DB_CERTIFICATE_USER}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Presentation phase module (server + MF remote + own DB) ───────────────
+  server-presentation:
+    build:
+      context: ./servers/presentation
+      dockerfile: ../Dockerfile
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-presentation
+    depends_on:
+      db-presentation:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      seaweedfs-s3:
+        condition: service_healthy
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - SSL_MODE
+      - DB_USER=${DB_PRESENTATION_USER}
+      - DB_PASSWORD=${DB_PRESENTATION_PASSWORD}
+      - DB_NAME=${DB_PRESENTATION_NAME}
+      - DB_HOST_PRESENTATION=${DB_PRESENTATION_HOST}
+      - DB_PORT_PRESENTATION=${DB_PRESENTATION_PORT}
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - DEBUG
+      # Audit key provisioned so this phase reports to core once it wires a sink.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_PRESENTATION}
+      - S3_BUCKET
+      - S3_REGION
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
+      - S3_ACCESS_KEY
+      - S3_SECRET_KEY
+      - S3_FORCE_PATH_STYLE
+      - S3_PRESIGN_UPLOAD_TTL_SECONDS
+      - S3_PRESIGN_DOWNLOAD_TTL_SECONDS
+      - MAX_FILE_UPLOAD_SIZE_MB
+      - PRESENTATION_ALLOWED_FILE_TYPES
+
+  client-presentation:
+    build:
+      context: ./clients/presentation_component
+      dockerfile: Dockerfile
+      args: *client-build-args
+      additional_contexts: *client-additional-contexts
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-presentation
+    depends_on:
+      - clients-base
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:80/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  db-presentation:
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-presentation
+    environment:
+      - POSTGRES_USER=${DB_PRESENTATION_USER}
+      - POSTGRES_PASSWORD=${DB_PRESENTATION_PASSWORD}
+      - POSTGRES_DB=${DB_PRESENTATION_NAME}
+      - TZ=Europe/Berlin
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -d ${DB_PRESENTATION_NAME} -U ${DB_PRESENTATION_USER}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Infrastructure setup phase module (server + MF remote + own DB) ──────
+  # Following the blueprint in e2e/README.md ("Phase modules in the e2e stack").
+  server-infrastructure-setup:
+    build:
+      context: ./servers/infrastructure_setup
+      dockerfile: ../Dockerfile
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-infrastructure-setup
+    depends_on:
+      db-infrastructure-setup:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    # No host port: reached only through the client-core nginx proxy.
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - SSL_MODE
+      - DB_USER=${DB_INFRASTRUCTURE_SETUP_USER}
+      - DB_PASSWORD=${DB_INFRASTRUCTURE_SETUP_PASSWORD}
+      - DB_NAME=${DB_INFRASTRUCTURE_SETUP_NAME}
+      - DB_HOST_INFRASTRUCTURE_SETUP=${DB_INFRASTRUCTURE_SETUP_HOST}
+      - DB_PORT_INFRASTRUCTURE_SETUP=${DB_INFRASTRUCTURE_SETUP_PORT}
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      # Fixed test key: the phase refuses to start without a valid one.
+      - ENCRYPTION_KEY
+      - DEBUG
+      # The specs provision against the stack's own Keycloak and an unroutable
+      # TEST-NET-1 host (e2e/tests/infrastructure-setup/helpers.ts), both internal by
+      # the provider URL guard, so they are trusted explicitly.
+      - INFRASTRUCTURE_SETUP_ALLOWED_PRIVATE_HOSTS=keycloak,192.0.2.1
+
+  client-infrastructure-setup:
+    build:
+      context: ./clients/infrastructure_setup_component
+      dockerfile: Dockerfile
+      args: *client-build-args
+      additional_contexts: *client-additional-contexts
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-infrastructure-setup
+    depends_on:
+      - clients-base
+    # No host port: the remote is served through the client-core nginx proxy
+    # at /infrastructure-setup/ (prefix stripped, like Traefik in prod).
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:80/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  db-infrastructure-setup:
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-infrastructure-setup
+    environment:
+      - POSTGRES_USER=${DB_INFRASTRUCTURE_SETUP_USER}
+      - POSTGRES_PASSWORD=${DB_INFRASTRUCTURE_SETUP_PASSWORD}
+      - POSTGRES_DB=${DB_INFRASTRUCTURE_SETUP_NAME}
       - TZ=Europe/Berlin
     # No seed: the phase server runs its own migrations on the empty DB and the
     # tests create all phase data themselves.
@@ -504,7 +716,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -d ${DB_CERTIFICATE_NAME} -U ${DB_CERTIFICATE_USER}",
+          "pg_isready -d ${DB_INFRASTRUCTURE_SETUP_NAME} -U ${DB_INFRASTRUCTURE_SETUP_USER}",
         ]
       interval: 5s
       timeout: 5s
@@ -517,7 +729,7 @@ services:
     build:
       context: ./servers/team_allocation
       dockerfile: ../Dockerfile
-    container_name: prompt-e2e-server-team-allocation
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-team-allocation
     depends_on:
       db-team-allocation:
         condition: service_healthy
@@ -528,6 +740,7 @@ services:
       - CORE_HOST
       - SERVER_CORE_HOST
       - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
       - SSL_MODE
       # The service reads generic DB_USER/DB_PASSWORD/DB_NAME but
       # service-specific host/port vars.
@@ -539,6 +752,9 @@ services:
       - KEYCLOAK_HOST
       - KEYCLOAK_REALM_NAME
       - DEBUG
+      # Audit key provisioned so this phase reports to core once it wires a sink.
+      - AUDIT_ENABLED=true
+      - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_TEAM_ALLOCATION}
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /team-allocation/api/info through the client-core proxy.
@@ -549,7 +765,7 @@ services:
       dockerfile: Dockerfile
       args: *client-build-args
       additional_contexts: *client-additional-contexts
-    container_name: prompt-e2e-client-team-allocation
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-team-allocation
     depends_on:
       - clients-base
     # No host port: the remote is served through the client-core nginx proxy
@@ -562,21 +778,105 @@ services:
       start_period: 10s
 
   db-team-allocation:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-db-team-allocation
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-team-allocation
     environment:
       - POSTGRES_USER=${DB_TEAM_ALLOCATION_USER}
       - POSTGRES_PASSWORD=${DB_TEAM_ALLOCATION_PASSWORD}
       - POSTGRES_DB=${DB_TEAM_ALLOCATION_NAME}
       - TZ=Europe/Berlin
-    # No seed: the phase server runs its own migrations on the empty DB and
-    # the tests create all phase data themselves.
+    # No init seed: the shared seed under seed/ is data only, so it is applied
+    # by the `seed` service below, once this phase server has migrated the
+    # database.
     healthcheck:
       test:
         [
           "CMD-SHELL",
           "pg_isready -d ${DB_TEAM_ALLOCATION_NAME} -U ${DB_TEAM_ALLOCATION_USER}",
         ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── AI server (own DB, aimock as the model provider) ─────────────────────
+  # Under the `ai` profile, so only the `ai` shard starts it. client-core proxies
+  # /ai/api/ to it without depending on it, so the other shards run without it.
+  server-ai:
+    build:
+      context: ./servers/ai
+      dockerfile: ../Dockerfile
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-server-ai
+    profiles: [ai]
+    depends_on:
+      db-ai:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      aimock:
+        condition: service_healthy
+    environment:
+      - CORE_HOST
+      - SERVER_CORE_HOST
+      - SERVER_ADDRESS
+      - SERVER_IMAGE_TAG=local
+      - SSL_MODE
+      - DB_USER=${DB_AI_USER}
+      - DB_PASSWORD=${DB_AI_PASSWORD}
+      - DB_NAME=${DB_AI_NAME}
+      - DB_HOST_AI=${DB_AI_HOST}
+      - DB_PORT_AI=${DB_AI_PORT}
+      - KEYCLOAK_HOST
+      - KEYCLOAK_REALM_NAME
+      - DEBUG
+      - AI_PROVIDER_BASE_URL=http://aimock:4010/v1
+      - AI_ALLOWED_MODELS=prompt-test-model
+      - AI_ENCRYPTION_KEYS
+      - AI_AUDIT_METADATA_RETENTION_DAYS=1825
+      - AI_SERVICE_KEYS=assessment:e2e-assessment-ai-key
+
+  db-ai:
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db-ai
+    profiles: [ai]
+    environment:
+      - POSTGRES_USER=${DB_AI_USER}
+      - POSTGRES_PASSWORD=${DB_AI_PASSWORD}
+      - POSTGRES_DB=${DB_AI_NAME}
+      - TZ=Europe/Berlin
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d ${DB_AI_NAME} -U ${DB_AI_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # The AI audit remote. client-core proxies /ai/ to it, resolved per request like /ai/api/.
+  client-ai:
+    build:
+      context: ./clients/ai_component
+      dockerfile: Dockerfile
+      args: *client-build-args
+      additional_contexts: *client-additional-contexts
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-client-ai
+    profiles: [ai]
+    depends_on:
+      - clients-base
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:80/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # Same image and fixtures as the AI server's Go tests (servers/ai/testutils).
+  aimock:
+    image: ghcr.io/copilotkit/aimock:1.43.0
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-aimock
+    profiles: [ai]
+    command: ["--fixtures", "/fixtures", "--host", "0.0.0.0"]
+    volumes:
+      - ./e2e/fixtures/aimock:/fixtures:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:4010/health || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -593,16 +893,16 @@ services:
     init: true
 
   db:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-db
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-db
     environment:
       - POSTGRES_USER=${DB_CORE_USER}
       - POSTGRES_PASSWORD=${DB_CORE_PASSWORD}
       - POSTGRES_DB=${DB_CORE_NAME}
       - TZ=Europe/Berlin
-    # Seed loaded on first init (db is ephemeral → always fresh each run).
-    volumes:
-      - ./e2e/seed/e2e_seed.sql:/docker-entrypoint-initdb.d/e2e_seed.sql:ro
+    # No init seed: the shared seed under seed/ is data only, so it has to be
+    # applied after server-core has migrated this database and created its
+    # course phase types. The `seed` service below does that.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -d ${DB_CORE_NAME} -U ${DB_CORE_USER}"]
       interval: 5s
@@ -611,8 +911,8 @@ services:
     # No host port: only server-core talks to the DB, over the compose network.
 
   keycloak-db:
-    image: "postgres:15.18-alpine"
-    container_name: prompt-e2e-keycloak-db
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-keycloak-db
     environment:
       - POSTGRES_USER=${KEYCLOAK_DB_USER}
       - POSTGRES_PASSWORD=${KEYCLOAK_DB_PASSWORD}
@@ -625,8 +925,8 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.6.3
-    container_name: prompt-e2e-keycloak
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-keycloak
     command:
       - start-dev
       - --import-realm
@@ -654,7 +954,7 @@ services:
     # Alternate host port (18081) so the e2e stack can run alongside a dev stack.
     # The 9000 management port stays internal (healthcheck runs in-container).
     ports:
-      - "18081:8080"
+      - "${PROMPT_PORT_18081:-18081}:8080"
     volumes:
       # Dedicated e2e realm: same users/clients as keycloakConfig.json but with
       # redirect URIs / web origins pointed at the e2e ports (4000 / 18090).
@@ -667,8 +967,8 @@ services:
       start_period: 30s
 
   seaweedfs-master:
-    image: chrislusf/seaweedfs:4.40
-    container_name: prompt-e2e-seaweedfs-master
+    image: chrislusf/seaweedfs:4.56
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-master
     command: "master -ip=seaweedfs-master -ip.bind=0.0.0.0"
     restart: unless-stopped
     healthcheck:
@@ -678,8 +978,8 @@ services:
       retries: 3
 
   seaweedfs-volume:
-    image: chrislusf/seaweedfs:4.40
-    container_name: prompt-e2e-seaweedfs-volume
+    image: chrislusf/seaweedfs:4.56
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-volume
     command: "volume -mserver=seaweedfs-master:9333 -ip=seaweedfs-volume -ip.bind=0.0.0.0 -port=8080"
     depends_on:
       seaweedfs-master:
@@ -692,8 +992,8 @@ services:
       retries: 3
 
   seaweedfs-filer:
-    image: chrislusf/seaweedfs:4.40
-    container_name: prompt-e2e-seaweedfs-filer
+    image: chrislusf/seaweedfs:4.56
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-filer
     command: "filer -master=seaweedfs-master:9333 -ip=seaweedfs-filer -ip.bind=0.0.0.0"
     depends_on:
       seaweedfs-master:
@@ -706,8 +1006,8 @@ services:
       retries: 3
 
   seaweedfs-s3:
-    image: chrislusf/seaweedfs:4.40
-    container_name: prompt-e2e-seaweedfs-s3
+    image: chrislusf/seaweedfs:4.56
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seaweedfs-s3
     entrypoint:
       - /bin/sh
       - -ec
@@ -753,16 +1053,104 @@ services:
       timeout: 5s
       retries: 3
 
+  # Mail catcher: the core server submits campaign mails here over SMTP (1025) and
+  # the runner reads them back over the HTTP API (8025) to assert delivery.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-mailpit
+    environment:
+      - MP_SMTP_AUTH_ACCEPT_ANY=true
+      - MP_SMTP_AUTH_ALLOW_INSECURE=true
+    # HTTP UI/API published on 18025 so host-run Playwright can reach it too.
+    ports:
+      - "${PROMPT_PORT_18025:-18025}:8025"
+
   # Containerized Playwright runner. Waits for the app to be healthy, then runs
   # the suite. Its exit code is the suite result (read by `--exit-code-from`).
   # The browser, the app's runtime config, the server, and Keycloak all address
   # each other by Docker service name on the compose network — so the realm's
   # redirect URIs (http://client-core/*) and the token issuer all line up.
+  # Applies the shared seed (seed/, the same files `make seed` uses) once every
+  # server has migrated its database. scripts/seed.sh waits per database until
+  # schema_migrations reaches the version the migration directory declares, so
+  # `service_started` is enough of a dependency here.
+  seed:
+    image: "postgres:15.20-alpine"
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-seed
+    entrypoint: ["/seed.sh"]
+    depends_on:
+      server-core:
+        condition: service_started
+      server-self-team-allocation:
+        condition: service_started
+      server-example:
+        condition: service_started
+      server-assessment:
+        condition: service_started
+      server-interview:
+        condition: service_started
+      server-certificate:
+        condition: service_started
+      server-presentation:
+        condition: service_started
+      server-team-allocation:
+        condition: service_started
+    volumes:
+      - ./seed:/seed:ro
+      - ./servers:/servers:ro
+      - ./scripts/seed.sh:/seed.sh:ro
+    environment:
+      - SEED_SQL_ROOT=/seed
+      - SEED_MIGRATIONS_ROOT=/servers
+      # SEED_DB_* is the fallback for every database; each service then
+      # overrides it with its own credentials, so a password changed for one
+      # database fails against that database instead of silently reusing core's.
+      - SEED_DB_NAME=${DB_CORE_NAME}
+      - SEED_DB_USER=${DB_CORE_USER}
+      - SEED_DB_PASSWORD=${DB_CORE_PASSWORD}
+      - SEED_CORE_HOST=db
+      - SEED_CORE_PORT=5432
+      - SEED_TEAM_ALLOCATION_HOST=db-team-allocation
+      - SEED_TEAM_ALLOCATION_PORT=5432
+      - SEED_TEAM_ALLOCATION_NAME=${DB_TEAM_ALLOCATION_NAME}
+      - SEED_TEAM_ALLOCATION_USER=${DB_TEAM_ALLOCATION_USER}
+      - SEED_TEAM_ALLOCATION_PASSWORD=${DB_TEAM_ALLOCATION_PASSWORD}
+      - SEED_SELF_TEAM_ALLOCATION_HOST=db-self-team-allocation
+      - SEED_SELF_TEAM_ALLOCATION_PORT=5432
+      - SEED_SELF_TEAM_ALLOCATION_NAME=${DB_SELF_TEAM_ALLOCATION_NAME}
+      - SEED_SELF_TEAM_ALLOCATION_USER=${DB_SELF_TEAM_ALLOCATION_USER}
+      - SEED_SELF_TEAM_ALLOCATION_PASSWORD=${DB_SELF_TEAM_ALLOCATION_PASSWORD}
+      - SEED_ASSESSMENT_HOST=db-assessment
+      - SEED_ASSESSMENT_PORT=5432
+      - SEED_ASSESSMENT_NAME=${DB_ASSESSMENT_NAME}
+      - SEED_ASSESSMENT_USER=${DB_ASSESSMENT_USER}
+      - SEED_ASSESSMENT_PASSWORD=${DB_ASSESSMENT_PASSWORD}
+      - SEED_INTERVIEW_HOST=db-interview
+      - SEED_INTERVIEW_PORT=5432
+      - SEED_INTERVIEW_NAME=${DB_INTERVIEW_NAME}
+      - SEED_INTERVIEW_USER=${DB_INTERVIEW_USER}
+      - SEED_INTERVIEW_PASSWORD=${DB_INTERVIEW_PASSWORD}
+      - SEED_CERTIFICATE_HOST=db-certificate
+      - SEED_CERTIFICATE_PORT=5432
+      - SEED_CERTIFICATE_NAME=${DB_CERTIFICATE_NAME}
+      - SEED_CERTIFICATE_USER=${DB_CERTIFICATE_USER}
+      - SEED_CERTIFICATE_PASSWORD=${DB_CERTIFICATE_PASSWORD}
+      - SEED_PRESENTATION_HOST=db-presentation
+      - SEED_PRESENTATION_PORT=5432
+      - SEED_PRESENTATION_NAME=${DB_PRESENTATION_NAME}
+      - SEED_PRESENTATION_USER=${DB_PRESENTATION_USER}
+      - SEED_PRESENTATION_PASSWORD=${DB_PRESENTATION_PASSWORD}
+      - SEED_EXAMPLE_SERVER_HOST=db-example
+      - SEED_EXAMPLE_SERVER_PORT=5432
+      - SEED_EXAMPLE_SERVER_NAME=${DB_EXAMPLE_NAME}
+      - SEED_EXAMPLE_SERVER_USER=${DB_EXAMPLE_USER}
+      - SEED_EXAMPLE_SERVER_PASSWORD=${DB_EXAMPLE_PASSWORD}
+
   e2e-runner:
     build:
       context: ./e2e
       dockerfile: Dockerfile
-    container_name: prompt-e2e-runner
+    container_name: ${PROMPT_CONTAINER_PREFIX:-prompt}-e2e-runner
     depends_on:
       client-core:
         condition: service_healthy
@@ -796,22 +1184,50 @@ services:
       server-certificate:
         # distroless; global-setup polls /certificate/api/info.
         condition: service_started
+      client-presentation:
+        condition: service_healthy
+      server-presentation:
+        # distroless; global-setup polls /presentation/api/info.
+        condition: service_started
       client-team-allocation:
         condition: service_healthy
       server-team-allocation:
         # distroless; global-setup polls /team-allocation/api/info.
         condition: service_started
+      seed:
+        condition: service_completed_successfully
+      server-ai:
+        # distroless; global-setup polls /ai/api/info when AI_ENABLED=true.
+        condition: service_started
+        required: false
+      client-ai:
+        condition: service_healthy
+        required: false
     environment:
       - CI
+      - AI_ENABLED=${AI_ENABLED:-false}
+      - AIMOCK_URL=http://aimock:4010
       # Service-name URLs on the compose network. Chromium hard-codes
       # localhost→loopback and ignores /etc/hosts, so the browser must use real
       # DNS names (resolved by Docker) rather than a localhost+host-gateway remap.
       - BASE_URL=http://client-core
       - KEYCLOAK_URL=http://keycloak:8080
       - CORE_API_URL=http://server-core:8080
+      - MAILPIT_URL=http://mailpit:8025
       - KEYCLOAK_REALM_NAME=${KEYCLOAK_REALM_NAME}
+      # The realm's prompt-server client secret (test-only, committed in the env
+      # file). The infrastructure setup journey provisions Keycloak groups with it.
+      - KEYCLOAK_CLIENT_SECRET=${KEYCLOAK_CLIENT_SECRET}
+      # Sharding knobs (forwarded from the CI job; empty/unset for a local run).
+      # PW_BLOB + PW_SHARD_NAME select the per-shard blob report; PW_WORKERS and
+      # PW_GLOBAL_TIMEOUT_MIN tune parallelism and the runtime budget guard.
+      - PW_BLOB
+      - PW_SHARD_NAME
+      - PW_WORKERS
+      - PW_GLOBAL_TIMEOUT_MIN
     # Source is baked into the image; only the report/results dirs are mounted
     # out so artifacts survive `docker compose down` (and CI can upload them).
     volumes:
       - ./e2e/playwright-report:/work/playwright-report
       - ./e2e/test-results:/work/test-results
+      - ./e2e/blob-report:/work/blob-report

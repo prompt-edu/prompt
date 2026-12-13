@@ -1,74 +1,66 @@
 import {
-  Button,
+  Badge,
   Card,
   CardContent,
   ErrorPage,
-  ManagementPageHeader,
+  ParticipantNavigation,
+  QueryGate,
+  StickyHeader,
 } from '@tumaet/prompt-ui-components'
-import { ChevronLeft, ChevronRight, Loader2, Printer } from 'lucide-react'
 import { useMemo } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { AssessmentType } from '../../interfaces/assessmentType'
+import { DownloadPdfButton } from '../components/DownloadPdfButton'
+import { ScoreBadges } from '../components/EvaluationScore'
 import { FeedbackItemDisplayPanel } from '../components/FeedbackItemDisplayPanel/FeedbackItemDisplayPanel'
+import { ParticipantProfile } from '../components/ParticipantProfile'
 import { useGetAllTeams } from '../hooks/useGetAllTeams'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { useGetEvaluationCategoriesWithCompetencies } from '../hooks/useGetEvaluationCategoriesWithCompetencies'
-import { printPage } from '../utils/printPage'
+import { getTutorLabel } from '../hooks/useTutorLabel'
+import { personFileBaseName } from '../utils/bulkExport/zipFiles'
+import { getScoreLevelsFromEvaluations } from '../utils/getScoreLevelsFromEvaluations'
+import { getTeamNamesOfTutor } from '../utils/getTutorRows'
 import { CategoryEvaluation } from './components/CategoryEvaluation'
+import { TutorEvaluationReport } from './components/TutorEvaluationReport'
 import { useGetEvaluationsForTutorInPhase } from './hooks/useGetEvaluationsForTutorInPhase'
 import { useGetFeedbackItemsForTutorInPhase } from './hooks/useGetFeedbackItemsForTutorInPhase'
 import { useTutorNavigation } from './hooks/useTutorNavigation'
 
 export const TutorEvaluationResultsPage = () => {
   const { tutorId } = useParams<{ tutorId: string }>()
-  const navigate = useNavigate()
-  const { prevTutor, nextTutor } = useTutorNavigation()
+  const { orderedTutors, navigateToTutor } = useTutorNavigation()
 
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
+  const tutorLabel = getTutorLabel(coursePhaseConfig)
   const { data: teams } = useGetAllTeams()
   const { data: tutorEvaluationCategories } = useGetEvaluationCategoriesWithCompetencies(
     AssessmentType.TUTOR,
     coursePhaseConfig?.tutorEvaluationEnabled ?? false,
   )
 
-  const {
-    data: tutorEvaluations = [],
-    isPending: isEvaluationsPending,
-    isError: isEvaluationsError,
-    refetch: refetchEvaluations,
-  } = useGetEvaluationsForTutorInPhase(tutorId ?? '', {
+  const evaluationsQuery = useGetEvaluationsForTutorInPhase(tutorId ?? '', {
     enabled: !!tutorId,
   })
-  const {
-    data: feedbackItems = [],
-    isPending: isFeedbackItemsPending,
-    isError: isFeedbackItemsError,
-    refetch: refetchFeedbackItems,
-  } = useGetFeedbackItemsForTutorInPhase(tutorId ?? '', {
+  const feedbackItemsQuery = useGetFeedbackItemsForTutorInPhase(tutorId ?? '', {
     enabled: !!tutorId,
   })
 
-  const isPending = isEvaluationsPending || isFeedbackItemsPending
-  const isError = isEvaluationsError || isFeedbackItemsError
-  const refetch = () => {
-    refetchEvaluations()
-    refetchFeedbackItems()
-  }
+  const tutorEvaluations = evaluationsQuery.data ?? []
+  const feedbackItems = feedbackItemsQuery.data ?? []
 
+  // A tutor who leads several teams is listed under each of them.
   const tutor = useMemo(() => {
-    for (const team of teams) {
-      const foundTutor = team.tutors.find((t) => t.id === tutorId)
-      if (foundTutor) {
-        return {
-          id: foundTutor.id,
-          firstName: foundTutor.firstName,
-          lastName: foundTutor.lastName,
-          teamName: team.name,
-          teamId: team.id,
-        }
-      }
+    const foundTutor = teams
+      .flatMap((team) => team.tutors)
+      .find((teamTutor) => teamTutor.id === tutorId)
+    if (!foundTutor) return null
+    return {
+      id: foundTutor.id,
+      firstName: foundTutor.firstName,
+      lastName: foundTutor.lastName,
+      teamNames: getTeamNamesOfTutor(teams, tutorId ?? ''),
     }
-    return null
   }, [teams, tutorId])
 
   const positiveFeedbackItems = useMemo(() => {
@@ -79,105 +71,115 @@ export const TutorEvaluationResultsPage = () => {
     return feedbackItems.filter((item) => item.feedbackType === 'negative')
   }, [feedbackItems])
 
-  if (isError) return <ErrorPage onRetry={refetch} />
-  if (isPending)
-    return (
-      <div className='flex justify-center items-center h-64'>
-        <Loader2 className='h-12 w-12 animate-spin text-primary' />
-      </div>
-    )
-
-  if (!tutor) {
-    return <ErrorPage message='The requested tutor could not be found.' />
-  }
-
   return (
-    <div className='space-y-4'>
-      <div className='flex items-center gap-2 [&_h1]:mb-0'>
-        {prevTutor && (
-          <Button
-            variant='outline'
-            className='h-10 shrink-0'
-            aria-label={`Navigate to previous tutor: ${prevTutor.firstName} ${prevTutor.lastName}`}
-            onClick={() => navigate(`../${prevTutor.id}`, { relative: 'path' })}
-          >
-            <ChevronLeft className='h-4 w-4' />
-            <span className='hidden md:inline'>
-              {prevTutor.firstName} {prevTutor.lastName}
-            </span>
-          </Button>
-        )}
+    <QueryGate queries={[evaluationsQuery, feedbackItemsQuery]}>
+      {() => {
+        if (!tutor) {
+          return <ErrorPage message={`The requested ${tutorLabel.text} could not be found.`} />
+        }
 
-        <div className='min-w-0 flex-1'>
-          <ManagementPageHeader>
-            Tutor Evaluation Results for {tutor.firstName} {tutor.lastName}
-          </ManagementPageHeader>
-        </div>
-
-        {nextTutor && (
-          <Button
-            variant='outline'
-            className='h-10 shrink-0'
-            aria-label={`Navigate to next tutor: ${nextTutor.firstName} ${nextTutor.lastName}`}
-            onClick={() => navigate(`../${nextTutor.id}`, { relative: 'path' })}
-          >
-            <span className='hidden md:inline'>
-              {nextTutor.firstName} {nextTutor.lastName}
-            </span>
-            <ChevronRight className='h-4 w-4' />
-          </Button>
-        )}
-      </div>
-
-      {tutorEvaluationCategories.length === 0 ? (
-        <Card>
-          <CardContent className='p-6'>
-            <p className='text-center text-muted-foreground'>
-              No evaluation categories configured yet.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className='space-y-6'>
-          <div className='space-y-4'>
-            {tutorEvaluationCategories.map((category) => {
-              return (
-                <CategoryEvaluation
-                  key={category.id}
-                  category={category}
-                  evaluations={tutorEvaluations.filter((evaluation) =>
-                    category.competencies
-                      .map((competency) => competency.id)
-                      .includes(evaluation.competencyID),
-                  )}
-                />
-              )
-            })}
-          </div>
-
-          <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
-            <FeedbackItemDisplayPanel
-              feedbackItems={negativeFeedbackItems}
-              feedbackType='negative'
-              studentName={tutor.firstName}
+        const badges = (
+          <>
+            {tutor.teamNames.map((teamName) => (
+              <Badge key={teamName} variant='outline'>
+                {teamName}
+              </Badge>
+            ))}
+            <ScoreBadges
+              score={getScoreLevelsFromEvaluations(tutorEvaluations, AssessmentType.TUTOR)[0]}
             />
-            <FeedbackItemDisplayPanel
-              feedbackItems={positiveFeedbackItems}
-              feedbackType='positive'
-              studentName={tutor.firstName}
-            />
-          </div>
-        </div>
-      )}
+          </>
+        )
 
-      {tutorEvaluationCategories.length > 0 && (
-        <div className='flex justify-end pt-4 print:hidden'>
-          <Button variant='outline' onClick={printPage} className='gap-2'>
-            <Printer className='h-4 w-4' />
-            PDF / Print
-          </Button>
-        </div>
-      )}
-    </div>
+        return (
+          <>
+            <div className='space-y-4 print:hidden'>
+              <StickyHeader
+                floating
+                expandedContent={
+                  <ParticipantProfile
+                    courseParticipationId={tutor.id}
+                    person={tutor}
+                    label={`${tutorLabel.title} Evaluation`}
+                  >
+                    {badges}
+                  </ParticipantProfile>
+                }
+              >
+                {(docked) => (
+                  <ParticipantNavigation
+                    participants={orderedTutors}
+                    currentId={tutorId}
+                    onNavigate={navigateToTutor}
+                    compact={docked}
+                  >
+                    {badges}
+                  </ParticipantNavigation>
+                )}
+              </StickyHeader>
+
+              {tutorEvaluationCategories.length === 0 ? (
+                <Card>
+                  <CardContent className='p-6'>
+                    <p className='text-center text-muted-foreground'>
+                      No evaluation categories configured yet.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className='space-y-6'>
+                  <div className='space-y-4'>
+                    {tutorEvaluationCategories.map((category) => {
+                      return (
+                        <CategoryEvaluation
+                          key={category.id}
+                          category={category}
+                          evaluations={tutorEvaluations.filter((evaluation) =>
+                            category.competencies
+                              .map((competency) => competency.id)
+                              .includes(evaluation.competencyID),
+                          )}
+                        />
+                      )
+                    })}
+                  </div>
+
+                  <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
+                    <FeedbackItemDisplayPanel
+                      feedbackItems={negativeFeedbackItems}
+                      feedbackType='negative'
+                      studentName={tutor.firstName}
+                    />
+                    <FeedbackItemDisplayPanel
+                      feedbackItems={positiveFeedbackItems}
+                      feedbackType='positive'
+                      studentName={tutor.firstName}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {tutorEvaluationCategories.length > 0 && (
+                <div className='flex justify-end pt-4'>
+                  <DownloadPdfButton
+                    fileName={`tutor_evaluation_${personFileBaseName(tutor)}.pdf`}
+                  />
+                </div>
+              )}
+            </div>
+
+            <TutorEvaluationReport
+              tutor={tutor}
+              subtitle={tutor.teamNames.join(', ')}
+              tutorTitle={tutorLabel.title}
+              categories={tutorEvaluationCategories}
+              evaluations={tutorEvaluations}
+              feedbackItems={feedbackItems}
+              teams={teams}
+            />
+          </>
+        )
+      }}
+    </QueryGate>
   )
 }

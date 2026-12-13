@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -13,59 +11,69 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
+	"github.com/prompt-edu/prompt/servers/core/ai"
+	"github.com/prompt-edu/prompt/servers/core/announcement"
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration"
+	"github.com/prompt-edu/prompt/servers/core/auditLog"
+	"github.com/prompt-edu/prompt/servers/core/auth"
+	coreAuth "github.com/prompt-edu/prompt/servers/core/auth/service"
+	"github.com/prompt-edu/prompt/servers/core/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/core/course"
 	"github.com/prompt-edu/prompt/servers/core/course/copy"
 	"github.com/prompt-edu/prompt/servers/core/course/courseParticipation"
+	"github.com/prompt-edu/prompt/servers/core/courseMailing"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseParticipation"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/resolution"
-	"github.com/prompt-edu/prompt/servers/core/auth"
 	"github.com/prompt-edu/prompt/servers/core/coursePhaseType"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/instructorNote"
 	"github.com/prompt-edu/prompt/servers/core/keycloakRealmManager"
 	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/core/mailing"
+	"github.com/prompt-edu/prompt/servers/core/org"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/privacy"
+	"github.com/prompt-edu/prompt/servers/core/privacy/service"
+	"github.com/prompt-edu/prompt/servers/core/profilePicture"
+	"github.com/prompt-edu/prompt/servers/core/standaloneModule"
 	"github.com/prompt-edu/prompt/servers/core/storage/files"
 	"github.com/prompt-edu/prompt/servers/core/storage/privacyexport"
 	"github.com/prompt-edu/prompt/servers/core/student"
+	"github.com/prompt-edu/prompt/servers/core/studyProgram"
 	log "github.com/sirupsen/logrus"
 )
 
-func getDatabaseURL() string {
-	dbUser := sdkUtils.GetEnv("DB_USER", "prompt-postgres")
-	dbPassword := sdkUtils.GetEnv("DB_PASSWORD", "prompt-postgres")
-	dbHost := sdkUtils.GetEnv("DB_HOST", "localhost")
-	dbPort := sdkUtils.GetEnv("DB_PORT", "5432")
-	dbName := sdkUtils.GetEnv("DB_NAME", "prompt")
-	sslMode := sdkUtils.GetEnv("SSL_MODE", "disable")
-	timeZone := sdkUtils.GetEnv("DB_TIMEZONE", "Europe/Berlin") // Add a timezone parameter
+const (
+	uploadReaperInterval  = 15 * time.Minute
+	uploadReaperBatchSize = 100
+)
 
-	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s&TimeZone=%s", dbUser, dbPassword, dbHost, dbPort, dbName, sslMode, timeZone)
+// startUploadReaper periodically deletes presigned uploads that were never completed, so
+// abandoned or rejected objects do not fill the storage backend.
+func startUploadReaper(ctx context.Context, fileStorageService *files.StorageService) {
+	ticker := time.NewTicker(uploadReaperInterval)
+	go func() {
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				reclaimed, err := fileStorageService.ReclaimExpiredUploads(ctx, uploadReaperBatchSize)
+				if err != nil {
+					log.WithError(err).Warn("Could not reclaim expired uploads")
+					continue
+				}
+				if reclaimed > 0 {
+					log.WithField("count", reclaimed).Info("Reclaimed expired uploads")
+				}
+			}
+		}
+	}()
 }
 
-func sanitizeDatabaseURL(input string) string {
-	dbPassword := sdkUtils.GetEnv("DB_PASSWORD", "prompt-postgres")
-	if dbPassword == "" {
-		return input
-	}
-	return strings.ReplaceAll(input, dbPassword, "***")
-}
-
-func runMigrations(databaseURL string) {
-	cmd := exec.Command("migrate", "-path", "./db/migration", "-database", databaseURL, "up")
-	output, err := cmd.CombinedOutput()
-	sanitized := sanitizeDatabaseURL(string(output))
-	if err != nil {
-		log.Fatalf("Failed to run migrations: %v\n%s", err, sanitized)
-	}
-	fmt.Print(sanitized)
-}
-
-func initKeycloak(router *gin.RouterGroup, queries db.Queries) {
+func initKeycloak(router *gin.RouterGroup, queries db.Queries, checkCoursePermission permissionValidation.PermissionCheck) (*keycloakTokenVerifier.KeycloakTokenVerifier, *keycloakRealmManager.KeycloakRealmService) {
 	baseURL := sdkUtils.GetEnv("KEYCLOAK_HOST", "http://localhost:8081")
 	if !strings.HasPrefix(baseURL, "http") {
 		baseURL = "https://" + baseURL
@@ -80,15 +88,24 @@ func initKeycloak(router *gin.RouterGroup, queries db.Queries) {
 	log.Info("Debugging: baseURL: ", baseURL, " realm: ", realm, " clientID: ", clientID, " idOfClient: ", idOfClient, " expectedAuthorizedParty: ", expectedAuthorizedParty)
 
 	// first we initialize the keycloak token verfier
-	keycloakTokenVerifier.InitKeycloakTokenVerifier(context.Background(), baseURL, realm, clientID, expectedAuthorizedParty, queries)
-
-	err := keycloakRealmManager.InitKeycloak(context.Background(), router, baseURL, realm, clientID, clientSecret, idOfClient, expectedAuthorizedParty, queries)
+	tokenVerifier, err := keycloakTokenVerifier.NewKeycloakTokenVerifier(context.Background(), baseURL, realm, clientID, expectedAuthorizedParty, queries)
 	if err != nil {
+		log.Fatal("Failed to initialize Keycloak verifier: ", err)
+	}
+
+	keycloakRealmService := keycloakRealmManager.NewKeycloakRealmService(baseURL, realm, clientID, clientSecret, idOfClient, queries)
+
+	// Test Login connection
+	if _, err := keycloakRealmService.LoginClient(context.Background()); err != nil {
 		log.Error("Failed to initialize keycloak: ", err)
 	}
+
+	keycloakRealmManager.RegisterRoutes(router, keycloakRealmService, tokenVerifier.KeycloakMiddleware, checkCoursePermission)
+
+	return tokenVerifier, keycloakRealmService
 }
 
-func initMailing(router *gin.RouterGroup, queries db.Queries, conn *pgxpool.Pool) {
+func initMailing(router *gin.RouterGroup, queries db.Queries, authMiddleware func() gin.HandlerFunc, checkCoursePhasePermission permissionValidation.PermissionCheck) *mailing.MailingService {
 	log.Debug("Reading mailing environment variables...")
 
 	clientURL := sdkUtils.GetEnv("CORE_HOST", "localhost:3000") // required for application link in mails
@@ -110,7 +127,10 @@ func initMailing(router *gin.RouterGroup, queries db.Queries, conn *pgxpool.Pool
 
 	log.Info("Initializing mailing service with SMTP host: ", smtpHost, " port: ", smtpPort, " sender email: ", senderEmail)
 
-	mailing.InitMailingModule(router, queries, conn, smtpHost, smtpPort, smtpUsername, smtpPassword, senderName, senderEmail, clientURL)
+	mailingService := mailing.NewMailingService(queries, smtpHost, smtpPort, smtpUsername, smtpPassword, senderName, senderEmail, clientURL)
+	mailing.RegisterRoutes(router, mailingService, authMiddleware, checkCoursePhasePermission)
+
+	return mailingService
 }
 
 // @title           PROMPT Core API
@@ -119,6 +139,11 @@ func initMailing(router *gin.RouterGroup, queries db.Queries, conn *pgxpool.Pool
 
 // @host      localhost:8080
 // @BasePath  /api/
+
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
+// @description                 The Keycloak access token, prefixed with "Bearer ".
 
 // @externalDocs.description  PROMPT Documentation
 // @externalDocs.url          https://prompt-edu.github.io/prompt/
@@ -136,11 +161,12 @@ func main() {
 	}
 
 	// establish database connection
-	databaseURL := getDatabaseURL()
-	log.Debug("Connecting to database at:", databaseURL)
+	databaseURL := sdkUtils.GetDatabaseURL()
 
 	// run migrations
-	runMigrations(databaseURL)
+	if err := sdkUtils.RunMigrations(databaseURL, "./db/migration"); err != nil {
+		log.Fatalf("Failed to run migrations: %v", err)
+	}
 
 	// establish db connection
 	conn, err := pgxpool.New(context.Background(), databaseURL)
@@ -159,6 +185,9 @@ func main() {
 	localHost := "http://localhost:3000"
 	clientHost := sdkUtils.GetEnv("CORE_HOST", localHost)
 	router.Use(sdkUtils.CORS(clientHost))
+	// Cap request bodies before any route is registered, so the cap is part of every route's
+	// chain. The few routes that need more raise it with bodyLimit.WithLimit.
+	router.Use(bodyLimit.Middleware(bodyLimit.DefaultMaxBytes))
 
 	api := router.Group("/api")
 	api.GET("/hello", func(c *gin.Context) {
@@ -167,37 +196,85 @@ func main() {
 		})
 	})
 
-	initKeycloak(api, *query)
-	permissionValidation.InitValidationService(*query, conn)
+	// The audit auto-capture middleware must wrap every module's routes. Gin
+	// snapshots the middleware chain when a route/group is registered, so it has
+	// to be registered before initKeycloak and all other modules; otherwise
+	// their routes (e.g. Keycloak course-role grants) are never captured.
+	auditLogService := auditLog.NewAuditLogService(*query)
+	auditLog.RegisterCapture(api, auditLogService)
+
+	validationService := permissionValidation.NewValidationService(*query)
+	tokenVerifier, keycloakRealmService := initKeycloak(api, *query, validationService.CheckCoursePermission)
+
+	auditLog.RegisterRoutes(api, auditLogService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePermission)
 
 	// this initializes also all available course phase types
 	environment := sdkUtils.GetEnv("ENVIRONMENT", "development")
 	isDevEnvironment := environment == "development"
-	coursePhaseType.InitCoursePhaseTypeModule(api, keycloakTokenVerifier.KeycloakMiddleware, *query, conn, isDevEnvironment)
+	courseParticipationService := courseParticipation.NewCourseParticipationService(*query)
+	authService := coreAuth.NewAuthService(*query, courseParticipationService)
+	coursePhaseTypeService := coursePhaseType.NewCoursePhaseTypeService(*query, conn, isDevEnvironment)
+	coursePhaseType.RegisterRoutes(api, coursePhaseTypeService, authService, tokenVerifier.KeycloakMiddleware)
+	coursePhaseTypeService.InitializePhaseTypes()
 
 	coreHost := sdkUtils.GetEnv("CORE_HOST", "localhost:8080")
-	resolution.InitResolutionModule(coreHost)
+	resolutionService := resolution.NewResolutionService(coreHost)
 
-	auth.InitAuthModule(api, *query, conn)
-	initMailing(api, *query, conn)
-	student.InitStudentModule(api, *query, conn)
-	course.InitCourseModule(api, *query, conn)
-	copy.InitCourseCopyModule(api, *query, conn)
-	coursePhase.InitCoursePhaseModule(api, *query, conn)
-	courseParticipation.InitCourseParticipationModule(api, *query, conn)
-	coursePhaseParticipation.InitCoursePhaseParticipationModule(api, *query, conn)
-	applicationAdministration.InitApplicationAdministrationModule(api, *query, conn)
-	instructorNote.InitInstructorNoteModule(api, *query, conn)
-
-	if err := files.Init(*query, conn); err != nil {
-		log.Fatalf("Failed to initialize prompt file storage: %v", err)
+	var standaloneModules []standaloneModule.Module
+	if sdkUtils.GetEnv("AI_ENABLED", "") == "true" {
+		standaloneModules = append(standaloneModules, ai.Module(sdkUtils.GetEnv("SERVER_AI_HOST", ""), coreHost))
 	}
 
-	if err := privacyexport.Init(); err != nil {
+	coursePhaseService := coursePhase.NewCoursePhaseService(*query, conn, resolutionService)
+	coursePhaseParticipationService := coursePhaseParticipation.NewCoursePhaseParticipationService(*query, conn, resolutionService)
+
+	auth.RegisterRoutes(api, authService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePhasePermission)
+	mailingService := initMailing(api, *query, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePhasePermission)
+	studentService := student.NewStudentService(*query)
+	student.RegisterRoutes(api, studentService, tokenVerifier.KeycloakMiddleware)
+	courseService := course.NewCourseService(*query, conn, coursePhaseService, keycloakRealmService.CreateCourseGroupsAndRoles, keycloakRealmService.DeleteCourseGroupsAndRolesByName, keycloakRealmService.DeleteCourseGroupsAndRoles)
+	course.RegisterRoutes(api, courseService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePermission)
+	courseMailingService := courseMailing.NewCourseMailingService(*query, conn, sdkUtils.GetEnv("CORE_HOST", "http://localhost:3000"), mailingService.SendCourseMail)
+	courseMailing.RegisterRoutes(api, courseMailingService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePermission)
+	// Recover any campaigns left mid-send by a previous crash/restart. Runs in the
+	// background so a slow/degraded database at boot doesn't delay server startup.
+	go courseMailingService.ReconcileStuckCampaigns(context.Background())
+	courseCopyService := copy.NewCourseCopyService(*query, conn, coursePhaseService, keycloakRealmService.CreateCourseGroupsAndRoles, keycloakRealmService.DeleteCourseGroupsAndRolesByName)
+	copy.RegisterRoutes(api, courseCopyService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePermission)
+	coursePhase.RegisterRoutes(api, coursePhaseService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePhasePermission, validationService.CheckCoursePermission)
+	courseParticipation.RegisterRoutes(api, courseParticipationService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePermission)
+	coursePhaseParticipation.RegisterRoutes(api, coursePhaseParticipationService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePhasePermission)
+
+	fileStorageService, err := files.NewStorageServiceFromEnv(*query, conn)
+	if err != nil {
+		log.Fatalf("Failed to initialize prompt file storage: %v", err)
+	}
+	startUploadReaper(context.Background(), fileStorageService)
+	profilePictureService := profilePicture.NewProfilePictureService(*query, conn, fileStorageService)
+	profilePicture.RegisterRoutes(api, profilePictureService, tokenVerifier.KeycloakMiddleware, tokenVerifier.ApplicationMiddleware)
+
+	applicationService := applicationAdministration.NewApplicationService(*query, conn, coursePhaseService, coursePhaseParticipationService, studentService, courseParticipationService, fileStorageService, mailingService)
+	applicationAdministration.RegisterRoutes(api, applicationService, tokenVerifier.KeycloakMiddleware, tokenVerifier.ApplicationMiddleware, validationService.CheckCoursePhasePermission)
+	if err := applicationService.InitializeApplicationCoursePhaseType(context.Background()); err != nil {
+		log.Fatal("failed to init application phase type: ", err)
+	}
+	instructorNoteService := instructorNote.NewInstructorNoteService(*query, conn)
+	instructorNote.RegisterRoutes(api, instructorNoteService, tokenVerifier.KeycloakMiddleware)
+	announcementService := announcement.NewAnnouncementService(*query)
+	announcement.RegisterRoutes(api, announcementService, tokenVerifier.KeycloakMiddleware)
+	studyProgramService := studyProgram.NewStudyProgramService(*query, conn)
+	studyProgram.RegisterRoutes(api, studyProgramService, tokenVerifier.KeycloakMiddleware)
+	orgService := org.NewOrgService(*query, conn, keycloakRealmService.CreateOrgGroupsAndRoles, keycloakRealmService.DeleteOrgGroupsAndRoles, keycloakRealmService.OrgGroupsOrRolesExist, keycloakRealmService.AddOrgMembers, keycloakRealmService)
+	org.RegisterRoutes(api, orgService, tokenVerifier.KeycloakMiddleware, validationService.CheckOrgPermission)
+
+	exportStorage, err := privacyexport.NewExportStorageFromEnv()
+	if err != nil {
 		log.Fatalf("Failed to initialize privacy export storage: %v", err)
 	}
 
-	privacy.InitPrivacyModule(api, *query, conn)
+	privacyService := service.NewPrivacyService(*query, conn, applicationService, authService, coursePhaseTypeService, studentService, instructorNoteService, fileStorageService, exportStorage, mailingService, standaloneModules...)
+	privacy.RegisterRoutes(api, privacyService, tokenVerifier.KeycloakMiddleware, permissionValidation.CheckAccessControlByRole)
+	privacyService.StartExportDeletionRoutine(context.Background())
 
 	serverAddress := sdkUtils.GetEnv("SERVER_ADDRESS", "localhost:8080")
 	log.Info("Core Server started")

@@ -1,29 +1,43 @@
 package copy
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
+	"github.com/prompt-edu/prompt/servers/core/course"
 	"github.com/prompt-edu/prompt/servers/core/course/copy/courseCopyDTO"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	"github.com/prompt-edu/prompt/servers/core/utils"
 	log "github.com/sirupsen/logrus"
 )
 
 // Id Middleware for all routes with a course id
 // Role middleware for all without id -> possible additional filtering in subroutes required
-// setupCourseRouter sets up the course endpoints
+// RegisterRoutes mounts the course copy endpoints on the given router group.
 // @Summary Course Endpoints
 // @Description Endpoints for managing courses and course graphs
 // @Tags courses
 // @Security BearerAuth
-func setupCourseCopyRouter(router *gin.RouterGroup, authMiddleware func() gin.HandlerFunc, permissionRoleMiddleware, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(router *gin.RouterGroup, service *CourseCopyService, authMiddleware func() gin.HandlerFunc, checkCoursePermission permissionValidation.PermissionCheck) {
+	setupCourseCopyRouter(router, service, authMiddleware, permissionValidation.CheckAccessControlByRole, checkAccessControlByIDWrapper(checkCoursePermission))
+}
+
+// initializes the handler func with CheckCoursePermissions
+func checkAccessControlByIDWrapper(check permissionValidation.PermissionCheck) func(allowedRoles ...string) gin.HandlerFunc {
+	return func(allowedRoles ...string) gin.HandlerFunc {
+		return permissionValidation.CheckAccessControlByID(check, "uuid", allowedRoles...)
+	}
+}
+
+func setupCourseCopyRouter(router *gin.RouterGroup, s *CourseCopyService, authMiddleware func() gin.HandlerFunc, permissionRoleMiddleware, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	course := router.Group("/courses", authMiddleware())
 
-	course.GET("/:uuid/copyable", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), checkCourseCopyable)
-	course.POST("/:uuid/copy", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), copyCourse)
+	// OrgMember admits the Members of the course's org to its templates, so they create courses from them.
+	course.GET("/:uuid/copyable", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.OrgMember), s.checkCourseCopyable)
+	course.POST("/:uuid/copy", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.OrgMember), s.copyCourse)
 }
 
 // copyCourse godoc
@@ -34,27 +48,46 @@ func setupCourseCopyRouter(router *gin.RouterGroup, authMiddleware func() gin.Ha
 // @Param uuid path string true "Course UUID"
 // @Success 201 {object} courseDTO.Course
 // @Failure 400 {object} utils.ErrorResponse
+// @Failure 409 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/copy [post]
-func copyCourse(c *gin.Context) {
+func (s *CourseCopyService) copyCourse(c *gin.Context) {
 	userID := c.GetString("userID")
 
 	courseVariables := courseCopyDTO.CopyCourseRequest{}
 	if err := c.BindJSON(&courseVariables); err != nil {
-		handleError(c, http.StatusBadRequest, fmt.Errorf("invalid request body: %w", err))
+		sdkUtils.HandleError(c, http.StatusBadRequest, fmt.Errorf("invalid request body: %w", err))
+		return
+	}
+
+	if err := validateCopyCourseRequest(courseVariables); err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	// A copy made through an org role stays in an org; one made through a global or course role may be ungrouped.
+	if !course.AuthorizeNewCourseOrg(c, s.queries, courseVariables.OrgID, !c.GetBool(permissionValidation.CtxCourseAccessViaOrg)) {
 		return
 	}
 
 	originalCourseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, fmt.Errorf("invalid course UUID: %w", err))
+		sdkUtils.HandleError(c, http.StatusBadRequest, fmt.Errorf("invalid course UUID: %w", err))
 		return
 	}
 
-	newCourse, err := CopyCourse(c, originalCourseID, courseVariables, userID)
+	newCourse, err := s.CopyCourse(c, originalCourseID, courseVariables, userID)
+	if errors.Is(err, course.ErrDuplicateCourseIdentifier) {
+		sdkUtils.HandleError(c, http.StatusConflict, course.ErrDuplicateCourseIdentifier)
+		return
+	}
+	if errors.Is(err, course.ErrUnknownOrg) {
+		sdkUtils.HandleError(c, http.StatusBadRequest, course.ErrUnknownOrg)
+		return
+	}
 	if err != nil {
 		log.Error("Copy course failed: ", err)
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -71,16 +104,16 @@ func copyCourse(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/copyable [get]
-func checkCourseCopyable(c *gin.Context) {
+func (s *CourseCopyService) checkCourseCopyable(c *gin.Context) {
 	originalCourseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, fmt.Errorf("invalid course UUID: %w", err))
+		sdkUtils.HandleError(c, http.StatusBadRequest, fmt.Errorf("invalid course UUID: %w", err))
 		return
 	}
 
-	missing, err := CheckAllCoursePhasesCopyable(c, originalCourseID)
+	missing, err := s.CheckAllCoursePhasesCopyable(c, originalCourseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, fmt.Errorf("check failed: %w", err))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, fmt.Errorf("check failed: %w", err))
 		return
 	}
 
@@ -94,11 +127,5 @@ func checkCourseCopyable(c *gin.Context) {
 	c.JSON(http.StatusOK, courseCopyDTO.CheckCourseCopyableResponse{
 		Copyable:          true,
 		MissingPhaseTypes: []string{},
-	})
-}
-
-func handleError(c *gin.Context, statusCode int, err error) {
-	c.JSON(statusCode, utils.ErrorResponse{
-		Error: err.Error(),
 	})
 }

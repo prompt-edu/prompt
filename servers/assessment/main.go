@@ -1,77 +1,37 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"os/exec"
-	"strings"
-	"time"
 
-	"github.com/getsentry/sentry-go"
-	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
-	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
+	"github.com/prompt-edu/prompt/servers/assessment/aiProviderKey"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments"
+	"github.com/prompt-edu/prompt/servers/assessment/assessments/actionItem"
+	"github.com/prompt-edu/prompt/servers/assessment/assessments/assessmentCompletion"
+	"github.com/prompt-edu/prompt/servers/assessment/assessments/categoryAssessment"
+	"github.com/prompt-edu/prompt/servers/assessment/assessments/scoreLevel"
+	"github.com/prompt-edu/prompt/servers/assessment/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/assessment/categories"
 	"github.com/prompt-edu/prompt/servers/assessment/competencies"
 	"github.com/prompt-edu/prompt/servers/assessment/copy"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
+	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseDeletion"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations"
+	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationCompletion"
+	"github.com/prompt-edu/prompt/servers/assessment/evaluations/feedbackItem"
 	"github.com/prompt-edu/prompt/servers/assessment/privacy"
+	"github.com/prompt-edu/prompt/servers/assessment/schemaModification"
+	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
+	"github.com/prompt-edu/prompt/servers/assessment/utils"
 	log "github.com/sirupsen/logrus"
 )
-
-func getDatabaseURL() string {
-	dbUser := promptSDK.GetEnv("DB_USER", "prompt-postgres")
-	dbPassword := promptSDK.GetEnv("DB_PASSWORD", "prompt-postgres")
-	dbHost := promptSDK.GetEnv("DB_HOST_ASSESSMENT", "localhost")
-	dbPort := promptSDK.GetEnv("DB_PORT_ASSESSMENT", "5435")
-	dbName := promptSDK.GetEnv("DB_NAME", "prompt")
-	sslMode := promptSDK.GetEnv("SSL_MODE", "disable")
-	timeZone := promptSDK.GetEnv("DB_TIMEZONE", "Europe/Berlin") // Add a timezone parameter
-
-	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s&TimeZone=%s", dbUser, dbPassword, dbHost, dbPort, dbName, sslMode, timeZone)
-}
-
-func sanitizeDatabaseURL(input string) string {
-	dbPassword := promptSDK.GetEnv("DB_PASSWORD", "prompt-postgres")
-	if dbPassword == "" {
-		return input
-	}
-	return strings.ReplaceAll(input, dbPassword, "***")
-}
-
-func runMigrations(databaseURL string) {
-	cmd := exec.Command("migrate", "-path", "./db/migration", "-database", databaseURL, "up")
-	output, err := cmd.CombinedOutput()
-	sanitized := sanitizeDatabaseURL(string(output))
-	if err != nil {
-		log.Fatalf("Failed to run migrations: %v\n%s", err, sanitized)
-	}
-	fmt.Print(sanitized)
-}
-func initKeycloak(queries db.Queries) {
-	baseURL := promptSDK.GetEnv("KEYCLOAK_HOST", "http://localhost:8081")
-	if !strings.HasPrefix(baseURL, "http") {
-		log.Warn("Keycloak host does not start with http(s). Adding https:// as prefix.")
-		baseURL = "https://" + baseURL
-	}
-
-	realm := promptSDK.GetEnv("KEYCLOAK_REALM_NAME", "prompt")
-
-	coreURL := sdkUtils.GetCoreUrl()
-	err := promptSDK.InitAuthenticationMiddleware(baseURL, realm, coreURL)
-	if err != nil {
-		log.Fatalf("Failed to initialize keycloak: %v", err)
-	}
-}
 
 // helloAssessment godoc
 // @Summary Assessment service health check
@@ -97,68 +57,89 @@ func helloAssessment(c *gin.Context) {
 // @externalDocs.description  PROMPT Documentation
 // @externalDocs.url          https://prompt-edu.github.io/prompt/
 func main() {
-	sentryEnabled := promptSDK.GetEnv("SENTRY_ENABLED", "false") == "true"
-	if sentryEnabled {
-		_ = sdkUtils.InitSentry(promptSDK.GetEnv("SENTRY_DSN_ASSESSMENT", ""))
-		defer sentry.Flush(2 * time.Second)
-	}
-
-	databaseURL := getDatabaseURL()
-	log.Debug("Connecting to database at:", databaseURL)
-
-	runMigrations(databaseURL)
-
-	conn, err := pgxpool.New(context.Background(), databaseURL)
+	err := promptSDK.Bootstrap(promptSDK.ServiceOptions{
+		ServiceName:    "assessment",
+		BasePath:       "/assessment/api",
+		DBEnvPrefix:    "ASSESSMENT",
+		DefaultDBPort:  "5435",
+		SentryDSNEnv:   "SENTRY_DSN_ASSESSMENT",
+		DefaultAddress: "localhost:8085",
+		Capabilities: map[string]bool{
+			promptTypes.CapabilityPrivacyExport:   true,
+			promptTypes.CapabilityPrivacyDeletion: true,
+			promptTypes.CapabilityPhaseCopy:       true,
+			promptTypes.CapabilityPhaseConfig:     true,
+			promptTypes.CapabilityPhaseDeletion:   true,
+		},
+		RegisterRoutes: registerRoutes,
+	})
 	if err != nil {
-		log.Fatalf("Unable to create connection pool: %v\n", err)
-		os.Exit(1)
+		log.Fatalf("Assessment server stopped: %v", err)
 	}
-	defer conn.Close()
+}
+
+func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) error {
+	// Bootstrap creates coursePhaseApi before calling back, and Gin snapshots a group's chain when
+	// a subgroup is created, so the cap goes on both groups. Routes that need more raise it with
+	// bodyLimit.WithLimit.
+	api.Use(bodyLimit.Middleware(bodyLimit.DefaultMaxBytes))
+	coursePhaseApi.Use(bodyLimit.Middleware(bodyLimit.DefaultMaxBytes))
 
 	query := db.New(conn)
 
-	clientHost := promptSDK.GetEnv("CORE_HOST", "http://localhost:3000")
-
-	router := gin.Default()
-	if sentryEnabled {
-		router.Use(sentrygin.New(sentrygin.Options{}))
-	}
-	router.Use(promptSDK.CORSMiddleware(clientHost))
-
-	api := router.Group("/assessment/api")
-	coursePhaseApi := api.Group("/course_phase/:coursePhaseID")
-
-	initKeycloak(*query)
-
 	coursePhaseApi.GET("/hello", helloAssessment)
 
-	competencies.InitCompetencyModule(coursePhaseApi, *query, conn)
-	categories.InitCategoryModule(coursePhaseApi, *query, conn)
-	coursePhaseConfig.InitCoursePhaseConfigModule(coursePhaseApi, *query, conn)
-	assessmentSchemas.InitAssessmentSchemaModule(coursePhaseApi, *query, conn)
-	assessments.InitAssessmentModule(coursePhaseApi, *query, conn)
-	evaluations.InitEvaluationModule(coursePhaseApi, *query, conn)
+	assessmentSchemaService := assessmentSchemas.NewAssessmentSchemaService(*query, conn)
+	coursePhaseConfigService := coursePhaseConfig.NewCoursePhaseConfigService(*query, conn, assessmentSchemaService)
+	schemaModificationService := schemaModification.NewSchemaModificationService(assessmentSchemaService, coursePhaseConfigService, *query)
 
-	copy.InitCopyModule(api, *query, conn)
-	privacy.InitPrivacyModule(api, *query, conn)
+	competencyService := competencies.NewCompetencyService(*query, conn, assessmentSchemaService, schemaModificationService)
+	categoryService := categories.NewCategoryService(*query, conn, assessmentSchemaService, schemaModificationService, coursePhaseConfigService)
 
-	promptTypes.RegisterInfoEndpoint(api, promptTypes.ServiceInfo{
-		ServiceName: "assessment",
-		Version:     promptSDK.GetEnv("SERVER_IMAGE_TAG", ""),
-		Capabilities: map[string]bool{
-			promptTypes.CapabilityPrivacyExport:   true,
-			promptTypes.CapabilityPrivacyDeletion: false,
-			promptTypes.CapabilityPhaseCopy:       true,
-			promptTypes.CapabilityPhaseConfig:     true,
-		},
-	}, func() bool {
-		return conn.Ping(context.Background()) == nil
-	})
+	evaluationCompletionService := evaluationCompletion.NewEvaluationCompletionService(*query, conn, coursePhaseConfig.GetTeamsForCoursePhase, coursePhaseConfigService)
+	evaluationService := evaluations.NewEvaluationService(*query, conn, evaluationCompletionService, coursePhaseConfigService, teamScope.ResolveOwnTutorID)
+	feedbackItemService := feedbackItem.NewFeedbackItemService(*query, conn, evaluationCompletionService)
 
-	serverAddress := promptSDK.GetEnv("SERVER_ADDRESS", "localhost:8085")
-	log.Info("Assessment Server started")
-	err = router.Run(serverAddress)
-	if err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+	assessmentCompletionService := assessmentCompletion.NewAssessmentCompletionService(*query, conn, coursePhaseConfigService, coursePhaseConfig.CheckParticipantInPhase)
+	categoryAssessmentService := categoryAssessment.NewCategoryAssessmentService(*query, conn, assessmentCompletionService, coursePhaseConfig.CheckParticipantInPhase)
+	actionItemService := actionItem.NewActionItemService(*query, assessmentCompletionService, coursePhaseConfigService, coursePhaseConfig.CheckParticipantInPhase)
+	scoreLevelService := scoreLevel.NewScoreLevelService(*query)
+	assessmentService := assessments.NewAssessmentService(*query, conn, assessmentCompletionService, categoryAssessmentService, actionItemService, scoreLevelService, evaluationService, coursePhaseConfigService, coursePhaseConfig.CheckParticipantInPhase)
+
+	competencies.RegisterRoutes(coursePhaseApi, competencyService, promptSDK.AuthenticationMiddleware)
+	categories.RegisterRoutes(coursePhaseApi, categoryService, promptSDK.AuthenticationMiddleware)
+
+	coursePhaseConfig.RegisterRoutes(coursePhaseApi, coursePhaseConfigService, promptSDK.AuthenticationMiddleware)
+	assessmentSchemas.RegisterRoutes(coursePhaseApi, assessmentSchemaService, promptSDK.AuthenticationMiddleware)
+
+	assessments.RegisterRoutes(coursePhaseApi, assessmentService, coursePhaseConfigService, promptSDK.AuthenticationMiddleware)
+	assessmentCompletion.RegisterRoutes(coursePhaseApi, assessmentCompletionService, coursePhaseConfigService, promptSDK.AuthenticationMiddleware)
+	categoryAssessment.RegisterRoutes(coursePhaseApi, categoryAssessmentService, coursePhaseConfigService, promptSDK.AuthenticationMiddleware)
+	actionItem.RegisterRoutes(coursePhaseApi, actionItemService, coursePhaseConfigService, promptSDK.AuthenticationMiddleware)
+	scoreLevel.RegisterRoutes(coursePhaseApi, scoreLevelService, promptSDK.AuthenticationMiddleware)
+	evaluations.RegisterRoutes(coursePhaseApi, evaluationService, promptSDK.AuthenticationMiddleware)
+	evaluationCompletion.RegisterRoutes(coursePhaseApi, evaluationCompletionService, promptSDK.AuthenticationMiddleware)
+	feedbackItem.RegisterRoutes(coursePhaseApi, feedbackItemService, promptSDK.AuthenticationMiddleware)
+
+	// With AI off the key routes do not exist and no encryption key is needed. With AI on, a
+	// missing or invalid encryption key stops the server instead of failing every key request.
+	if utils.AIEnabled() {
+		box, err := aiProviderKey.NewBox()
+		if err != nil {
+			return fmt.Errorf("AI is enabled, but the provider key encryption is not configured: %w", err)
+		}
+		aiProviderKey.RegisterRoutes(coursePhaseApi, aiProviderKey.NewAIProviderKeyService(*query, box), promptSDK.AuthenticationMiddleware)
 	}
+
+	copyService := copy.NewCopyService(*query, conn)
+	privacyService := privacy.NewPrivacyService(*query, conn)
+	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn)
+
+	// The SDK registrar owns the POST /copy route itself and has no per-route
+	// slot for the audit label, so it is attached through a group. An empty
+	// relative path leaves the registered route path unchanged.
+	copy.RegisterRoutes(api.Group("", audit.Describe(copy.AuditCopyAction)), copyService)
+	privacy.RegisterRoutes(api, privacyService)
+	coursePhaseDeletion.RegisterRoutes(coursePhaseApi, coursePhaseDeletionService)
+	return nil
 }

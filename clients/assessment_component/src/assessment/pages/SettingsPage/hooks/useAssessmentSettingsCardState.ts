@@ -22,6 +22,8 @@ interface AssessmentVisibilityModel {
   setActionItemsVisible: (checked: boolean) => void
   evaluationResultsVisible: boolean
   setEvaluationResultsVisible: (checked: boolean) => void
+  independentAssessmentEnabled: boolean
+  setIndependentAssessmentEnabled: (checked: boolean) => void
 }
 
 interface UseAssessmentSettingsCardStateResult {
@@ -32,6 +34,7 @@ interface UseAssessmentSettingsCardStateResult {
 
 export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardStateResult => {
   const [error, setError] = useState<string | undefined>(undefined)
+  const [assessmentEnabled, setAssessmentEnabled] = useState<boolean>(true)
   const [assessmentSchemaId, setAssessmentSchemaId] = useState<string>('')
   const [start, setStart] = useState<Date | undefined>(undefined)
   const [deadline, setDeadline] = useState<Date | undefined>(undefined)
@@ -39,10 +42,12 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
   const [gradeSuggestionVisible, setGradeSuggestionVisible] = useState<boolean>(true)
   const [actionItemsVisible, setActionItemsVisible] = useState<boolean>(true)
   const [gradingSheetVisible, setGradingSheetVisible] = useState<boolean>(false)
+  const [independentAssessmentEnabled, setIndependentAssessmentEnabled] = useState<boolean>(false)
   const { data: originalConfig } = useGetCoursePhaseConfig()
 
   useEffect(() => {
     if (originalConfig) {
+      setAssessmentEnabled(originalConfig.assessmentEnabled ?? true)
       setAssessmentSchemaId(originalConfig.assessmentSchemaID || '')
       setStart(originalConfig.start ? new Date(originalConfig.start) : undefined)
       setDeadline(originalConfig.deadline ? new Date(originalConfig.deadline) : undefined)
@@ -50,9 +55,11 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
       setGradeSuggestionVisible(originalConfig.gradeSuggestionVisible ?? true)
       setActionItemsVisible(originalConfig.actionItemsVisible ?? true)
       setGradingSheetVisible(originalConfig.gradingSheetVisible ?? false)
+      setIndependentAssessmentEnabled(originalConfig.independentAssessmentEnabled ?? false)
       return
     }
 
+    setAssessmentEnabled(true)
     setAssessmentSchemaId('')
     setStart(undefined)
     setDeadline(undefined)
@@ -60,6 +67,7 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
     setGradeSuggestionVisible(true)
     setActionItemsVisible(true)
     setGradingSheetVisible(false)
+    setIndependentAssessmentEnabled(false)
   }, [originalConfig])
 
   const configMutation = useCreateOrUpdateCoursePhaseConfig({
@@ -74,6 +82,7 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
     () =>
       hasAssessmentCardChanges(
         {
+          assessmentEnabled,
           assessmentSchemaId,
           start,
           deadline,
@@ -81,16 +90,19 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
           gradeSuggestionVisible,
           actionItemsVisible,
           gradingSheetVisible,
+          independentAssessmentEnabled,
         },
         originalConfig,
       ),
     [
       actionItemsVisible,
+      assessmentEnabled,
       assessmentSchemaId,
       deadline,
       evaluationResultsVisible,
       gradeSuggestionVisible,
       gradingSheetVisible,
+      independentAssessmentEnabled,
       originalConfig,
       start,
     ],
@@ -98,7 +110,8 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
 
   const assessmentCard: AssessmentCardModel = {
     assessmentType: AssessmentType.ASSESSMENT,
-    enabled: true,
+    enabled: assessmentEnabled,
+    onEnabledChange: setAssessmentEnabled,
     schemaId: assessmentSchemaId,
     onSchemaIdChange: setAssessmentSchemaId,
     startDate: start,
@@ -121,6 +134,7 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
 
       configMutation.mutate({
         ...baseRequest,
+        assessmentEnabled,
         assessmentSchemaId,
         start,
         deadline,
@@ -128,11 +142,11 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
         gradeSuggestionVisible,
         actionItemsVisible,
         gradingSheetVisible,
+        independentAssessmentEnabled,
       })
     },
-    canSave: Boolean(assessmentSchemaId && baseRequest),
+    canSave: (!assessmentEnabled || Boolean(assessmentSchemaId)) && Boolean(baseRequest),
     onCreateSchemaError: setError,
-    showToggle: false,
   }
 
   return {
@@ -147,6 +161,8 @@ export const useAssessmentSettingsCardState = (): UseAssessmentSettingsCardState
       setActionItemsVisible,
       evaluationResultsVisible,
       setEvaluationResultsVisible,
+      independentAssessmentEnabled,
+      setIndependentAssessmentEnabled,
     },
   }
 }

@@ -7,27 +7,29 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/audit"
+	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationCompletion/evaluationCompletionDTO"
-	"github.com/prompt-edu/prompt/servers/assessment/utils"
-	log "github.com/sirupsen/logrus"
+	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
 )
 
-// setupEvaluationCompletionRouter sets up evaluation completion endpoints.
+// RegisterRoutes sets up evaluation completion endpoints.
 // @Summary Evaluation Completion Endpoints
 // @Description Manage evaluation completion for students.
 // @Tags evaluation_completions
 // @Security BearerAuth
-func setupEvaluationCompletionRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(routerGroup *gin.RouterGroup, service *EvaluationCompletionService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	evaluationRouter := routerGroup.Group("/evaluation/completed")
 
-	evaluationRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), listEvaluationCompletionsByCoursePhase)
+	evaluationRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.Resolve(), service.listEvaluationCompletionsByCoursePhase)
 
-	evaluationRouter.POST("/my-completion", authMiddleware(promptSDK.CourseStudent), createOrUpdateMyEvaluationCompletion)
-	evaluationRouter.PUT("/my-completion", authMiddleware(promptSDK.CourseStudent), createOrUpdateMyEvaluationCompletion)
-	evaluationRouter.POST("/my-completion/mark-complete", authMiddleware(promptSDK.CourseStudent), markMyEvaluationAsCompleted)
-	evaluationRouter.PUT("/my-completion/unmark", authMiddleware(promptSDK.CourseStudent), unmarkMyEvaluationAsCompleted)
-	evaluationRouter.GET("/my-completions", authMiddleware(promptSDK.CourseStudent), getMyEvaluationCompletions)
+	evaluationRouter.POST("/my-completion", audit.Describe("Saved own evaluation completion"), authMiddleware(promptSDK.CourseStudent), service.createOrUpdateMyEvaluationCompletion)
+	evaluationRouter.PUT("/my-completion", audit.Describe("Saved own evaluation completion"), authMiddleware(promptSDK.CourseStudent), service.createOrUpdateMyEvaluationCompletion)
+	evaluationRouter.POST("/my-completion/mark-complete", audit.Describe("Marked own evaluation as completed"), authMiddleware(promptSDK.CourseStudent), service.markMyEvaluationAsCompleted)
+	evaluationRouter.PUT("/my-completion/unmark", audit.Describe("Unmarked own evaluation completion"), authMiddleware(promptSDK.CourseStudent), service.unmarkMyEvaluationAsCompleted)
+	evaluationRouter.GET("/my-completions", authMiddleware(promptSDK.CourseStudent), service.getMyEvaluationCompletions)
 
 }
 
@@ -41,18 +43,20 @@ func setupEvaluationCompletionRouter(routerGroup *gin.RouterGroup, authMiddlewar
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/completed [get]
-func listEvaluationCompletionsByCoursePhase(c *gin.Context) {
+func (s *EvaluationCompletionService) listEvaluationCompletionsByCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
-	completions, err := ListEvaluationCompletionsByCoursePhase(c, coursePhaseID)
+	completions, err := s.ListEvaluationCompletionsByCoursePhase(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, evaluationCompletionDTO.GetEvaluationCompletionDTOsFromDBModels(completions))
+	c.JSON(http.StatusOK, teamScope.Filter(c, evaluationCompletionDTO.GetEvaluationCompletionDTOsFromDBModels(completions), func(e evaluationCompletionDTO.EvaluationCompletion) uuid.UUID {
+		return e.AuthorCourseParticipationID
+	}))
 }
 
 // createOrUpdateMyEvaluationCompletion godoc
@@ -69,34 +73,38 @@ func listEvaluationCompletionsByCoursePhase(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/completed/my-completion [post]
 // @Router /course_phase/{coursePhaseID}/evaluation/completed/my-completion [put]
-func createOrUpdateMyEvaluationCompletion(c *gin.Context) {
+func (s *EvaluationCompletionService) createOrUpdateMyEvaluationCompletion(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var req evaluationCompletionDTO.EvaluationCompletion
 	if err := c.BindJSON(&req); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 	// The authorized phase is the one in the URL; ignore any client-sent phase.
 	req.CoursePhaseID = coursePhaseID
 
-	statusCode, err := utils.ValidateStudentOwnership(c, req.AuthorCourseParticipationID)
+	statusCode, err := keycloakTokenVerifier.ValidateStudentOwnership(c, req.AuthorCourseParticipationID, "evaluation completions")
 	if err != nil {
-		handleError(c, statusCode, err)
+		sdkUtils.HandleError(c, statusCode, err)
 		return
 	}
 
-	err = CreateOrUpdateEvaluationCompletion(c, req)
+	err = s.CreateOrUpdateEvaluationCompletion(c, c.GetHeader("Authorization"), req)
 	if err != nil {
-		if errors.Is(err, coursePhaseConfig.ErrNotStarted) {
-			handleError(c, http.StatusForbidden, err)
+		if errors.Is(err, coursePhaseConfig.ErrNotStarted) || IsTargetAuthorizationError(err) {
+			sdkUtils.HandleError(c, http.StatusForbidden, err)
 			return
 		}
-		handleError(c, http.StatusInternalServerError, err)
+		if errors.Is(err, ErrEvaluationAlreadyCompleted) {
+			sdkUtils.HandleError(c, http.StatusConflict, err)
+			return
+		}
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Evaluation completion created/updated successfully"})
@@ -115,34 +123,38 @@ func createOrUpdateMyEvaluationCompletion(c *gin.Context) {
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/completed/my-completion/mark-complete [post]
-func markMyEvaluationAsCompleted(c *gin.Context) {
+func (s *EvaluationCompletionService) markMyEvaluationAsCompleted(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var req evaluationCompletionDTO.EvaluationCompletion
 	if err := c.BindJSON(&req); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 	// The authorized phase is the one in the URL; ignore any client-sent phase.
 	req.CoursePhaseID = coursePhaseID
 
-	statusCode, err := utils.ValidateStudentOwnership(c, req.AuthorCourseParticipationID)
+	statusCode, err := keycloakTokenVerifier.ValidateStudentOwnership(c, req.AuthorCourseParticipationID, "evaluation completions")
 	if err != nil {
-		handleError(c, statusCode, err)
+		sdkUtils.HandleError(c, statusCode, err)
 		return
 	}
 
-	err = MarkEvaluationAsCompleted(c, req)
+	err = s.MarkEvaluationAsCompleted(c, c.GetHeader("Authorization"), req)
 	if err != nil {
-		if errors.Is(err, coursePhaseConfig.ErrNotStarted) {
-			handleError(c, http.StatusForbidden, err)
+		if errors.Is(err, coursePhaseConfig.ErrNotStarted) || IsTargetAuthorizationError(err) {
+			sdkUtils.HandleError(c, http.StatusForbidden, err)
 			return
 		}
-		handleError(c, http.StatusInternalServerError, err)
+		if errors.Is(err, ErrEvaluationAlreadyCompleted) {
+			sdkUtils.HandleError(c, http.StatusConflict, err)
+			return
+		}
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Evaluation marked as completed successfully"})
@@ -160,10 +172,10 @@ func markMyEvaluationAsCompleted(c *gin.Context) {
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/completed/my-completion/unmark [put]
-func unmarkMyEvaluationAsCompleted(c *gin.Context) {
+func (s *EvaluationCompletionService) unmarkMyEvaluationAsCompleted(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -173,23 +185,23 @@ func unmarkMyEvaluationAsCompleted(c *gin.Context) {
 		AuthorCourseParticipationID uuid.UUID `json:"authorCourseParticipationID"`
 	}
 	if err := c.BindJSON(&req); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 	// The authorized phase is the one in the URL; ignore any client-sent phase.
 	req.CoursePhaseID = coursePhaseID
 
-	statusCode, err := utils.ValidateStudentOwnership(c, req.AuthorCourseParticipationID)
+	statusCode, err := keycloakTokenVerifier.ValidateStudentOwnership(c, req.AuthorCourseParticipationID, "evaluation completions")
 	if err != nil {
-		handleError(c, statusCode, err)
+		sdkUtils.HandleError(c, statusCode, err)
 		return
 	}
 
-	if err := UnmarkEvaluationAsCompleted(c, req.CourseParticipationID, req.CoursePhaseID, req.AuthorCourseParticipationID); err != nil {
+	if err := s.UnmarkEvaluationAsCompleted(c, req.CourseParticipationID, req.CoursePhaseID, req.AuthorCourseParticipationID); err != nil {
 		if errors.Is(err, coursePhaseConfig.ErrDeadlinePassed) {
-			handleError(c, http.StatusForbidden, err)
+			sdkUtils.HandleError(c, http.StatusForbidden, err)
 		} else {
-			handleError(c, http.StatusInternalServerError, err)
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		}
 		return
 	}
@@ -206,29 +218,24 @@ func unmarkMyEvaluationAsCompleted(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/evaluation/completed/my-completions [get]
-func getMyEvaluationCompletions(c *gin.Context) {
+func (s *EvaluationCompletionService) getMyEvaluationCompletions(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	userCourseParticipationUUID, err := utils.GetUserCourseParticipationID(c)
+	userCourseParticipationUUID, err := keycloakTokenVerifier.GetUserCourseParticipationID(c)
 	if err != nil {
-		handleError(c, utils.GetUserCourseParticipationIDErrorStatus(err), err)
+		sdkUtils.HandleError(c, keycloakTokenVerifier.GetUserCourseParticipationIDErrorStatus(err), err)
 		return
 	}
 
-	evaluationCompletions, err := GetEvaluationCompletionsForAuthorInPhase(c, userCourseParticipationUUID, coursePhaseID)
+	evaluationCompletions, err := s.GetEvaluationCompletionsForAuthorInPhase(c, userCourseParticipationUUID, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	c.JSON(http.StatusOK, evaluationCompletionDTO.GetEvaluationCompletionDTOsFromDBModels(evaluationCompletions))
-}
-
-func handleError(c *gin.Context, statusCode int, err error) {
-	log.Error(err)
-	c.JSON(statusCode, gin.H{"error": err.Error()})
 }

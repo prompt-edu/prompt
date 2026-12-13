@@ -35,7 +35,21 @@ export class CourseSettingsPage {
     const save = this.page.getByRole('button', { name: /save changes/i })
     await expect(save).toBeEnabled()
     await save.click()
-    await expect(this.page.getByText('Successfully Updated Course')).toBeVisible()
+    await expect(this.page.getByText('Successfully Updated Course', { exact: true })).toBeVisible()
+  }
+
+  // The Org card: PROMPT admins pick the course's org, everyone else reads it
+  async setOrg(org: string) {
+    await this.expandCard(/^Org/)
+    await this.page.getByRole('combobox', { name: 'Org of the course' }).click()
+    await this.page.getByRole('option', { name: org, exact: true }).click()
+    await this.page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(this.page.getByText('Org of the course changed').first()).toBeVisible()
+  }
+
+  async expectOrg(org: string) {
+    await this.expandCard(/^Org/)
+    await expect(this.page.locator('main').getByText(org, { exact: true })).toBeVisible()
   }
 
   async deleteCourse() {

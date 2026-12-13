@@ -22,26 +22,20 @@ type CoursePhaseTestSuite struct {
 	suite.Suite
 	ctx                context.Context
 	cleanup            func()
-	coursePhaseService CoursePhaseService
+	coursePhaseService *CoursePhaseService
 }
 
 func (suite *CoursePhaseTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up PostgreSQL container
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/course_phase_test.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/course_phase_test.sql")
 	if err != nil {
 		log.Fatalf("Failed to set up test database: %v", err)
 	}
 
 	suite.cleanup = cleanup
-	suite.coursePhaseService = CoursePhaseService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	resolution.InitResolutionModule("localhost:8080")
-
-	CoursePhaseServiceSingleton = &suite.coursePhaseService
+	suite.coursePhaseService = NewCoursePhaseService(*testDB.Queries, testDB.Conn, resolution.NewResolutionService("localhost:8080"))
 }
 
 func (suite *CoursePhaseTestSuite) TearDownSuite() {
@@ -50,7 +44,7 @@ func (suite *CoursePhaseTestSuite) TearDownSuite() {
 
 func (suite *CoursePhaseTestSuite) TestGetCoursePhaseByID() {
 	id := uuid.MustParse("3d1f3b00-87f3-433b-a713-178c4050411b")
-	coursePhase, err := GetCoursePhaseByID(suite.ctx, id)
+	coursePhase, err := suite.coursePhaseService.GetCoursePhaseByID(suite.ctx, id)
 
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), "Test", coursePhase.Name, "Expected course phase name to match")
@@ -71,17 +65,16 @@ func (suite *CoursePhaseTestSuite) TestUpdateCoursePhase() {
 	assert.NoError(suite.T(), err)
 
 	update := coursePhaseDTO.UpdateCoursePhase{
-		ID:                  id,
 		Name:                pgtype.Text{Valid: true, String: "Updated Phase"},
 		RestrictedData:      restrictedData,
 		StudentReadableData: studentData,
 	}
 
-	err = UpdateCoursePhase(suite.ctx, update)
+	err = suite.coursePhaseService.UpdateCoursePhase(suite.ctx, id, update)
 	assert.NoError(suite.T(), err)
 
 	// Verify update
-	updatedCoursePhase, err := GetCoursePhaseByID(suite.ctx, id)
+	updatedCoursePhase, err := suite.coursePhaseService.GetCoursePhaseByID(suite.ctx, id)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), "Updated Phase", updatedCoursePhase.Name, "Expected updated course phase name to match")
 	assert.False(suite.T(), updatedCoursePhase.IsInitialPhase, "Expected updated course phase to be an initial phase")
@@ -102,17 +95,16 @@ func (suite *CoursePhaseTestSuite) TestUpdateCoursePhaseWithMetaDataOverride() {
 	assert.NoError(suite.T(), err)
 
 	update := coursePhaseDTO.UpdateCoursePhase{
-		ID:                  id,
 		Name:                pgtype.Text{Valid: true, String: "Updated Phase"},
 		RestrictedData:      data,
 		StudentReadableData: studentData,
 	}
 
-	err = UpdateCoursePhase(suite.ctx, update)
+	err = suite.coursePhaseService.UpdateCoursePhase(suite.ctx, id, update)
 	assert.NoError(suite.T(), err)
 
 	// Verify update
-	updatedCoursePhase, err := GetCoursePhaseByID(suite.ctx, id)
+	updatedCoursePhase, err := suite.coursePhaseService.GetCoursePhaseByID(suite.ctx, id)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), "Updated Phase", updatedCoursePhase.Name, "Expected updated course phase name to match")
 	assert.Equal(suite.T(), meta.MetaData{"test-key": "test-value-new", "updated_key": "updated_value"}, updatedCoursePhase.RestrictedData, "Expected metadata to match updated data including the old data")
@@ -131,7 +123,6 @@ func (suite *CoursePhaseTestSuite) TestCreateCoursePhase() {
 	assert.NoError(suite.T(), err)
 
 	newCoursePhase := coursePhaseDTO.CreateCoursePhase{
-		CourseID:            uuid.MustParse("3f42d322-e5bf-4faa-b576-51f2cab14c2e"),
 		Name:                "New Phase",
 		IsInitialPhase:      false,
 		RestrictedData:      data,
@@ -139,11 +130,11 @@ func (suite *CoursePhaseTestSuite) TestCreateCoursePhase() {
 		CoursePhaseTypeID:   uuid.MustParse("7dc1c4e8-4255-4874-80a0-0c12b958744c"),
 	}
 
-	createdCoursePhase, err := CreateCoursePhase(suite.ctx, newCoursePhase)
+	createdCoursePhase, err := suite.coursePhaseService.CreateCoursePhase(suite.ctx, uuid.MustParse("3f42d322-e5bf-4faa-b576-51f2cab14c2e"), newCoursePhase)
 	assert.NoError(suite.T(), err)
 
 	// Verify creation
-	fetchedCoursePhase, err := GetCoursePhaseByID(suite.ctx, createdCoursePhase.ID)
+	fetchedCoursePhase, err := suite.coursePhaseService.GetCoursePhaseByID(suite.ctx, createdCoursePhase.ID)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), "New Phase", fetchedCoursePhase.Name, "Expected course phase name to match")
 	assert.False(suite.T(), fetchedCoursePhase.IsInitialPhase, "Expected course phase to not be an initial phase")
@@ -157,7 +148,7 @@ func (suite *CoursePhaseTestSuite) TestGetPrevPhaseDataByCoursePhaseID() {
 	predecessorPhaseID := uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 
 	// Call the function under test.
-	prevData, err := GetPrevPhaseDataByCoursePhaseID(suite.ctx, targetPhaseID)
+	prevData, err := suite.coursePhaseService.GetPrevPhaseDataByCoursePhaseID(suite.ctx, targetPhaseID)
 	suite.NoError(err)
 
 	// Verify that the core data (from the provided output DTO with endpoint 'core') is merged correctly.

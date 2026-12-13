@@ -31,19 +31,19 @@ func (suite *TimeframeRouterTestSuite) SetupSuite() {
 	gin.SetMode(gin.TestMode)
 	suite.ctx = context.Background()
 
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/base.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/base.sql")
 	require.NoError(suite.T(), err)
 	suite.testDB = testDB
 	suite.cleanup = cleanup
 
-	TimeframeServiceSingleton = NewTimeframeService(*testDB.Queries, testDB.Conn)
+	timeframeService := NewTimeframeService(*testDB.Queries)
 
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
 	authMiddleware := func(allowedRoles ...string) gin.HandlerFunc {
 		return sdkTestUtils.DefaultMockAuthMiddleware()
 	}
-	setupTimeframeRouter(api, authMiddleware)
+	RegisterRoutes(api, timeframeService, authMiddleware)
 }
 
 func (suite *TimeframeRouterTestSuite) TearDownSuite() {

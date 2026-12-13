@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -19,24 +20,20 @@ type ServiceTestSuite struct {
 	suite.Suite
 	ctx            context.Context
 	cleanup        func()
-	studentService StudentService
+	studentService *StudentService
 }
 
 func (suite *ServiceTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up PostgreSQL container
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/student_test.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/student_test.sql")
 	if err != nil {
 		log.Fatalf("Failed to set up test database: %v", err)
 	}
 
 	suite.cleanup = cleanup
-	suite.studentService = StudentService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	StudentServiceSingleton = &suite.studentService
+	suite.studentService = NewStudentService(*testDB.Queries)
 }
 
 func (suite *ServiceTestSuite) TearDownSuite() {
@@ -44,7 +41,7 @@ func (suite *ServiceTestSuite) TearDownSuite() {
 }
 
 func (suite *ServiceTestSuite) TestGetAllStudents() {
-	students, err := GetAllStudents(suite.ctx)
+	students, err := suite.studentService.GetAllStudents(suite.ctx)
 	assert.NoError(suite.T(), err)
 	assert.Greater(suite.T(), len(students), 0, "Expected at least one student in the initial data")
 }
@@ -52,7 +49,7 @@ func (suite *ServiceTestSuite) TestGetAllStudents() {
 func (suite *ServiceTestSuite) TestGetStudentByID() {
 	expectedID, _ := uuid.Parse("3a774200-39a7-4656-bafb-92b7210a93c1")
 
-	student, err := GetStudentByID(suite.ctx, expectedID)
+	student, err := suite.studentService.GetStudentByID(suite.ctx, expectedID)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), expectedID, student.ID, "Student ID should match the expected ID")
 }
@@ -72,7 +69,7 @@ func (suite *ServiceTestSuite) TestCreateStudent() {
 		StudyDegree:          "bachelor",
 	}
 
-	createdStudent, err := CreateStudent(suite.ctx, nil, newStudent)
+	createdStudent, err := suite.studentService.CreateStudent(suite.ctx, nil, newStudent)
 	assert.NoError(suite.T(), err)
 	assert.NotEqual(suite.T(), uuid.Nil, createdStudent.ID, "Created student should have a valid ID")
 	assert.Equal(suite.T(), newStudent.FirstName, createdStudent.FirstName, "First name should match")
@@ -88,7 +85,7 @@ func (suite *ServiceTestSuite) TestCreateStudent() {
 	assert.Equal(suite.T(), newStudent.StudyDegree, createdStudent.StudyDegree, "StudyDegree should match")
 
 	// Verify it exists in the database
-	fetchedStudent, err := GetStudentByID(suite.ctx, createdStudent.ID)
+	fetchedStudent, err := suite.studentService.GetStudentByID(suite.ctx, createdStudent.ID)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), createdStudent.ID, fetchedStudent.ID, "Fetched student ID should match created student ID")
 	assert.Equal(suite.T(), createdStudent.FirstName, fetchedStudent.FirstName, "Fetched student First name should match created student First name")
@@ -106,4 +103,74 @@ func (suite *ServiceTestSuite) TestCreateStudent() {
 
 func TestServiceTestSuite(t *testing.T) {
 	suite.Run(t, new(ServiceTestSuite))
+}
+
+func TestFilterEnrollmentsToAccessibleCourses(t *testing.T) {
+	orgID, otherOrgID := uuid.New(), uuid.New()
+	enrollments := studentDTO.StudentEnrollmentsDTO{
+		Courses: []studentDTO.CourseEnrollmentDTO{
+			{SemesterTag: "ss25", Name: "ios", OrgID: &orgID},
+			{SemesterTag: "ws24", Name: "android"},
+		},
+	}
+
+	tests := []struct {
+		name          string
+		userRoles     map[string]bool
+		adminOrgIDs   []uuid.UUID
+		expectedNames []string
+	}{
+		{
+			name:          "prompt admin sees all courses",
+			userRoles:     map[string]bool{permissionValidation.PromptAdmin: true},
+			expectedNames: []string{"ios", "android"},
+		},
+		{
+			name:          "prompt lecturer sees all courses",
+			userRoles:     map[string]bool{permissionValidation.PromptLecturer: true},
+			expectedNames: []string{"ios", "android"},
+		},
+		{
+			name:          "course lecturer sees only their course",
+			userRoles:     map[string]bool{"ss25-ios-" + permissionValidation.CourseLecturer: true},
+			expectedNames: []string{"ios"},
+		},
+		{
+			name:          "course editor sees only their course",
+			userRoles:     map[string]bool{"ws24-android-" + permissionValidation.CourseEditor: true},
+			expectedNames: []string{"android"},
+		},
+		{
+			name:          "org admin sees the courses of their org",
+			adminOrgIDs:   []uuid.UUID{orgID},
+			expectedNames: []string{"ios"},
+		},
+		{
+			name:          "admin of another org sees nothing",
+			adminOrgIDs:   []uuid.UUID{otherOrgID},
+			expectedNames: []string{},
+		},
+		{
+			name:          "course student role grants no access",
+			userRoles:     map[string]bool{"ss25-ios-" + permissionValidation.CourseStudent: true},
+			expectedNames: []string{},
+		},
+		{
+			name:          "no relevant roles sees nothing",
+			userRoles:     map[string]bool{},
+			expectedNames: []string{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			filtered := FilterEnrollmentsToAccessibleCourses(enrollments, tc.userRoles, tc.adminOrgIDs)
+
+			actualNames := make([]string, 0, len(filtered.Courses))
+			for _, course := range filtered.Courses {
+				actualNames = append(actualNames, course.Name)
+			}
+			assert.ElementsMatch(t, tc.expectedNames, actualNames)
+		})
+	}
 }

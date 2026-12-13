@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/assessmentCompletion"
@@ -15,12 +16,27 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-type CategoryAssessmentService struct {
-	queries db.Queries
-	conn    *pgxpool.Pool
+type assessmentCompletionProvider interface {
+	CheckAssessmentIsEditable(ctx context.Context, qtx *db.Queries, courseParticipationID, coursePhaseID uuid.UUID) error
 }
 
-var CategoryAssessmentServiceSingleton *CategoryAssessmentService
+type CategoryAssessmentService struct {
+	queries              db.Queries
+	conn                 *pgxpool.Pool
+	assessmentCompletion assessmentCompletionProvider
+	checkParticipant     coursePhaseConfig.ParticipantChecker
+}
+
+func NewCategoryAssessmentService(queries db.Queries, conn *pgxpool.Pool, assessmentCompletion assessmentCompletionProvider, checkParticipant coursePhaseConfig.ParticipantChecker) *CategoryAssessmentService {
+	return &CategoryAssessmentService{
+		queries:              queries,
+		conn:                 conn,
+		assessmentCompletion: assessmentCompletion,
+		checkParticipant:     checkParticipant,
+	}
+}
+
+var ErrCategoryNotInPhase = errors.New("category does not belong to this course phase's assessment schema")
 
 // ErrNotEditable is returned when the assessment is not editable yet, past
 // the deadline, or already finalized. The router maps this to 403.
@@ -38,22 +54,31 @@ func wrapEditabilityError(err error) error {
 	return err
 }
 
-func CreateOrUpdateCategoryAssessment(ctx context.Context, req categoryAssessmentDTO.CreateOrUpdateCategoryAssessmentRequest) error {
-	tx, err := CategoryAssessmentServiceSingleton.conn.Begin(ctx)
+func (s *CategoryAssessmentService) CreateOrUpdateCategoryAssessment(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, req categoryAssessmentDTO.CreateOrUpdateCategoryAssessmentRequest) error {
+	if err := s.checkParticipant(ctx, authHeader, coursePhaseID, req.CourseParticipationID); err != nil {
+		return err
+	}
+
+	tx, err := s.conn.Begin(ctx)
 	if err != nil {
+		log.Error("could not begin category assessment transaction: ", err)
 		return err
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
-	qtx := CategoryAssessmentServiceSingleton.queries.WithTx(tx)
+	qtx := s.queries.WithTx(tx)
 
-	if err := wrapEditabilityError(assessmentCompletion.CheckAssessmentIsEditable(ctx, qtx, req.CourseParticipationID, req.CoursePhaseID)); err != nil {
+	if err := wrapEditabilityError(s.assessmentCompletion.CheckAssessmentIsEditable(ctx, qtx, req.CourseParticipationID, coursePhaseID)); err != nil {
+		return err
+	}
+
+	if err := checkCategoryInPhaseSchema(ctx, qtx, req.CategoryID, coursePhaseID); err != nil {
 		return err
 	}
 
 	if err := qtx.CreateOrUpdateCategoryAssessment(ctx, db.CreateOrUpdateCategoryAssessmentParams{
 		CategoryID:            req.CategoryID,
-		CoursePhaseID:         req.CoursePhaseID,
+		CoursePhaseID:         coursePhaseID,
 		CourseParticipationID: req.CourseParticipationID,
 		Comment:               req.Comment,
 		Author:                req.Author,
@@ -70,8 +95,29 @@ func CreateOrUpdateCategoryAssessment(ctx context.Context, req categoryAssessmen
 	return nil
 }
 
-func ListCategoryAssessmentsByStudentInPhase(ctx context.Context, courseParticipationID, coursePhaseID uuid.UUID) ([]db.CategoryAssessment, error) {
-	items, err := CategoryAssessmentServiceSingleton.queries.ListCategoryAssessmentsByStudentInPhase(ctx, db.ListCategoryAssessmentsByStudentInPhaseParams{
+func checkCategoryInPhaseSchema(ctx context.Context, qtx *db.Queries, categoryID, coursePhaseID uuid.UUID) error {
+	category, err := qtx.GetCategory(ctx, categoryID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrCategoryNotInPhase
+	}
+	if err != nil {
+		log.Error("could not get category: ", err)
+		return errors.New("could not get category")
+	}
+
+	config, err := qtx.GetCoursePhaseConfig(ctx, coursePhaseID)
+	if err != nil {
+		log.Error("could not get course phase config: ", err)
+		return errors.New("could not get course phase config")
+	}
+	if category.AssessmentSchemaID != config.AssessmentSchemaID {
+		return ErrCategoryNotInPhase
+	}
+	return nil
+}
+
+func (s *CategoryAssessmentService) ListCategoryAssessmentsByStudentInPhase(ctx context.Context, courseParticipationID, coursePhaseID uuid.UUID) ([]db.CategoryAssessment, error) {
+	items, err := s.queries.ListCategoryAssessmentsByStudentInPhase(ctx, db.ListCategoryAssessmentsByStudentInPhaseParams{
 		CourseParticipationID: courseParticipationID,
 		CoursePhaseID:         coursePhaseID,
 	})

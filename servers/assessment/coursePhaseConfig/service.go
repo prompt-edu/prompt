@@ -4,12 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
+	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
+	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	log "github.com/sirupsen/logrus"
@@ -18,27 +22,45 @@ import (
 var ErrNotStarted = errors.New("assessment has not started yet")
 var ErrDeadlinePassed = errors.New("deadline has passed")
 var ErrCannotChangeSchemaWithData = errors.New("cannot change assessment schema when assessment or evaluation data exists")
+var ErrAssessmentDisabled = errors.New("assessment is disabled for this course phase")
+var ErrIndependentAssessmentDisabled = errors.New("independent assessment is disabled for this course phase")
+var ErrCannotDisableAssessmentWithData = errors.New("cannot disable assessment while assessment data exists")
+
+type schemaProvider interface {
+	CheckPhaseHasAssessmentData(ctx context.Context, phaseID uuid.UUID, schemaID uuid.UUID) (bool, error)
+	CheckSchemaAccessibleForCoursePhase(ctx context.Context, coursePhaseID uuid.UUID, schemaID uuid.UUID) (bool, error)
+}
+
+type reminderRecipientsResolver func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, evaluationType assessmentType.AssessmentType) (coursePhaseConfigDTO.EvaluationReminderRecipients, error)
+
+type reminderSender func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, evaluationType assessmentType.AssessmentType) (coursePhaseConfigDTO.EvaluationReminderSendReport, error)
 
 type CoursePhaseConfigService struct {
 	queries db.Queries
 	conn    *pgxpool.Pool
+	schemas schemaProvider
+
+	getEvaluationReminderRecipients     reminderRecipientsResolver
+	sendEvaluationReminderManualTrigger reminderSender
 }
 
-var CoursePhaseConfigSingleton *CoursePhaseConfigService
-
-func NewCoursePhaseConfigService(queries db.Queries, conn *pgxpool.Pool) *CoursePhaseConfigService {
-	return &CoursePhaseConfigService{
+func NewCoursePhaseConfigService(queries db.Queries, conn *pgxpool.Pool, schemas schemaProvider) *CoursePhaseConfigService {
+	service := &CoursePhaseConfigService{
 		queries: queries,
 		conn:    conn,
+		schemas: schemas,
 	}
+	service.getEvaluationReminderRecipients = service.GetEvaluationReminderRecipients
+	service.sendEvaluationReminderManualTrigger = service.SendEvaluationReminderManualTrigger
+	return service
 }
 
-func validateSchemaChange(ctx context.Context, coursePhaseID, oldSchemaID, newSchemaID uuid.UUID, schemaType string) error {
+func (s *CoursePhaseConfigService) validateSchemaChange(ctx context.Context, coursePhaseID, oldSchemaID, newSchemaID uuid.UUID, schemaType string) error {
 	if oldSchemaID == newSchemaID {
 		return nil // No change, no validation needed
 	}
 
-	hasData, err := assessmentSchemas.CheckPhaseHasAssessmentData(ctx, coursePhaseID, oldSchemaID)
+	hasData, err := s.schemas.CheckPhaseHasAssessmentData(ctx, coursePhaseID, oldSchemaID)
 	if err != nil {
 		return err
 	}
@@ -56,12 +78,12 @@ func validateSchemaChange(ctx context.Context, coursePhaseID, oldSchemaID, newSc
 	return nil
 }
 
-func validateSchemaAccessibility(ctx context.Context, coursePhaseID, schemaID uuid.UUID) error {
+func (s *CoursePhaseConfigService) validateSchemaAccessibility(ctx context.Context, coursePhaseID, schemaID uuid.UUID) error {
 	if schemaID == uuid.Nil {
 		return nil
 	}
 
-	isAccessible, err := assessmentSchemas.CheckSchemaAccessibleForCoursePhase(ctx, coursePhaseID, schemaID)
+	isAccessible, err := s.schemas.CheckSchemaAccessibleForCoursePhase(ctx, coursePhaseID, schemaID)
 	if err != nil {
 		return err
 	}
@@ -72,16 +94,17 @@ func validateSchemaAccessibility(ctx context.Context, coursePhaseID, schemaID uu
 	return nil
 }
 
-func GetCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID) (coursePhaseConfigDTO.CoursePhaseConfig, error) {
-	config, err := CoursePhaseConfigSingleton.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
+func (s *CoursePhaseConfigService) GetCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID) (coursePhaseConfigDTO.CoursePhaseConfig, error) {
+	config, err := s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil && errors.Is(err, sql.ErrNoRows) {
-		tx, err := CoursePhaseConfigSingleton.conn.Begin(ctx)
+		tx, err := s.conn.Begin(ctx)
 		if err != nil {
+			log.WithError(err).Error("Failed to begin transaction for course phase config creation")
 			return coursePhaseConfigDTO.CoursePhaseConfig{}, err
 		}
 		defer promptSDK.DeferDBRollback(tx, ctx)
 
-		qtx := CoursePhaseConfigSingleton.queries.WithTx(tx)
+		qtx := s.queries.WithTx(tx)
 
 		err = qtx.CreateDefaultCoursePhaseConfig(ctx, coursePhaseID)
 		if err != nil {
@@ -95,7 +118,7 @@ func GetCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID) (courseP
 			return coursePhaseConfigDTO.CoursePhaseConfig{}, err
 		}
 
-		config, err = CoursePhaseConfigSingleton.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
+		config, err = s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
 		if err != nil {
 			log.Error("could not get course phase config after creating defaults: ", err)
 			return coursePhaseConfigDTO.CoursePhaseConfig{}, errors.New("could not get course phase config")
@@ -108,15 +131,39 @@ func GetCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID) (courseP
 	return coursePhaseConfigDTO.MapDBCoursePhaseConfigToDTOCoursePhaseConfig(config), nil
 }
 
-func CreateOrUpdateCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID, req coursePhaseConfigDTO.CreateOrUpdateCoursePhaseConfigRequest) error {
-	existingConfig, err := CoursePhaseConfigSingleton.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
+// GetStoredCoursePhaseConfig is the read-only counterpart of GetCoursePhaseConfig: it never creates
+// a row, so read paths stay reads. An unconfigured phase falls back to the boolean column defaults;
+// the timestamps stay zero because no row exists to supply them.
+func (s *CoursePhaseConfigService) GetStoredCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID) (coursePhaseConfigDTO.CoursePhaseConfig, error) {
+	config, err := s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return coursePhaseConfigDTO.CoursePhaseConfig{
+			CoursePhaseID:            coursePhaseID,
+			AssessmentEnabled:        true,
+			EvaluationResultsVisible: true,
+			GradeSuggestionVisible:   true,
+			ActionItemsVisible:       true,
+		}, nil
+	}
+	if err != nil {
+		log.Error("could not get course phase config: ", err)
+		return coursePhaseConfigDTO.CoursePhaseConfig{}, errors.New("could not get course phase config")
+	}
+
+	return coursePhaseConfigDTO.MapDBCoursePhaseConfigToDTOCoursePhaseConfig(config), nil
+}
+
+func (s *CoursePhaseConfigService) CreateOrUpdateCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID, req coursePhaseConfigDTO.CreateOrUpdateCoursePhaseConfigRequest) error {
+	existingConfig, err := s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.WithError(err).Error("Failed to get existing course phase config")
 		return err
 	}
 
+	configExists := err == nil
+
 	// If config exists, validate schema changes
-	if err == nil {
+	if configExists {
 		schemasToValidate := []struct {
 			old, new   uuid.UUID
 			schemaType string
@@ -128,7 +175,7 @@ func CreateOrUpdateCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUI
 		}
 
 		for _, schema := range schemasToValidate {
-			if err := validateSchemaChange(ctx, coursePhaseID, schema.old, schema.new, schema.schemaType); err != nil {
+			if err := s.validateSchemaChange(ctx, coursePhaseID, schema.old, schema.new, schema.schemaType); err != nil {
 				return err
 			}
 		}
@@ -141,18 +188,18 @@ func CreateOrUpdateCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUI
 		req.TutorEvaluationSchema,
 	}
 	for _, schemaID := range schemaIDsToValidate {
-		if err := validateSchemaAccessibility(ctx, coursePhaseID, schemaID); err != nil {
+		if err := s.validateSchemaAccessibility(ctx, coursePhaseID, schemaID); err != nil {
 			return err
 		}
 	}
 
-	tx, err := CoursePhaseConfigSingleton.conn.Begin(ctx)
+	tx, err := s.conn.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
-	qtx := CoursePhaseConfigSingleton.queries.WithTx(tx)
+	qtx := s.queries.WithTx(tx)
 
 	gradeSuggestionVisible := pgtype.Bool{}
 	if req.GradeSuggestionVisible != nil {
@@ -171,33 +218,55 @@ func CreateOrUpdateCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUI
 
 	// Preserve existing ResultsReleased value on update, default to false for new creates
 	resultsReleased := pgtype.Bool{Bool: false, Valid: true}
-	if err == nil {
-		// Config exists - preserve the existing ResultsReleased value
+	if configExists {
 		resultsReleased = pgtype.Bool{Bool: existingConfig.ResultsReleased, Valid: true}
 	}
 
+	// An omitted AssessmentEnabled must never flip the phase's mode
+	assessmentEnabled := true
+	if configExists {
+		assessmentEnabled = existingConfig.AssessmentEnabled
+	}
+	if req.AssessmentEnabled != nil {
+		assessmentEnabled = *req.AssessmentEnabled
+	}
+
+	independentAssessmentEnabled := existingConfig.IndependentAssessmentEnabled
+	if req.IndependentAssessmentEnabled != nil {
+		independentAssessmentEnabled = *req.IndependentAssessmentEnabled
+	}
+
+	tutorDisplayName := existingConfig.TutorDisplayName
+	if req.TutorDisplayName != nil {
+		trimmed := strings.TrimSpace(*req.TutorDisplayName)
+		tutorDisplayName = pgtype.Text{String: trimmed, Valid: trimmed != ""}
+	}
+
 	params := db.CreateOrUpdateCoursePhaseConfigParams{
-		AssessmentSchemaID:       req.AssessmentSchemaID,
-		CoursePhaseID:            coursePhaseID,
-		Start:                    pgtype.Timestamptz{Time: req.Start, Valid: !req.Start.IsZero()},
-		Deadline:                 pgtype.Timestamptz{Time: req.Deadline, Valid: !req.Deadline.IsZero()},
-		SelfEvaluationEnabled:    req.SelfEvaluationEnabled,
-		SelfEvaluationSchema:     req.SelfEvaluationSchema,
-		SelfEvaluationStart:      pgtype.Timestamptz{Time: req.SelfEvaluationStart, Valid: !req.SelfEvaluationStart.IsZero()},
-		SelfEvaluationDeadline:   pgtype.Timestamptz{Time: req.SelfEvaluationDeadline, Valid: !req.SelfEvaluationDeadline.IsZero()},
-		PeerEvaluationEnabled:    req.PeerEvaluationEnabled,
-		PeerEvaluationSchema:     req.PeerEvaluationSchema,
-		PeerEvaluationStart:      pgtype.Timestamptz{Time: req.PeerEvaluationStart, Valid: !req.PeerEvaluationStart.IsZero()},
-		PeerEvaluationDeadline:   pgtype.Timestamptz{Time: req.PeerEvaluationDeadline, Valid: !req.PeerEvaluationDeadline.IsZero()},
-		TutorEvaluationEnabled:   req.TutorEvaluationEnabled,
-		TutorEvaluationSchema:    req.TutorEvaluationSchema,
-		TutorEvaluationStart:     pgtype.Timestamptz{Time: req.TutorEvaluationStart, Valid: !req.TutorEvaluationStart.IsZero()},
-		TutorEvaluationDeadline:  pgtype.Timestamptz{Time: req.TutorEvaluationDeadline, Valid: !req.TutorEvaluationDeadline.IsZero()},
-		EvaluationResultsVisible: req.EvaluationResultsVisible,
-		GradeSuggestionVisible:   gradeSuggestionVisible,
-		ActionItemsVisible:       actionItemsVisible,
-		ResultsReleased:          resultsReleased,
-		GradingSheetVisible:      gradingSheetVisible,
+		AssessmentSchemaID:           req.AssessmentSchemaID,
+		CoursePhaseID:                coursePhaseID,
+		Start:                        pgtype.Timestamptz{Time: req.Start, Valid: !req.Start.IsZero()},
+		Deadline:                     pgtype.Timestamptz{Time: req.Deadline, Valid: !req.Deadline.IsZero()},
+		SelfEvaluationEnabled:        req.SelfEvaluationEnabled,
+		SelfEvaluationSchema:         req.SelfEvaluationSchema,
+		SelfEvaluationStart:          pgtype.Timestamptz{Time: req.SelfEvaluationStart, Valid: !req.SelfEvaluationStart.IsZero()},
+		SelfEvaluationDeadline:       pgtype.Timestamptz{Time: req.SelfEvaluationDeadline, Valid: !req.SelfEvaluationDeadline.IsZero()},
+		PeerEvaluationEnabled:        req.PeerEvaluationEnabled,
+		PeerEvaluationSchema:         req.PeerEvaluationSchema,
+		PeerEvaluationStart:          pgtype.Timestamptz{Time: req.PeerEvaluationStart, Valid: !req.PeerEvaluationStart.IsZero()},
+		PeerEvaluationDeadline:       pgtype.Timestamptz{Time: req.PeerEvaluationDeadline, Valid: !req.PeerEvaluationDeadline.IsZero()},
+		TutorEvaluationEnabled:       req.TutorEvaluationEnabled,
+		TutorEvaluationSchema:        req.TutorEvaluationSchema,
+		TutorEvaluationStart:         pgtype.Timestamptz{Time: req.TutorEvaluationStart, Valid: !req.TutorEvaluationStart.IsZero()},
+		TutorEvaluationDeadline:      pgtype.Timestamptz{Time: req.TutorEvaluationDeadline, Valid: !req.TutorEvaluationDeadline.IsZero()},
+		EvaluationResultsVisible:     req.EvaluationResultsVisible,
+		GradeSuggestionVisible:       gradeSuggestionVisible,
+		ActionItemsVisible:           actionItemsVisible,
+		ResultsReleased:              resultsReleased,
+		GradingSheetVisible:          gradingSheetVisible,
+		AssessmentEnabled:            assessmentEnabled,
+		TutorDisplayName:             tutorDisplayName,
+		IndependentAssessmentEnabled: independentAssessmentEnabled,
 	}
 
 	err = qtx.CreateOrUpdateCoursePhaseConfig(ctx, params)
@@ -206,11 +275,64 @@ func CreateOrUpdateCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUI
 		return err
 	}
 
+	// Checked after the write so the snapshot covers writes that committed while this request was in
+	// flight. This narrows the race, it does not close it: the UPDATE takes no lock on the assessment
+	// tables, so a write committing after the snapshot still lands on a now-disabled phase.
+	if !assessmentEnabled {
+		hasData, err := qtx.PhaseHasAssessmentData(ctx, coursePhaseID)
+		if err != nil {
+			log.WithError(err).Error("Failed to check for existing assessment data")
+			return err
+		}
+		if hasData.Bool {
+			return ErrCannotDisableAssessmentWithData
+		}
+	}
+
 	return tx.Commit(ctx)
 }
 
-func IsAssessmentDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
-	deadlinePassed, err := CoursePhaseConfigSingleton.queries.IsAssessmentDeadlinePassed(ctx, coursePhaseID)
+// RequireAssessmentEnabled rejects assessment writes on evaluation-only phases. Without it, a stale
+// URL can create assessment rows that then lock the phase's schema.
+func (s *CoursePhaseConfigService) RequireAssessmentEnabled() gin.HandlerFunc {
+	return s.requireConfig(func(config coursePhaseConfigDTO.CoursePhaseConfig) bool { return config.AssessmentEnabled }, ErrAssessmentDisabled)
+}
+
+func (s *CoursePhaseConfigService) RequireIndependentAssessmentEnabled() gin.HandlerFunc {
+	return s.requireConfig(func(config coursePhaseConfigDTO.CoursePhaseConfig) bool {
+		return config.IndependentAssessmentEnabled
+	}, ErrIndependentAssessmentDisabled)
+}
+
+func (s *CoursePhaseConfigService) requireConfig(isAllowed func(coursePhaseConfigDTO.CoursePhaseConfig) bool, rejection error) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
+			return
+		}
+
+		// A guard must not lazily create rows, so this reads instead of calling
+		// GetCoursePhaseConfig. An unconfigured phase falls back to the column defaults, leaving the
+		// handler to validate the rest of the request itself.
+		config, err := s.GetStoredCoursePhaseConfig(c, coursePhaseID)
+		if err != nil {
+			log.WithError(err).Error("Failed to get course phase config")
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
+			return
+		}
+
+		if !isAllowed(config) {
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": rejection.Error()})
+			return
+		}
+
+		c.Next()
+	}
+}
+
+func (s *CoursePhaseConfigService) IsAssessmentDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
+	deadlinePassed, err := s.queries.IsAssessmentDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("could not check if assessment deadline has passed: ", err)
 		return false, errors.New("could not check if assessment deadline has passed")
@@ -218,8 +340,8 @@ func IsAssessmentDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (b
 	return deadlinePassed, nil
 }
 
-func IsSelfEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
-	deadlinePassed, err := CoursePhaseConfigSingleton.queries.IsSelfEvaluationDeadlinePassed(ctx, coursePhaseID)
+func (s *CoursePhaseConfigService) IsSelfEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
+	deadlinePassed, err := s.queries.IsSelfEvaluationDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("could not check if self evaluation deadline has passed: ", err)
 		return false, errors.New("could not check if self evaluation deadline has passed")
@@ -227,8 +349,8 @@ func IsSelfEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID
 	return deadlinePassed, nil
 }
 
-func IsPeerEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
-	deadlinePassed, err := CoursePhaseConfigSingleton.queries.IsPeerEvaluationDeadlinePassed(ctx, coursePhaseID)
+func (s *CoursePhaseConfigService) IsPeerEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
+	deadlinePassed, err := s.queries.IsPeerEvaluationDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("could not check if peer evaluation deadline has passed: ", err)
 		return false, errors.New("could not check if peer evaluation deadline has passed")
@@ -236,8 +358,8 @@ func IsPeerEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID
 	return deadlinePassed, nil
 }
 
-func IsTutorEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
-	deadlinePassed, err := CoursePhaseConfigSingleton.queries.IsTutorEvaluationDeadlinePassed(ctx, coursePhaseID)
+func (s *CoursePhaseConfigService) IsTutorEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
+	deadlinePassed, err := s.queries.IsTutorEvaluationDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("could not check if tutor evaluation deadline has passed: ", err)
 		return false, errors.New("could not check if tutor evaluation deadline has passed")
@@ -245,16 +367,16 @@ func IsTutorEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUI
 	return deadlinePassed, nil
 }
 
-func ReleaseResults(ctx context.Context, coursePhaseID uuid.UUID) error {
-	return setResultsReleased(ctx, coursePhaseID, true)
+func (s *CoursePhaseConfigService) ReleaseResults(ctx context.Context, coursePhaseID uuid.UUID) error {
+	return s.setResultsReleased(ctx, coursePhaseID, true)
 }
 
-func UnreleaseResults(ctx context.Context, coursePhaseID uuid.UUID) error {
-	return setResultsReleased(ctx, coursePhaseID, false)
+func (s *CoursePhaseConfigService) UnreleaseResults(ctx context.Context, coursePhaseID uuid.UUID) error {
+	return s.setResultsReleased(ctx, coursePhaseID, false)
 }
 
-func setResultsReleased(ctx context.Context, coursePhaseID uuid.UUID, released bool) error {
-	config, err := CoursePhaseConfigSingleton.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
+func (s *CoursePhaseConfigService) setResultsReleased(ctx context.Context, coursePhaseID uuid.UUID, released bool) error {
+	config, err := s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("Failed to get course phase config")
 		return errors.New("failed to get course phase config")
@@ -268,7 +390,7 @@ func setResultsReleased(ctx context.Context, coursePhaseID uuid.UUID, released b
 		return nil
 	}
 
-	err = CoursePhaseConfigSingleton.queries.UpdateCoursePhaseConfigResultsReleased(
+	err = s.queries.UpdateCoursePhaseConfigResultsReleased(
 		ctx,
 		db.UpdateCoursePhaseConfigResultsReleasedParams{
 			CoursePhaseID:   coursePhaseID,
@@ -287,8 +409,8 @@ func setResultsReleased(ctx context.Context, coursePhaseID uuid.UUID, released b
 	return nil
 }
 
-func UpdateCoursePhaseConfigAssessmentSchema(ctx context.Context, coursePhaseID uuid.UUID, oldSchemaID uuid.UUID, newSchemaID uuid.UUID) error {
-	hasData, err := assessmentSchemas.CheckPhaseHasAssessmentData(ctx, coursePhaseID, oldSchemaID)
+func (s *CoursePhaseConfigService) UpdateCoursePhaseConfigAssessmentSchema(ctx context.Context, coursePhaseID uuid.UUID, oldSchemaID uuid.UUID, newSchemaID uuid.UUID) error {
+	hasData, err := s.schemas.CheckPhaseHasAssessmentData(ctx, coursePhaseID, oldSchemaID)
 	if err != nil {
 		return err
 	}
@@ -301,13 +423,13 @@ func UpdateCoursePhaseConfigAssessmentSchema(ctx context.Context, coursePhaseID 
 		return ErrCannotChangeSchemaWithData
 	}
 
-	tx, err := CoursePhaseConfigSingleton.conn.Begin(ctx)
+	tx, err := s.conn.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
-	qtx := CoursePhaseConfigSingleton.queries.WithTx(tx)
+	qtx := s.queries.WithTx(tx)
 
 	// Get current config to determine which schema field to update
 	config, err := qtx.GetCoursePhaseConfig(ctx, coursePhaseID)

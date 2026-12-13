@@ -21,6 +21,7 @@ Originally developed for the **iPraktikum** at the **Technical University of Mun
 PROMPT supports custom course phases as independently deployable modules:
 
 - 🗓 **Interview Phase** – Schedule and manage student interviews.
+- 🎤 **Presentation Phase** – Schedule presentations, collect materials, and provide structured multi-instructor feedback.
 - 🧑‍🤝‍🧑 **Team Phase** – Allocate students to projects and teams.
 - 📄 **TUM Matching Export** – Export data in TUM-compatible format.
 - 🧩 **Custom Phases** – Easily extend PROMPT with your own logic.
@@ -73,7 +74,7 @@ This section is for **developers and contributors** looking to run PROMPT locall
 
 #### Clients
 
-- Built with **React**, **TypeScript**, and **Webpack Module Federation**
+- Built with **React**, **TypeScript**, and **Module Federation** (rspack)
 - Micro-frontends for each course phase
 - Shared design system using [`shadcn/ui`](https://ui.shadcn.com/)
 
@@ -127,14 +128,17 @@ The `.env` file contains Docker/production configuration. The `.env.dev` file co
 #### 3. Start Database, Keycloak and File Storage
 
 ```bash
-docker compose up -d db keycloak seaweedfs-volume seaweedfs-s3
+# every service database and Keycloak (make db-down stops them again)
+make db
+# object storage
+make s3
 ```
 
 #### 4. Configure Keycloak (first time only)
 
 1. Navigate to [http://localhost:8081](http://localhost:8081)
 2. Login with username `admin` and password `admin`
-3. In the top-left dropdown, select **Create Realm** and upload `keycloakConfig.json`
+3. In the top-left dropdown, select **Create Realm** and upload `keycloakConfig.json`. `make db` already imports it, so this step is only needed for a Keycloak you started yourself. The file contains `${PROMPT_PORT_*:<port>}` placeholders that only the startup import resolves: before uploading it by hand, replace each with its default port (e.g. `${PROMPT_PORT_3000:3000}` with `3000`)
 4. In the new Prompt realm, create a user:
    - Go to **Users** → **Add user**
    - Fill in **all required fields** (these are needed for token claims):
@@ -186,13 +190,22 @@ The `.env` file is not automatically loaded by Go. Use one of these methods:
 
 ```bash
 make clients
-# or manually:
-cd clients && yarn install && yarn run dev
 ```
 
 This launches all micro-frontends simultaneously using Lerna. The app runs at [http://localhost:3000](http://localhost:3000).
 
-To start a specific micro-frontend only, navigate to its subdirectory and run `yarn run dev` there.
+To start a specific micro-frontend only, use its target, for example `make client-core` or `make client-team-allocation` (`make help` lists them all).
+
+#### 7. Seed the Databases (optional)
+
+```bash
+make seed
+```
+
+This loads one fully populated demo course - every phase type, with participants,
+applications, interviews, teams, assessments and certificates - into all eight service
+databases. Run it after the servers have started at least once, since they create the
+schemas. See the [seeding guide](docs/contributor/guide/seeding.md).
 
 ---
 
@@ -259,10 +272,12 @@ cd servers/<service> && go test ./...
 
 # Lint clients
 cd clients && yarn biome check "core"
-
-# Add shadcn/ui component
-cd clients/shared_library && yarn dlx shadcn add <component-name>
 ```
+
+Shared UI components are not kept in this repository. They live in
+[`prompt-edu/prompt-lib`](https://github.com/prompt-edu/prompt-lib) and are consumed here as
+`@tumaet/prompt-ui-components`, so new shadcn/ui primitives are added there and released as a new
+package version.
 
 ### Git Hooks (pre-commit)
 
@@ -295,12 +310,25 @@ hooks for a single commit, use `git commit --no-verify`.
 
 ### Ports Reference
 
-| Service     | Port |
-| ----------- | ---- |
-| Core Client | 3000 |
-| Keycloak    | 8081 |
-| Core Server | 8080 |
-| PostgreSQL  | 5432 |
+| Service                          | Port |
+| -------------------------------- | ---- |
+| Core Client                      | 3000 |
+| Infrastructure Setup Client      | 3012 |
+| Keycloak                         | 8081 |
+| Core Server                      | 8080 |
+| Interview Server                 | 8087 |
+| Team Allocation Server           | 8083 |
+| Self Team Allocation Server      | 8084 |
+| Assessment Server                | 8085 |
+| Example Server                   | 8086 |
+| Certificate Server               | 8088 |
+| Presentation Server              | 8089 |
+| Infrastructure Setup Server      | 8091 |
+| PostgreSQL (core)                | 5432 |
+| PostgreSQL (infrastructure setup)| 5441 |
+| SeaweedFS Master                 | 9333 |
+| SeaweedFS Volume                 | 8888 |
+| SeaweedFS S3 Gateway             | 8333 |
 
 ---
 

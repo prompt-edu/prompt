@@ -9,6 +9,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/config"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/copy"
+	"github.com/prompt-edu/prompt/servers/self_team_allocation/coursePhaseDeletion"
 	db "github.com/prompt-edu/prompt/servers/self_team_allocation/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/privacy"
 	teams "github.com/prompt-edu/prompt/servers/self_team_allocation/team"
@@ -41,6 +42,7 @@ func main() {
 			promptTypes.CapabilityPrivacyDeletion: true,
 			promptTypes.CapabilityPhaseCopy:       true,
 			promptTypes.CapabilityPhaseConfig:     true,
+			promptTypes.CapabilityPhaseDeletion:   true,
 		},
 		RegisterRoutes: registerRoutes,
 	})
@@ -69,6 +71,7 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	allocationService := allocation.NewAllocationService(*query, conn)
 	configService := config.NewConfigService(*query)
 	privacyService := privacy.NewPrivacyService(*query, conn)
+	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn)
 
 	teams.RegisterRoutes(coursePhaseApi, teamsService, assignmentService, promptSDK.AuthenticationMiddleware)
 	timeframe.RegisterRoutes(coursePhaseApi, timeframeService, promptSDK.AuthenticationMiddleware)
@@ -77,5 +80,6 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	privacy.RegisterRoutes(api, privacyService)
 
 	config.RegisterRoutes(coursePhaseApi, configService)
+	coursePhaseDeletion.RegisterRoutes(coursePhaseApi, coursePhaseDeletionService)
 	return nil
 }

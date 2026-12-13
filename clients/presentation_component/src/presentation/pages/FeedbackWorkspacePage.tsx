@@ -612,16 +612,17 @@ const FeedbackWorkspacePage = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className='space-y-4'>
-            {draftCount > 0 ? (
-              <Alert variant='destructive'>
+            {draftCount > 0 && !released ? (
+              <Alert>
                 <AlertTriangle className='h-4 w-4' />
                 <AlertTitle>{draftCount} draft evaluation(s) remain</AlertTitle>
                 <AlertDescription>
-                  Feedback cannot be released while an evaluation is still a draft.
+                  Drafts are not part of the release. They stay hidden from presenters and cannot be
+                  edited until the release is withdrawn.
                 </AlertDescription>
               </Alert>
             ) : null}
-            {draftCount === 0 && submittedCount === 0 ? (
+            {submittedCount === 0 ? (
               <Alert>
                 <AlertDescription>
                   At least one instructor evaluation must be submitted before feedback can be
@@ -641,7 +642,7 @@ const FeedbackWorkspacePage = () => {
                 </Button>
               ) : (
                 <Button
-                  disabled={actionMutation.isPending || draftCount > 0 || submittedCount === 0}
+                  disabled={actionMutation.isPending || submittedCount === 0}
                   onClick={() => setReleaseOpen(true)}
                 >
                   <LockKeyhole className='mr-2 h-4 w-4' />

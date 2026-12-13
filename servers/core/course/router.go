@@ -6,7 +6,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/prompt-edu/prompt-sdk/audit"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
+	"github.com/prompt-edu/prompt/servers/core/coursePhase"
+	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/utils"
 	log "github.com/sirupsen/logrus"
@@ -14,36 +20,50 @@ import (
 
 // Id Middleware for all routes with a course id
 // Role middleware for all without id -> possible additional filtering in subroutes required
-// setupCourseRouter sets up the course endpoints
+// RegisterRoutes mounts the course endpoints on the given router group.
 // @Summary Course Endpoints
 // @Description Endpoints for managing courses and course graphs
 // @Tags courses
 // @Security BearerAuth
-func setupCourseRouter(router *gin.RouterGroup, authMiddleware func() gin.HandlerFunc, permissionRoleMiddleware, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(router *gin.RouterGroup, service *CourseService, authMiddleware func() gin.HandlerFunc, checkCoursePermission permissionValidation.PermissionCheck) {
+	setupCourseRouter(router, service, authMiddleware, permissionValidation.CheckAccessControlByRole, checkAccessControlByIDWrapper(checkCoursePermission))
+}
+
+// initializes the handler func with CheckCoursePermissions
+func checkAccessControlByIDWrapper(check permissionValidation.PermissionCheck) func(allowedRoles ...string) gin.HandlerFunc {
+	return func(allowedRoles ...string) gin.HandlerFunc {
+		return permissionValidation.CheckAccessControlByID(check, "uuid", allowedRoles...)
+	}
+}
+
+func setupCourseRouter(router *gin.RouterGroup, s *CourseService, authMiddleware func() gin.HandlerFunc, permissionRoleMiddleware, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	course := router.Group("/courses", authMiddleware())
-	course.GET("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent), getAllCourses)
-	course.GET("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getCourseByID)
-	course.POST("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), createCourse)
-	course.PUT("/:uuid/phase_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updateCoursePhaseOrder)
-	course.GET("/:uuid/phase_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getCoursePhaseGraph)
-	course.GET("/:uuid/participation_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getParticipationDataGraph)
-	course.PUT("/:uuid/participation_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updateParticipationDataGraph)
-	course.GET("/:uuid/phase_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getPhaseDataGraph)
-	course.PUT("/:uuid/phase_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updatePhaseDataGraph)
+	// The management console loads the list for every user; an Org Admin finds the org's courses in it.
+	course.GET("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent, permissionValidation.OrgAdmin, permissionValidation.OrgMember), s.getAllCourses)
+	course.GET("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getCourseByID)
+	// Org Admins and Members create courses in their org; the handler checks the org.
+	course.POST("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.OrgAdmin, permissionValidation.OrgMember), s.createCourse)
+	course.PUT("/:uuid/phase_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateCoursePhaseOrder)
+	course.GET("/:uuid/phase_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.getCoursePhaseGraph)
+	course.GET("/:uuid/participation_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.getParticipationDataGraph)
+	course.PUT("/:uuid/participation_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateParticipationDataGraph)
+	course.GET("/:uuid/phase_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.getPhaseDataGraph)
+	course.PUT("/:uuid/phase_data_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updatePhaseDataGraph)
 
-	course.PUT("/:uuid/archive", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), archiveCourse)
+	course.PUT("/:uuid/archive", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.archiveCourse)
 
-	course.PUT("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updateCourseData)
-	course.GET("/self", getOwnCourses)
+	course.PUT("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateCourseData)
+	course.PUT("/:uuid/org", audit.Describe("Assigned a course to an org"), permissionIDMiddleware(permissionValidation.PromptAdmin), s.updateCourseOrg)
+	course.GET("/self", s.getOwnCourses)
 
-	course.PUT("/:uuid/template", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updateCourseTemplateStatus)
-	course.GET("/:uuid/template", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), checkCourseTemplateStatus)
+	course.PUT("/:uuid/template", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateCourseTemplateStatus)
+	course.GET("/:uuid/template", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.checkCourseTemplateStatus)
 
-	course.GET("/template", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), getTemplateCourses)
+	course.GET("/template", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.OrgAdmin, permissionValidation.OrgMember), s.getTemplateCourses)
 
-	course.GET("/check-name", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer), checkCourseNameAvailability)
+	course.GET("/check-name", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.OrgAdmin, permissionValidation.OrgMember), s.checkCourseNameAvailability)
 
-	course.DELETE("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), deleteCourse)
+	course.DELETE("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.deleteCourse)
 }
 
 // getOwnCourses godoc
@@ -53,7 +73,7 @@ func setupCourseRouter(router *gin.RouterGroup, authMiddleware func() gin.Handle
 // @Produce json
 // @Success 200 {array} uuid.UUID
 // @Router /courses/self [get]
-func getOwnCourses(c *gin.Context) {
+func (s *CourseService) getOwnCourses(c *gin.Context) {
 	matriculationNumber := c.GetString("matriculationNumber")
 	universityLogin := c.GetString("universityLogin")
 
@@ -65,9 +85,9 @@ func getOwnCourses(c *gin.Context) {
 		return
 	}
 
-	courseIDs, err := GetOwnCourseIDs(c, matriculationNumber, universityLogin)
+	courseIDs, err := s.GetOwnCourseIDs(c, matriculationNumber, universityLogin)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -83,18 +103,18 @@ func getOwnCourses(c *gin.Context) {
 // @Failure 403 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/ [get]
-func getAllCourses(c *gin.Context) {
+func (s *CourseService) getAllCourses(c *gin.Context) {
 	rolesVal, exists := c.Get("userRoles")
 	if !exists {
-		handleError(c, http.StatusForbidden, errors.New("missing user roles"))
+		sdkUtils.HandleError(c, http.StatusForbidden, errors.New("missing user roles"))
 		return
 	}
 
 	userRoles := rolesVal.(map[string]bool)
 
-	courses, err := GetAllCourses(c, userRoles)
+	courses, err := s.GetAllCourses(c, userRoles, c.GetTime(keycloakTokenVerifier.CtxTokenIssuedAt))
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -111,17 +131,17 @@ func getAllCourses(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid} [get]
-func getCourseByID(c *gin.Context) {
+func (s *CourseService) getCourseByID(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	course, err := GetCourseByID(c, id)
+	course, err := s.GetCourseByID(c, id)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to get course"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get course"))
 		return
 	}
 
@@ -137,33 +157,133 @@ func getCourseByID(c *gin.Context) {
 // @Param newCourse body courseDTO.CreateCourse true "Course to create"
 // @Success 201 {object} courseDTO.Course
 // @Failure 400 {object} utils.ErrorResponse
+// @Failure 409 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/ [post]
-func createCourse(c *gin.Context) {
+func (s *CourseService) createCourse(c *gin.Context) {
 	userID := c.GetString("userID")
 
 	var newCourse courseDTO.CreateCourse
 	if err := c.BindJSON(&newCourse); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if err := validateCreateCourse(newCourse); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	course, err := CreateCourse(c, newCourse, userID)
+	// Only the global roles create ungrouped courses; the org roles create courses in their org.
+	userRoles, _ := c.Get("userRoles")
+	roles, _ := userRoles.(map[string]bool)
+	if !AuthorizeNewCourseOrg(c, s.queries, newCourse.OrgID, roles[permissionValidation.PromptAdmin] || roles[permissionValidation.PromptLecturer]) {
+		return
+	}
+
+	course, err := s.CreateCourse(c, newCourse, userID)
 	if err != nil {
 		if errors.Is(err, ErrDuplicateCourseIdentifier) {
-			handleError(c, http.StatusConflict, err)
+			sdkUtils.HandleError(c, http.StatusConflict, err)
+			return
+		}
+		if errors.Is(err, ErrUnknownOrg) {
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 			return
 		}
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to create course"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to create course"))
 		return
 	}
 	c.IndentedJSON(http.StatusCreated, course)
+}
+
+// AuthorizeNewCourseOrg checks the org a new course goes into and answers 403 when the caller may not
+// create the course there. In an org, the caller needs its Admin or Member role, unless they are a
+// PROMPT admin; the check ignores the roles of a deleted org with the same slug. Without an org,
+// ungroupedAllowed decides.
+func AuthorizeNewCourseOrg(c *gin.Context, queries db.Queries, orgID *uuid.UUID, ungroupedAllowed bool) bool {
+	if orgID == nil {
+		if !ungroupedAllowed {
+			sdkUtils.HandleError(c, http.StatusForbidden, errors.New("choose an org for the course"))
+		}
+		return ungroupedAllowed
+	}
+
+	allowed, err := permissionValidation.NewValidationService(queries).CheckOrgPermission(c, *orgID, permissionValidation.PromptAdmin, permissionValidation.OrgAdmin, permissionValidation.OrgMember)
+	if err != nil {
+		log.Error("failed to check the org of a new course: ", err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to check the org"))
+		return false
+	}
+	if !allowed {
+		sdkUtils.HandleError(c, http.StatusForbidden, errors.New("you cannot create courses in this org"))
+	}
+	return allowed
+}
+
+// updateCourseOrg godoc
+// @Summary Assign a course to an org
+// @Description Assign the course to an org, or remove it from its org with a null orgID. Only PROMPT admins can do this, so nobody claims a course for their org. The Admins of a course's org are Lecturer-equivalent on it.
+// @Tags courses
+// @Accept json
+// @Param uuid path string true "Course UUID"
+// @Param body body courseDTO.UpdateCourseOrg true "The org, or null"
+// @Success 204
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 403 {object} utils.ErrorResponse
+// @Failure 404 {object} utils.ErrorResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Security BearerAuth
+// @Router /courses/{uuid}/org [put]
+func (s *CourseService) updateCourseOrg(c *gin.Context) {
+	courseID, err := uuid.Parse(c.Param("uuid"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	var input courseDTO.UpdateCourseOrg
+	if err := c.ShouldBindJSON(&input); err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	updated, err := s.UpdateCourseOrg(c, courseID, input.OrgID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		sdkUtils.HandleError(c, http.StatusNotFound, errors.New("course not found"))
+		return
+	case errors.Is(err, ErrUnknownOrg):
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	case err != nil:
+		log.Error("failed to update the org of a course: ", err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update the org of the course"))
+		return
+	}
+
+	previousOrgID := courseDTO.OrgIDFromDBModel(updated.PreviousOrgID)
+	if (previousOrgID == nil && input.OrgID == nil) || (previousOrgID != nil && input.OrgID != nil && *previousOrgID == *input.OrgID) {
+		// The course already belonged to the org, so nothing changed.
+		audit.Suppress(c)
+	} else {
+		recordCourseOrgAudit(c, courseID, updated.Name, input.OrgID, previousOrgID)
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// recordCourseOrgAudit names the course and its org after and before the change; orgID is nil when
+// the course left its org, previousOrgID when it joined one.
+func recordCourseOrgAudit(c *gin.Context, courseID uuid.UUID, courseName string, orgID, previousOrgID *uuid.UUID) {
+	metadata := map[string]any{}
+	if orgID != nil {
+		metadata["orgID"] = orgID.String()
+	}
+	if previousOrgID != nil {
+		metadata["previousOrgID"] = previousOrgID.String()
+	}
+	audit.Record(c, audit.Event{EntityType: "course", EntityID: courseID.String(), EntityName: courseName, CourseID: courseID.String(), Metadata: metadata})
 }
 
 // checkCourseNameAvailability godoc
@@ -175,20 +295,36 @@ func createCourse(c *gin.Context) {
 // @Param semesterTag query string true "Semester tag"
 // @Success 200 {object} map[string]bool
 // @Failure 400 {object} utils.ErrorResponse
+// @Failure 403 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/check-name [get]
-func checkCourseNameAvailability(c *gin.Context) {
+func (s *CourseService) checkCourseNameAvailability(c *gin.Context) {
 	name := c.Query("name")
 	semesterTag := c.Query("semesterTag")
 	if name == "" || semesterTag == "" {
-		handleError(c, http.StatusBadRequest, errors.New("name and semesterTag are required"))
+		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("name and semesterTag are required"))
 		return
 	}
 
-	exists, err := CheckCourseNameExists(c, name, semesterTag)
+	// An org role admits the caller only for a live org: the roles of a deleted or recreated org grant nothing
+	userRoles, _ := c.Value(keycloakTokenVerifier.CtxUserRoles).(map[string]bool)
+	if !userRoles[permissionValidation.PromptAdmin] && !userRoles[permissionValidation.PromptLecturer] {
+		ownOrgs, err := permissionValidation.OwnOrgs(c, s.queries, userRoles, c.GetTime(keycloakTokenVerifier.CtxTokenIssuedAt))
+		if err != nil {
+			log.Error(err)
+			sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to check course name availability"))
+			return
+		}
+		if len(ownOrgs) == 0 {
+			sdkUtils.HandleError(c, http.StatusForbidden, errors.New("access denied"))
+			return
+		}
+	}
+
+	exists, err := s.CheckCourseNameExists(c, name, semesterTag)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to check course name availability"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to check course name availability"))
 		return
 	}
 
@@ -205,16 +341,16 @@ func checkCourseNameAvailability(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/phase_graph [get]
-func getCoursePhaseGraph(c *gin.Context) {
+func (s *CourseService) getCoursePhaseGraph(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	graph, err := GetCoursePhaseGraph(c, courseID)
+	graph, err := s.GetCoursePhaseGraph(c, courseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -231,16 +367,16 @@ func getCoursePhaseGraph(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/participation_data_graph [get]
-func getParticipationDataGraph(c *gin.Context) {
+func (s *CourseService) getParticipationDataGraph(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	graph, err := GetParticipationDataGraph(c, courseID)
+	graph, err := s.GetParticipationDataGraph(c, courseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -257,16 +393,16 @@ func getParticipationDataGraph(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/phase_data_graph [get]
-func getPhaseDataGraph(c *gin.Context) {
+func (s *CourseService) getPhaseDataGraph(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	graph, err := GetPhaseDataGraph(c, courseID)
+	graph, err := s.GetPhaseDataGraph(c, courseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -285,28 +421,27 @@ func getPhaseDataGraph(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/phase_graph [put]
-func updateCoursePhaseOrder(c *gin.Context) {
+func (s *CourseService) updateCoursePhaseOrder(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var graphUpdate courseDTO.UpdateCoursePhaseGraph
 	if err := c.BindJSON(&graphUpdate); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	if err := validateUpdateCourseOrder(c, courseID, graphUpdate.PhaseGraph); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+	err = s.UpdateCoursePhaseOrder(c, courseID, graphUpdate)
+	if errors.Is(err, ErrPhaseNotInCourse) {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
-
-	err = UpdateCoursePhaseOrder(c, courseID, graphUpdate)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to update course phase order"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update course phase order"))
 		return
 	}
 
@@ -325,17 +460,17 @@ func updateCoursePhaseOrder(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/participation_data_graph [put]
-func updateParticipationDataGraph(c *gin.Context) {
-	newGraph, courseID, err := parseAndValidateMetaDataGraph(c)
+func (s *CourseService) updateParticipationDataGraph(c *gin.Context) {
+	newGraph, courseID, err := s.parseAndValidateMetaDataGraph(c)
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UpdateParticipationDataGraph(c, courseID, newGraph)
+	err = s.UpdateParticipationDataGraph(c, courseID, newGraph)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to update meta data order"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update meta data order"))
 		return
 	}
 
@@ -354,24 +489,24 @@ func updateParticipationDataGraph(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/phase_data_graph [put]
-func updatePhaseDataGraph(c *gin.Context) {
-	newGraph, courseID, err := parseAndValidateMetaDataGraph(c)
+func (s *CourseService) updatePhaseDataGraph(c *gin.Context) {
+	newGraph, courseID, err := s.parseAndValidateMetaDataGraph(c)
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UpdatePhaseDataGraph(c, courseID, newGraph)
+	err = s.UpdatePhaseDataGraph(c, courseID, newGraph)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to update meta data order"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update meta data order"))
 		return
 	}
 
 	c.Status(http.StatusOK)
 }
 
-func parseAndValidateMetaDataGraph(c *gin.Context) ([]courseDTO.MetaDataGraphItem, uuid.UUID, error) {
+func (s *CourseService) parseAndValidateMetaDataGraph(c *gin.Context) ([]courseDTO.MetaDataGraphItem, uuid.UUID, error) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
 		return nil, uuid.UUID{}, err
@@ -382,7 +517,7 @@ func parseAndValidateMetaDataGraph(c *gin.Context) ([]courseDTO.MetaDataGraphIte
 		return nil, uuid.UUID{}, err
 	}
 
-	if err := validateMetaDataGraph(c, courseID, newGraph); err != nil {
+	if err := s.validateMetaDataGraph(c, courseID, newGraph); err != nil {
 		return nil, uuid.UUID{}, err
 	}
 
@@ -401,20 +536,20 @@ func parseAndValidateMetaDataGraph(c *gin.Context) ([]courseDTO.MetaDataGraphIte
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/archive [put]
-func archiveCourse(c *gin.Context) {
+func (s *CourseService) archiveCourse(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var update courseDTO.CourseArchiveStatus
 	if err := c.BindJSON(&update); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	updatedCourse, err := UpdateCourseArchiveStatus(c, courseID, update.Archived)
+	updatedCourse, err := s.UpdateCourseArchiveStatus(c, courseID, update.Archived)
 	if err != nil {
 		utils.RespondWithDBError(c, err)
 		return
@@ -435,29 +570,29 @@ func archiveCourse(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid} [put]
-func updateCourseData(c *gin.Context) {
+func (s *CourseService) updateCourseData(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var update courseDTO.UpdateCourseData
 	if err := c.BindJSON(&update); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	err = validateUpdateCourseData(update)
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UpdateCourseData(c, courseID, update)
+	err = s.UpdateCourseData(c, courseID, update)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to update course data"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update course data"))
 		return
 	}
 
@@ -472,19 +607,35 @@ func updateCourseData(c *gin.Context) {
 // @Param uuid path string true "Course UUID"
 // @Success 200 {string} string "OK"
 // @Failure 400 {object} utils.ErrorResponse
+// @Failure 404 {object} utils.ErrorResponse
+// @Failure 409 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
+// @Failure 502 {object} utils.ErrorResponse
 // @Router /courses/{uuid} [delete]
-func deleteCourse(c *gin.Context) {
+func (s *CourseService) deleteCourse(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = DeleteCourse(c, courseID)
+	err = s.DeleteCourse(c, c.GetHeader("Authorization"), courseID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		sdkUtils.HandleError(c, http.StatusNotFound, errors.New("course not found"))
+		return
+	}
+	if errors.Is(err, ErrCourseChangedDuringDeletion) {
+		sdkUtils.HandleError(c, http.StatusConflict, err)
+		return
+	}
+	if errors.Is(err, coursePhase.ErrModuleDeletionFailed) {
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusBadGateway, errors.New("failed to delete the course phase data held by the phase modules"))
+		return
+	}
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to delete course"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to delete course"))
 		return
 	}
 
@@ -503,23 +654,23 @@ func deleteCourse(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/template [put]
-func updateCourseTemplateStatus(c *gin.Context) {
+func (s *CourseService) updateCourseTemplateStatus(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var update courseDTO.CourseTemplateStatus
 	if err := c.BindJSON(&update); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UpdateCourseTemplateStatus(c, courseID, update.IsTemplate)
+	err = s.UpdateCourseTemplateStatus(c, courseID, update.IsTemplate)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to update course template status"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to update course template status"))
 		return
 	}
 
@@ -535,18 +686,18 @@ func updateCourseTemplateStatus(c *gin.Context) {
 // @Failure 403 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/template [get]
-func getTemplateCourses(c *gin.Context) {
+func (s *CourseService) getTemplateCourses(c *gin.Context) {
 	rolesVal, exists := c.Get("userRoles")
 	if !exists {
-		handleError(c, http.StatusForbidden, errors.New("missing user roles"))
+		sdkUtils.HandleError(c, http.StatusForbidden, errors.New("missing user roles"))
 		return
 	}
 
 	userRoles := rolesVal.(map[string]bool)
 
-	courses, err := GetTemplateCourses(c, userRoles)
+	courses, err := s.GetTemplateCourses(c, userRoles, c.GetTime(keycloakTokenVerifier.CtxTokenIssuedAt))
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -563,27 +714,21 @@ func getTemplateCourses(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /courses/{uuid}/template [get]
-func checkCourseTemplateStatus(c *gin.Context) {
+func (s *CourseService) checkCourseTemplateStatus(c *gin.Context) {
 	courseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	isTemplate, err := CheckCourseTemplateStatus(c, courseID)
+	isTemplate, err := s.CheckCourseTemplateStatus(c, courseID)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("failed to check if course is template"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to check if course is template"))
 		return
 	}
 
 	c.IndentedJSON(http.StatusOK, courseDTO.CourseTemplateStatus{
 		IsTemplate: isTemplate,
-	})
-}
-
-func handleError(c *gin.Context, statusCode int, err error) {
-	c.JSON(statusCode, utils.ErrorResponse{
-		Error: err.Error(),
 	})
 }

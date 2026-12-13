@@ -202,6 +202,7 @@ SELECT
         jsonb_agg(
             jsonb_build_object(
                 'courseId', c.id,
+                'orgID', c.org_id,
                 'courseParticipationId', cp.course_participation_id,
                 'name', c.name,
                 'semesterTag', c.semester_tag,

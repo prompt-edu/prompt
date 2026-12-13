@@ -22,15 +22,36 @@ The suite covers two layers with one framework:
 
 Two ways to run, both driven by `make` from the **repo root**.
 
-### 1. Full run in Docker (canonical — same locally and in CI)
+### 1. One shard in Docker (canonical — same runner as CI)
 
-Everything (app stack + the Playwright runner) runs in containers. This is what
-CI runs and what you should trust for a green/red verdict. Only Docker required.
+Everything (app stack + the Playwright runner) runs in containers. Run the shard
+that covers what you changed, the way CI does. Only Docker required.
 
 ```bash
-make test-e2e        # build the stack, run all specs, exit non-zero on failure
-make test-e2e-down   # stop the stack and remove volumes (also done automatically)
+make test-e2e-shard                  # list the available shards
+make test-e2e-shard SHARD=interview  # build the stack, run that shard, exit non-zero on failure
+make test-e2e-down                   # stop the stack and remove volumes (also done automatically)
 ```
+
+`make test-e2e` runs every spec in a single container. **Don't** reach for it:
+CI never runs the suite that way either (see [How CI shards the suite](#3-how-ci-shards-the-suite)),
+so a whole-suite local run costs a lot of wall-clock for a verdict CI already
+produces in parallel. Trust the shard plus CI.
+
+Every worktree runs its own e2e stack, so parallel sessions don't have to queue:
+the main checkout uses the Compose project `prompt-e2e` (containers `prompt-e2e-*`,
+client on `4000`), and a linked worktree with stack number `n` uses `prompt-<n>-e2e`
+with every published port shifted by `n * 100` (client `4100` in stack 1). `make stack`
+prints the ports; see "Run Several Stacks Side by Side" in `docs/contributor/setup.md`.
+An e2e or verify stack started before this naming runs under the directory-named
+project and blocks the next `make verify-up` with "container name /prompt-e2e-db is
+already in use". Remove it once with `docker rm -f $(docker ps -aq --filter name=^prompt-e2e-)`
+and delete its volumes (`docker volume ls -q --filter label=com.docker.compose.project=<directory name>`).
+
+Iterating on specs only? `SKIP_BUILD=1` reuses the images already on your machine
+and skips the build pass entirely. Only use it when nothing under `clients/`,
+`servers/`, or `e2e/` changed since your last build - otherwise you are testing
+stale images.
 
 The HTML report lands in `e2e/playwright-report/` (open `index.html`, or
 `npx playwright show-report e2e/playwright-report`). On CI it's uploaded as the
@@ -47,7 +68,7 @@ config as the canonical run, so auth works identically. Only Docker required.
 make test-e2e-ui     # builds + boots the stack, then serves the Playwright UI
 ```
 
-Then open **http://127.0.0.1:8123** in your browser (use `127.0.0.1`, not
+Then open **http://127.0.0.1:8123** (`8123 + 100n` in stack `n`) in your browser (use `127.0.0.1`, not
 `localhost` - some Docker backends don't publish the port over IPv6). Press the
 ▶ buttons to run specs, click any step to time-travel, and edit specs in your
 editor to re-run on save. Stop with `Ctrl-C` (the stack is torn down
@@ -63,10 +84,94 @@ extra args, e.g.:
 
 ```bash
 # run a single spec file, headless, in the containerized runner
-docker compose -f docker-compose.e2e.yml --env-file e2e/.env.e2e run --rm \
-  e2e-runner npx playwright test tests/courses
-docker compose -f docker-compose.e2e.yml --env-file e2e/.env.e2e down -v
+make test-e2e-shard PATHS="tests/courses"
 ```
+
+`make stack` prints the `docker compose` flags of your stack. The flags alone don't
+isolate it: the stack's ports and container names come from the environment the
+Make targets export, so a bare Compose call in another shell runs against stack 0's
+ports and names. Use the Make targets to start and stop the stack.
+
+### 3. How CI shards the suite
+
+CI does **not** run the whole suite in one container. `.github/workflows/test-e2e.yml`
+fans it out for wall-clock:
+
+1. A **partition** job verifies `shards.json` (see below) still claims every spec
+   exactly once, then emits the matrix of the shards the PR needs.
+   `scripts/ci-changes.mjs` picks them: the `core` shard always runs, plus the shard
+   of every changed module and of every module that depends on it. A change outside
+   the registered modules (e2e infrastructure, the seed, shared client code, CI)
+   runs every shard, and so does every push to `main`.
+2. A **matrix** of shards — **one per microservice** plus a `core` shard for the
+   core-hosted tests — each builds the stack, boots its **own** fresh stack (so
+   modules can't collide on shared data), and runs only its module's specs with
+   `PW_BLOB=1` to emit a per-shard blob report. Each shard runs with **1 worker**
+   (`workers: 1`); parallelism comes from the matrix, not from within a shard.
+3. A **merge** job downloads the blob reports and merges them into the single
+   `playwright-report` artifact (`npm run merge-reports`). Artifact storage
+   occasionally drops a single blob mid-download, so the download gets one clean
+   retry; a second miss fails the job.
+4. An **e2e** job fails unless all of the above succeeded. It exists purely to
+   give the suite one result (`e2e-tests / e2e`) whose name does not change when
+   a shard is added or renamed. The `ci-passed` job in `dev.yml`, the one check
+   the `main` ruleset requires, fails unless this job succeeded (or the PR
+   touches only docs, which skips the suite). `deploy-dev` waits on this
+   workflow, so a red suite stops the dev deployment.
+
+There is deliberately **no build-once job** in front of the shards. Serializing a
+full build ahead of shards that then rebuild anyway only adds wall-clock; what
+makes the rebuilds cheap is the **cross-run** GitHub Actions layer cache
+(`docker-compose.e2e.cache.yml` restores, `docker-compose.e2e.cache-write.yml`
+exports from the one shard flagged `cacheWriter`; a run that skips that shard
+leaves the cache as it was). Because that cache survives
+between runs, a PR that doesn't touch `yarn.lock` or `go.sum` restores the
+dependency and bundler layers instead of rebuilding them.
+
+> `type=gha` resolves its backend from `ACTIONS_RUNTIME_TOKEN` /
+> `ACTIONS_RESULTS_URL`, which GitHub injects into JS actions but **not** into
+> `run:` steps — hence `crazy-max/ghaction-github-runtime` in the shard job.
+> Without it the cache silently no-ops and every shard builds cold.
+
+Two separate budgets guard the runtime: the job's `timeout-minutes` (40) bounds
+the whole job — image build, stack boot, tests, uploads — while Playwright's
+`globalTimeout` (`PW_GLOBAL_TIMEOUT_MIN`, 20) bounds only the Playwright phase.
+The job timeout sits well above it so an overrunning suite fails with
+Playwright's message and still writes its blob report.
+
+#### The shard partition
+
+`shards.json` is the single source of truth: CI builds its matrix from it, and
+`make test-e2e-shard` resolves shard names through it. Reproduce a CI shard
+locally (same containerized runner, no cache override needed):
+
+```bash
+make test-e2e-shard SHARD=interview
+```
+
+`SKIP_BUILD=1` works here too, under the same caveat as the full run.
+
+The `core` shard is the widest (all core-hosted modules); the per-microservice
+shards mirror the `tests/<module>/` layout plus that module's
+`tests/api/<module>.api.spec.ts`. When you add a **new** microservice suite, add
+an entry to `shards.json`, cache scopes to the two cache override files, and the
+shard name to the module's entry in `scripts/ci-changes.mjs`. If the suite reads
+another module's data at runtime (team resolutions, for example), list that module
+in `dependsOn` there, so a change to it reruns the suite.
+
+The `ai` shard sets `"aiEnabled": true`: its stack runs with `AI_ENABLED=true`
+and the compose profile `ai`, which adds the AI server, its database and aimock
+as the model provider (fixtures in `fixtures/aimock/`, shared with the AI
+server's Go tests). Every other shard runs with AI off, so the check that no AI
+surface shows then lives in the `core` shard (`tests/ai-disabled/`).
+
+Note that Playwright's path arguments are **regexes matched against the absolute
+spec path**, not directory names — so the patterns are anchored on both ends
+(`/tests/interview/.*\.spec\.ts$`). Unanchored, a later `tests/interview-v2/`
+would silently join the `interview` shard. `npm run check-shards` asserts every
+spec under `tests/` is claimed by exactly one shard and that no pattern has gone
+stale; the `partition` job runs it before any shard starts, so a suite that would
+run twice — or not at all — fails fast instead of quietly.
 
 ---
 
@@ -74,10 +179,12 @@ docker compose -f docker-compose.e2e.yml --env-file e2e/.env.e2e down -v
 
 ```
 docker-compose.e2e.yml
- ├── db            ephemeral Postgres, seeded from seed/e2e_seed.sql on init
+ ├── db            ephemeral Postgres (empty; the `seed` service fills it)
  ├── keycloak(+db) realm imported from keycloak/realm.json (seeded users)
  ├── seaweedfs-*   S3 storage the core server depends on
  ├── server-core   built from ../servers/core (runs migrate up on startup)
+ ├── seed          one-shot; applies ../seed/*.sql to every database once the
+ │                 servers have migrated them (e2e-runner waits for it)
  ├── client-core   built from ../clients/core (nginx, e2e conf with the
  │                 phase-module proxy locations — nginx/client-core.conf)
  ├── self team allocation phase module:
@@ -163,24 +270,24 @@ Set the module's host var in `.env.e2e` to **empty** (`<MODULE>_HOST=`) so the
 component's axios baseURL falls back to the browser origin (same-origin, no
 CORS).
 
-**3. Core seed** (`seed/e2e_seed.sql`): pre-insert the module's
-`course_phase_type` row with a **fixed UUID** — core's startup init matches by
-name and would otherwise create it with a random UUID, breaking seeded FK
-references. Also mirror the type's provided/required DTO rows from
-`servers/core/coursePhaseType/initializeTypes.go` (init skips them when the
-type exists). Then add a `course_phase` on the seeded course and a
-`course_phase_graph` edge. Careful: the graph has UNIQUE constraints on both
+**3. Core seed** (`../seed/core.sql`): add a `course_phase` on the seeded
+course, resolving the type with
+`(SELECT id FROM course_phase_type WHERE name = '<Type>')`. Do **not** insert
+the `course_phase_type` row: core creates it at startup with a random UUID, and
+inserting it yourself makes core skip its provided/required DTO descriptors as
+well. The only exception is `example_component`, which core never creates, so
+`core.sql` inserts it. Then add a `course_phase_graph` edge. Careful: the graph
+has UNIQUE constraints on both
 `from_` and `to_course_phase_id`, so phases form a **chain** — append your
 phase to the tail (currently the self team allocation phase), don't branch
 from Application. Add `course_phase_participation` rows for `student`/`student2`
 (the student UI 404s into UnauthorizedPage without an own participation;
 backend auth checks course-level enrollment via core's `is_student`).
 
-**4. Phase DB seed:** usually **none** — the phase server migrates its empty
-DB on startup and tests create their own data. If a module does need seeded
-phase data, mount a dump into the db's `/docker-entrypoint-initdb.d/` with
-`schema_migrations` pinned to the module's latest migration (same pattern as
-the core seed below).
+**4. Phase DB seed:** usually **none for the fixture course** — the phase
+server migrates its empty DB on startup and tests create their own data. The
+shared `../seed/<module>.sql` exists for the demo course (`iPraktikumDemo`) and
+is deliberately scoped to its phases, so it never collides with a spec.
 
 **5. Readiness** (`src/global-setup.ts`): phase server images are distroless
 (no healthcheck), so poll `${BASE_URL}/<module>/api/info` with
@@ -219,6 +326,8 @@ whose username == password:
 | `course-editor` | `course-editor`     | `PROMPT_Course_Editor`  |
 | `student`       | `student`           | `PROMPT_Student` + `ios2425-iPraktikum-Student` |
 | `student2`      | `student2`          | `PROMPT_Student` + `ios2425-iPraktikum-Student` |
+| `org-admin`     | `org-admin`         | `org-demo-chair-Admin` (group `/Orgs/demo-chair/Admin`) |
+| `org-member`    | `org-member`        | `org-demo-chair-Member` (group `/Orgs/demo-chair/Member`) |
 
 The `ios2425-iPraktikum-*` roles are **course-scoped** roles
 (`<semesterTag>-<courseName>-<Role>`) for the seeded iPraktikum course — PROMPT
@@ -279,11 +388,19 @@ sessions valid even after the 5-min access token expires.
 ## Test data
 
 Assertions reference seeded rows via `src/data/constants.ts` (course/student IDs
-and names). The seed lives in `seed/e2e_seed.sql`.
+and names). The seed lives in **`../seed/`** and is shared with local
+development (`make seed`); see `docs/contributor/guide/seeding.md`.
 
-The seed is a **consistent dump of the current (v24) schema** with a small
-deterministic data set. It records `schema_migrations = 24`, so the core
-server's startup `migrate up` is a clean no-op and the data loads as-is.
+It is **data only**. The servers own the schema, so the `seed` service waits
+until every database has reached the migration version its migration directory
+declares, then inserts. That also means course phase TYPES are the server's:
+`initializeTypes.go` creates them with random UUIDs, so seeded phases resolve
+their type by name rather than pinning its id. As a result the types now carry
+their full provided/required DTO metadata, which the old hand-mirrored dump did
+not.
+
+Besides the fixture courses it adds **`iPraktikumDemo`**, a fully populated
+course used for local development and demos. No spec asserts against it.
 
 It contains three read-only courses (`iPraktikum`, `iPraktikum-Test`,
 `TestCourse`) plus **`iPraktikumFull`**, a course with a full linear phase graph
@@ -336,14 +453,12 @@ as the negative fixture for the public apply endpoints.
 > `split_part(role, '-', N)`, so a hyphen in either would break course
 > visibility for non-admins.
 
-> The `Interview` / `Matching` / `Team Allocation` phase types are seeded by
-> their canonical names (matching
-> `servers/core/coursePhaseType/initializeTypes.go`), so core's startup
-> initializer skips re-creating them. As a result they carry **no provided/
-> required DTO metadata** — fine for phase-graph, participant-list, and
-> role-access tests, but the inter-phase data-dependency graph is not exercised.
-> (`Assessment` and `Self Team Allocation` DO mirror their DTO rows, per step 3
-> of the module blueprint.) The **`Matching`**, **`Interview`**,
+> Every phase type except `example_component` is created by core itself
+> (`servers/core/coursePhaseType/initializeTypes.go`) and therefore carries its
+> full provided/required DTO metadata. `core.sql` inserts `example_component`
+> because core never does. The fixture course does not wire an
+> inter-phase data-dependency graph; the demo course (`iPraktikumDemo`) does.
+> The **`Matching`**, **`Interview`**,
 > **`Certificate`**, and **`Team Allocation`** remotes ARE served in the e2e
 > stack and exercised through their own UIs (see `tests/matching/`,
 > `tests/interview/`, `tests/certificate/`, and `tests/team-allocation/`;
@@ -352,44 +467,28 @@ as the negative fixture for the public apply endpoints.
 > publishes the computed assignment through the phase server's TEASE save
 > endpoint (the tool's callback) rather than clicking a matchmaking button, and —
 > since the module has no student-facing team view — the student reads their
-> allocated team through the allocation API.
+> allocated team through the allocation API. The **`Presentation`** client and
+> server are also included; global setup verifies its remote container and
+> `/presentation/api/info` proxy path while its full lifecycle is covered by
+> service and component tests.
 
-> Note: the repo's `servers/core/database_dumps/full_db.sql` is **not** usable
-> as an e2e seed — it's a hand-maintained Go-test fixture whose schema is
-> internally inconsistent (some tables migrated, others not; `schema_migrations`
-> stuck at 9), so `migrate up` cannot run against it.
+> Note: `servers/core/database_dumps/*.sql` are Go-test fixtures, not the e2e
+> seed. The Go tests load them on top of the migrations, and several suites
+> share one fixture (e.g. `full_db.sql`), so check every user before editing one.
 
-**Data-only changes** (adding courses, phases, participations, students, roles
-without a schema migration) are made by editing the `INSERT` blocks in
-`seed/e2e_seed.sql` directly and keeping `schema_migrations = 24`. Full
-regeneration is only needed when a core migration changes the schema.
-
-To regenerate after a **schema** change, apply the migrations to a throwaway
-Postgres, insert the data, and dump it:
-
-```bash
-docker run -d --name seedgen -e POSTGRES_USER=prompt-postgres \
-  -e POSTGRES_PASSWORD=prompt-postgres -e POSTGRES_DB=prompt postgres:15.18-alpine
-# wait for readiness, then:
-for f in servers/core/db/migration/*.up.sql; do
-  docker exec -i seedgen psql -v ON_ERROR_STOP=1 -U prompt-postgres -d prompt < "$f"
-done
-docker exec -i seedgen psql -U prompt-postgres -d prompt <<'SQL'
-CREATE TABLE schema_migrations (version bigint PRIMARY KEY, dirty boolean NOT NULL);
-INSERT INTO schema_migrations VALUES (24, false);
--- ...your INSERTs for courses / students / course_phase_type...
-SQL
-docker exec seedgen pg_dump --no-owner --no-privileges --inserts \
-  -U prompt-postgres -d prompt > e2e/seed/e2e_seed.sql
-docker rm -f seedgen
-# bump `24` to the latest migration number, and update src/data/constants.ts
-```
+Because the seed is data only, there is **nothing to regenerate**: add or edit
+`INSERT` blocks in `../seed/*.sql` and update `src/data/constants.ts`. A
+migration only forces a seed change when it renames or drops a column the seed
+writes, and then `psql` fails loudly during the `seed` service's run rather than
+silently. Run `make seed-check` after touching a cross-database id.
 
 ### Keeping the e2e realm in sync
 
 `keycloak/realm.json` is a copy of the repo's `keycloakConfig.json` with the
 `prompt-client` redirect URIs / web origins (and `prompt-server` redirect URIs)
-repointed at the e2e ports (`4000` / `18090`). If users, roles, or clients
+repointed at the e2e ports, written as Keycloak import placeholders
+(`${PROMPT_PORT_4000:4000}` / `${PROMPT_PORT_18090:18090}`) so a shifted stack's
+browser overlay can fill in its own ports. If users, roles, or clients
 change in `keycloakConfig.json`, regenerate it and re-apply those URL edits —
 plus the e2e-only additions: the course-scoped `ios2425-iPraktikum-Student` /
 `ios2425-iPraktikum-Lecturer` client roles (assigned to `student`, `student2`,
@@ -409,8 +508,8 @@ and `course-lecturer`) and the `student2` user.
 - **Traces/videos:** captured on failure under `test-results/` (`trace.zip`,
   `video.webm`). Open a trace with `npx playwright show-trace <path>`.
 - **Interactive:** `make test-e2e-ui`, then open http://127.0.0.1:8123.
-- **Stack logs:** `docker compose -f docker-compose.e2e.yml logs server-core`
-  (or `client-core`, `keycloak`).
+- **Stack logs:** `docker logs prompt-e2e-server-core` (or `client-core`,
+  `keycloak`; `prompt-<n>-e2e-*` in stack `n`).
 
 ## Files
 
@@ -428,7 +527,7 @@ Dockerfile             Playwright runner image (tag must match @playwright/test)
 .env.e2e               compose env (test-only credentials)
 keycloak/realm.json    dedicated e2e Keycloak realm (seeded users + roles)
 nginx/client-core.conf client-core nginx with the phase-module proxy locations
-seed/e2e_seed.sql      seeded core DB (consistent v24 schema + data)
+../seed/*.sql          shared data-only seed, applied by the `seed` service
 src/
   env.ts               URLs / endpoints
   data/                roles + seeded-data constants

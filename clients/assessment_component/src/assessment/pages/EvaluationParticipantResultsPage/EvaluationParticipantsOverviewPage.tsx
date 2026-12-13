@@ -1,14 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
-import type { ColumnDef } from '@tanstack/react-table'
 import type { Team } from '@tumaet/prompt-shared-state'
-import { ErrorPage, ManagementPageHeader, PromptTable } from '@tumaet/prompt-ui-components'
-import { Loader2 } from 'lucide-react'
+import {
+  ErrorPage,
+  ManagementPageHeader,
+  PromptTable,
+  type PromptTableColumnDef,
+  QueryGate,
+  type RowAction,
+  useToast,
+} from '@tumaet/prompt-ui-components'
+import { FileText } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-
 import { AssessmentType } from '../../interfaces/assessmentType'
 import type { EvaluationCompletion } from '../../interfaces/evaluationCompletion'
-import { getAllEvaluationCompletionsInPhase } from '../../network/queries/getAllEvaluationCompletionsInPhase'
 import {
   createEvaluationLookup,
   getEvaluationCounts,
@@ -16,20 +20,16 @@ import {
 import { PeerEvaluationCompletionBadge } from '../components/badges'
 import { AssessmentDiagram } from '../components/diagrams/AssessmentDiagram'
 import { ScoreLevelDistributionDiagram } from '../components/diagrams/ScoreLevelDistributionDiagram'
+import { createScoreColumns } from '../components/EvaluationScore'
+import { useGetAllEvaluationCompletions } from '../hooks/useGetAllEvaluationCompletions'
 import { useGetAllEvaluations } from '../hooks/useGetAllEvaluations'
 import { useGetAllTeams } from '../hooks/useGetAllTeams'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { useGetCoursePhaseParticipations } from '../hooks/useGetCoursePhaseParticipations'
+import type { ParticipantDetailLocationState } from '../hooks/useParticipantNavigation'
 import { getScoreLevelsFromEvaluations } from '../utils/getScoreLevelsFromEvaluations'
-
-interface EvaluationParticipantRow {
-  id: string
-  firstName: string
-  lastName: string
-  teamName: string
-  completed: number
-  total: number
-}
+import type { EvaluationParticipantRow } from './interfaces/evaluationParticipantRow'
+import { exportEvaluationReportsAsPdf } from './utils/exportEvaluationReports'
 
 interface EvaluationParticipantsOverviewPageProps {
   assessmentType: AssessmentType.SELF | AssessmentType.PEER
@@ -72,15 +72,13 @@ export const EvaluationParticipantsOverviewPage = ({
   const { data: teams } = useGetAllTeams()
   const { data: evaluations } = useGetAllEvaluations()
 
-  const {
-    data: evaluationCompletions = [],
-    isPending,
-    isError,
-    refetch,
-  } = useQuery({
-    queryKey: ['evaluationCompletions', phaseId],
-    queryFn: () => getAllEvaluationCompletionsInPhase(phaseId ?? ''),
-  })
+  const isEnabled =
+    assessmentType === AssessmentType.SELF
+      ? (coursePhaseConfig?.selfEvaluationEnabled ?? false)
+      : (coursePhaseConfig?.peerEvaluationEnabled ?? false)
+
+  const evaluationCompletionsQuery = useGetAllEvaluationCompletions()
+  const evaluationCompletions = evaluationCompletionsQuery.data ?? []
 
   const typedCompletions = useMemo(
     () => evaluationCompletions.filter((completion) => completion.type === assessmentType),
@@ -94,12 +92,44 @@ export const EvaluationParticipantsOverviewPage = ({
 
   const distributionLabel = assessmentType === AssessmentType.SELF ? 'Self' : 'Peer'
 
-  const isEnabled =
-    assessmentType === AssessmentType.SELF
-      ? (coursePhaseConfig?.selfEvaluationEnabled ?? false)
-      : (coursePhaseConfig?.peerEvaluationEnabled ?? false)
-
   const pageTitle = assessmentType === AssessmentType.SELF ? 'Self Evaluations' : 'Peer Evaluations'
+  const reportTitle = `${distributionLabel} Evaluation Results`
+
+  const { toast } = useToast()
+  const actions: RowAction<EvaluationParticipantRow>[] = useMemo(() => {
+    if (!isEnabled || !phaseId) {
+      return []
+    }
+    return [
+      {
+        label: 'Export PDF',
+        icon: <FileText className='h-4 w-4' />,
+        onAction: async (rows) => {
+          try {
+            const exported = await exportEvaluationReportsAsPdf(
+              phaseId,
+              rows,
+              assessmentType,
+              reportTitle,
+              teams,
+            )
+            if (exported === 0) {
+              toast({
+                title: 'Nothing to export',
+                description: 'No selected participant has evaluations yet.',
+              })
+            }
+          } catch {
+            toast({
+              title: 'Export failed',
+              description: 'Please try again.',
+              variant: 'destructive',
+            })
+          }
+        },
+      },
+    ]
+  }, [isEnabled, phaseId, assessmentType, reportTitle, teams, toast])
 
   const data: EvaluationParticipantRow[] = useMemo(() => {
     return participations.map((participation) => {
@@ -131,7 +161,7 @@ export const EvaluationParticipantsOverviewPage = ({
     })
   }, [assessmentType, participations, teams, typedCompletions])
 
-  const columns: ColumnDef<EvaluationParticipantRow>[] = useMemo(
+  const columns: PromptTableColumnDef<EvaluationParticipantRow>[] = useMemo(
     () => [
       {
         accessorKey: 'firstName',
@@ -157,56 +187,57 @@ export const EvaluationParticipantsOverviewPage = ({
         ),
         enableSorting: true,
       },
+      ...createScoreColumns<EvaluationParticipantRow>(typedScoreLevels),
     ],
-    [],
+    [typedScoreLevels],
   )
 
-  if (isError) {
-    return <ErrorPage message={`Error loading ${pageTitle.toLowerCase()}`} onRetry={refetch} />
-  }
-
-  if (isPending) {
-    return (
-      <div className='flex justify-center items-center h-64'>
-        <Loader2 className='h-12 w-12 animate-spin text-primary' />
-      </div>
-    )
-  }
-
   return (
-    <div className='space-y-4'>
-      <ManagementPageHeader>{pageTitle}</ManagementPageHeader>
-
-      {isEnabled && (
-        <p className='text-sm text-muted-foreground mb-4'>
-          Click on a participant to view their evaluation results.
-        </p>
+    <QueryGate
+      queries={[evaluationCompletionsQuery]}
+      errorFallback={({ refetch }) => (
+        <ErrorPage message={`Error loading ${pageTitle.toLowerCase()}`} onRetry={refetch} />
       )}
+    >
+      <div className='space-y-4 print:hidden'>
+        <ManagementPageHeader>{pageTitle}</ManagementPageHeader>
 
-      <div className='grid gap-6 grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 mb-6'>
-        <AssessmentDiagram
-          participations={participations}
-          scoreLevels={typedScoreLevels}
-          completions={typedCompletions}
-          assessmentType={assessmentType}
-        />
-        <ScoreLevelDistributionDiagram
-          participations={participations}
-          scoreLevels={typedScoreLevels}
-          title={`${distributionLabel} Evaluation Distribution`}
-          description='Number of participants per score level'
+        {isEnabled && (
+          <p className='text-sm text-muted-foreground mb-4'>
+            Click on a participant to view their evaluation results.
+          </p>
+        )}
+
+        <div className='grid gap-6 grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 mb-6'>
+          <AssessmentDiagram
+            participations={participations}
+            scoreLevels={typedScoreLevels}
+            completions={typedCompletions}
+            assessmentType={assessmentType}
+          />
+          <ScoreLevelDistributionDiagram
+            participations={participations}
+            scoreLevels={typedScoreLevels}
+            title={`${distributionLabel} Evaluation Distribution`}
+            description='Number of participants per score level'
+          />
+        </div>
+
+        <PromptTable<EvaluationParticipantRow>
+          data={data}
+          columns={columns}
+          actions={actions}
+          onRowClick={(row, orderedRows) => {
+            if (isEnabled) {
+              navigate(`${path}/${row.id}`, {
+                state: {
+                  orderedParticipationIds: orderedRows.map((orderedRow) => orderedRow.id),
+                } satisfies ParticipantDetailLocationState,
+              })
+            }
+          }}
         />
       </div>
-
-      <PromptTable<EvaluationParticipantRow>
-        data={data}
-        columns={columns}
-        onRowClick={(row) => {
-          if (isEnabled) {
-            navigate(`${path}/${row.id}`)
-          }
-        }}
-      />
-    </div>
+    </QueryGate>
   )
 }

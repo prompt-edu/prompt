@@ -1,5 +1,6 @@
 export interface CoursePhaseConfig {
   coursePhaseID: string // UUID as string
+  assessmentEnabled: boolean
   assessmentSchemaID: string // UUID as string
   start: Date
   deadline: Date
@@ -20,9 +21,15 @@ export interface CoursePhaseConfig {
   actionItemsVisible: boolean
   gradingSheetVisible: boolean
   resultsReleased: boolean
+  tutorDisplayName: string
+  independentAssessmentEnabled: boolean
+  // Reported by the server, not part of the saved config
+  aiEnabled: boolean
+  aiProviderKeyConfigured: boolean
 }
 
 export interface CreateOrUpdateCoursePhaseConfigRequest {
+  assessmentEnabled: boolean
   assessmentSchemaId: string
   start?: Date
   deadline?: Date
@@ -42,4 +49,6 @@ export interface CreateOrUpdateCoursePhaseConfigRequest {
   gradeSuggestionVisible: boolean
   actionItemsVisible: boolean
   gradingSheetVisible: boolean
+  tutorDisplayName?: string
+  independentAssessmentEnabled: boolean
 }

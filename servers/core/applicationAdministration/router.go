@@ -6,53 +6,65 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration/applicationDTO"
-	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseParticipation"
+	"github.com/prompt-edu/prompt/servers/core/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseParticipation/coursePhaseParticipationDTO"
-	"github.com/prompt-edu/prompt/servers/core/mailing"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	"github.com/prompt-edu/prompt/servers/core/utils"
 	log "github.com/sirupsen/logrus"
 )
 
-// setupApplicationRouter sets up the application endpoints
+// RegisterRoutes mounts the application endpoints on the given router group.
 // @Summary Application Endpoints
 // @Description Endpoints for managing applications and application forms
 // @Tags applications
 // @Security BearerAuth
-func setupApplicationRouter(router *gin.RouterGroup, authMiddleware func() gin.HandlerFunc, applicationMiddleware func() gin.HandlerFunc, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(router *gin.RouterGroup, service *ApplicationService, authMiddleware func() gin.HandlerFunc, applicationMiddleware func() gin.HandlerFunc, checkCoursePhasePermission permissionValidation.PermissionCheck) {
+	setupApplicationRouter(router, service, authMiddleware, applicationMiddleware, checkAccessControlByIDWrapper(checkCoursePhasePermission))
+}
+
+// initializes the handler func with CheckCoursePermissions
+func checkAccessControlByIDWrapper(check permissionValidation.PermissionCheck) func(allowedRoles ...string) gin.HandlerFunc {
+	return func(allowedRoles ...string) gin.HandlerFunc {
+		return permissionValidation.CheckAccessControlByID(check, "coursePhaseID", allowedRoles...)
+	}
+}
+
+func setupApplicationRouter(router *gin.RouterGroup, s *ApplicationService, authMiddleware func() gin.HandlerFunc, applicationMiddleware func() gin.HandlerFunc, permissionIDMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	application := router.Group("/applications", authMiddleware())
 
 	// Application Form Endpoints
-	application.GET("/:coursePhaseID/form", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getApplicationForm)
-	application.PUT("/:coursePhaseID/form", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updateApplicationForm)
-	application.GET("/:coursePhaseID/score", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), getAdditionalScores)
-	application.POST("/:coursePhaseID/score", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), uploadAdditionalScore)
-	application.PUT("/:coursePhaseID/assessment", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updateApplicationsStatus)
+	application.GET("/:coursePhaseID/form", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getApplicationForm)
+	application.PUT("/:coursePhaseID/form", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), s.updateApplicationForm)
+	application.GET("/:coursePhaseID/score", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.getAdditionalScores)
+	application.POST("/:coursePhaseID/score", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.uploadAdditionalScore)
+	application.PUT("/:coursePhaseID/assessment", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateApplicationsStatus)
 
-	application.POST("/:coursePhaseID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), postApplicationManual)
-	application.DELETE("/:coursePhaseID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), deleteApplications)
-	application.GET("/:coursePhaseID/files/:fileId/download-url", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getApplicationFileDownloadURL)
+	application.POST("/:coursePhaseID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.postApplicationManual)
+	application.POST("/:coursePhaseID/import", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), bodyLimit.WithLimit(bodyLimit.LargeMaxBytes), s.postApplicationImport)
+	application.DELETE("/:coursePhaseID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.deleteApplications)
+	application.GET("/:coursePhaseID/files/:fileId/download-url", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getApplicationFileDownloadURL)
 
-	application.GET("/:coursePhaseID/:courseParticipationID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getApplicationByCPID)
-	application.PUT("/:coursePhaseID/:courseParticipationID/assessment", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), updateApplicationAssessment)
+	application.GET("/:coursePhaseID/:courseParticipationID", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getApplicationByCPID)
+	application.PUT("/:coursePhaseID/:courseParticipationID/assessment", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateApplicationAssessment)
 
-	application.GET("/:coursePhaseID/participations", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), getAllApplicationParticipations)
+	application.GET("/:coursePhaseID/participations", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getAllApplicationParticipations)
+	application.GET("/:coursePhaseID/exported-answers", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getExportedApplicationAnswers)
 
 	// Apply Endpoints - No Authentication needed
 	apply := router.Group("/apply")
-	apply.GET("", getAllOpenApplications)
-	apply.GET("/:coursePhaseID", getApplicationFormWithCourseDetails)
-	apply.POST("/:coursePhaseID", postApplicationExtern)
-	apply.POST("/:coursePhaseID/files/presign", presignApplicationUploadExternal)
-	apply.POST("/:coursePhaseID/files/complete", completeApplicationUploadExternal)
+	apply.GET("", s.getAllOpenApplications)
+	apply.GET("/:coursePhaseID", s.getApplicationFormWithCourseDetails)
+	apply.POST("/:coursePhaseID", s.postApplicationExtern)
+	apply.POST("/:coursePhaseID/files/presign", s.presignApplicationUploadExternal)
+	apply.POST("/:coursePhaseID/files/complete", s.completeApplicationUploadExternal)
 
 	applyAuthenticated := router.Group("/apply/authenticated", applicationMiddleware())
-	applyAuthenticated.GET("/:coursePhaseID", getApplicationAuthenticated)
-	applyAuthenticated.POST("/:coursePhaseID", postApplicationAuthenticated)
-	applyAuthenticated.POST("/:coursePhaseID/files/presign", presignApplicationUploadAuthenticated)
-	applyAuthenticated.POST("/:coursePhaseID/files/complete", completeApplicationUploadAuthenticated)
-	applyAuthenticated.DELETE("/:coursePhaseID/files/:fileId", deleteApplicationFileAuthenticated)
+	applyAuthenticated.GET("/:coursePhaseID", s.getApplicationAuthenticated)
+	applyAuthenticated.POST("/:coursePhaseID", s.postApplicationAuthenticated)
+	applyAuthenticated.POST("/:coursePhaseID/files/presign", s.presignApplicationUploadAuthenticated)
+	applyAuthenticated.POST("/:coursePhaseID/files/complete", s.completeApplicationUploadAuthenticated)
+	applyAuthenticated.DELETE("/:coursePhaseID/files/:fileId", s.deleteApplicationFileAuthenticated)
 
 }
 
@@ -66,17 +78,17 @@ func setupApplicationRouter(router *gin.RouterGroup, authMiddleware func() gin.H
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/form [get]
-func getApplicationForm(c *gin.Context) {
+func (s *ApplicationService) getApplicationForm(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	applicationForm, err := GetApplicationForm(c, coursePhaseId)
+	applicationForm, err := s.GetApplicationForm(c, coursePhaseId)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
 		return
 	}
 
@@ -96,30 +108,30 @@ func getApplicationForm(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/form [put]
-func updateApplicationForm(c *gin.Context) {
+func (s *ApplicationService) updateApplicationForm(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var updatedApplicationForm applicationDTO.UpdateForm
 	if err := c.BindJSON(&updatedApplicationForm); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = validateUpdateForm(c, coursePhaseId, updatedApplicationForm)
+	err = s.validateUpdateForm(c, coursePhaseId, updatedApplicationForm)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UpdateApplicationForm(c, coursePhaseId, updatedApplicationForm)
+	err = s.UpdateApplicationForm(c, coursePhaseId, updatedApplicationForm)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not update application form"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not update application form"))
 		return
 	}
 
@@ -134,11 +146,11 @@ func updateApplicationForm(c *gin.Context) {
 // @Success 200 {array} applicationDTO.OpenApplication
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply [get]
-func getAllOpenApplications(c *gin.Context) {
-	openApplications, err := GetOpenApplicationPhases(c)
+func (s *ApplicationService) getAllOpenApplications(c *gin.Context) {
+	openApplications, err := s.GetOpenApplicationPhases(c)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not get open applications"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get open applications"))
 		return
 	}
 
@@ -156,21 +168,21 @@ func getAllOpenApplications(c *gin.Context) {
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/{coursePhaseID} [get]
-func getApplicationFormWithCourseDetails(c *gin.Context) {
+func (s *ApplicationService) getApplicationFormWithCourseDetails(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	applicationForm, err := GetApplicationFormWithDetails(c, coursePhaseId)
+	applicationForm, err := s.GetApplicationFormWithDetails(c, coursePhaseId)
 	if err != nil {
 		log.Error(err)
 		if errors.Is(err, ErrNotFound) {
-			handleError(c, http.StatusNotFound, errors.New("application not found"))
+			sdkUtils.HandleError(c, http.StatusNotFound, errors.New("application not found"))
 			return
 		}
-		handleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
 		return
 	}
 
@@ -188,17 +200,28 @@ func getApplicationFormWithCourseDetails(c *gin.Context) {
 // @Failure 401 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/authenticated/{coursePhaseID} [get]
-func getApplicationAuthenticated(c *gin.Context) {
+func (s *ApplicationService) getApplicationAuthenticated(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
+	importMode, err := s.IsImportModePhase(c, coursePhaseID)
+	if err != nil {
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		return
+	}
+	if importMode {
+		sdkUtils.HandleError(c, http.StatusNotFound, errors.New("application not available"))
+		return
+	}
+
 	matriculationNumber := c.GetString("matriculationNumber")
 
 	universityLogin := c.GetString("universityLogin")
 	if universityLogin == "" {
-		handleError(c, http.StatusUnauthorized, errors.New("no university login found"))
+		sdkUtils.HandleError(c, http.StatusUnauthorized, errors.New("no university login found"))
 		return
 	}
 
@@ -206,10 +229,10 @@ func getApplicationAuthenticated(c *gin.Context) {
 	lastName := c.GetString("lastName")
 	userEmail := c.GetString("userEmail")
 
-	applicationForm, err := GetApplicationAuthenticatedByMatriculationNumberAndUniversityLogin(c, coursePhaseID, matriculationNumber, universityLogin)
+	applicationForm, err := s.GetApplicationAuthenticatedByMatriculationNumberAndUniversityLogin(c, coursePhaseID, matriculationNumber, universityLogin)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
 		return
 	}
 
@@ -220,7 +243,7 @@ func getApplicationAuthenticated(c *gin.Context) {
 			applicationForm.Student.FirstName = firstName
 			applicationForm.Student.LastName = lastName
 		}
-		if err := SyncStudentDetailsFromToken(c, *applicationForm.Student); err != nil {
+		if err := s.SyncStudentDetailsFromToken(c, *applicationForm.Student); err != nil {
 			applicationForm.Student.Email = storedEmail
 			log.Warn("could not sync student details from token: ", err)
 		}
@@ -244,44 +267,47 @@ func getApplicationAuthenticated(c *gin.Context) {
 // @Failure 409 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID} [post]
-func postApplicationManual(c *gin.Context) {
+func (s *ApplicationService) postApplicationManual(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 	var application applicationDTO.PostApplication
 	if err := c.BindJSON(&application); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = validateApplicationManualAdd(c, coursePhaseId, application)
+	err = s.validateApplicationManualAdd(c, coursePhaseId, application)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	courseParticipationID, err := PostApplicationAuthenticatedStudent(c, coursePhaseId, application)
+	courseParticipationID, err := s.PostApplicationAuthenticatedStudent(c, coursePhaseId, anyUploaderInPhase(), application)
 	if err != nil {
 		log.Error(err)
 		if errors.Is(err, ErrAlreadyApplied) {
-			handleError(c, http.StatusMethodNotAllowed, errors.New("already applied"))
+			sdkUtils.HandleError(c, http.StatusMethodNotAllowed, errors.New("already applied"))
+			return
+		} else if errors.Is(err, ErrFileNotInApplication) {
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 			return
 		} else if errors.Is(err, ErrEmailAlreadyInUse) {
-			handleError(c, http.StatusConflict, errors.New("email already in use"))
+			sdkUtils.HandleError(c, http.StatusConflict, errors.New("email already in use"))
 			return
 		}
 
-		handleError(c, http.StatusInternalServerError, errors.New("could not post application"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not post application"))
 		return
 	}
 
-	confirmationMailSent, err := mailing.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
+	confirmationMailSent, err := s.mailer.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
 		return
 	}
 
@@ -302,45 +328,48 @@ func postApplicationManual(c *gin.Context) {
 // @Failure 409 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/{coursePhaseID} [post]
-func postApplicationExtern(c *gin.Context) {
+func (s *ApplicationService) postApplicationExtern(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var application applicationDTO.PostApplication
 	if err := c.BindJSON(&application); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = validateApplication(c, coursePhaseId, application, false)
+	err = s.validateApplication(c, coursePhaseId, application, false)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	courseParticipationID, err := PostApplicationExtern(c, coursePhaseId, application)
+	courseParticipationID, err := s.PostApplicationExtern(c, coursePhaseId, application)
 	if err != nil {
 		log.Error(err)
 		if errors.Is(err, ErrAlreadyApplied) {
-			handleError(c, http.StatusMethodNotAllowed, errors.New("already applied"))
+			sdkUtils.HandleError(c, http.StatusMethodNotAllowed, errors.New("already applied"))
 			return
 		} else if errors.Is(err, ErrStudentDetailsDoNotMatch) {
-			handleError(c, http.StatusConflict, errors.New("student exists but details do not match"))
+			sdkUtils.HandleError(c, http.StatusConflict, errors.New("student exists but details do not match"))
+			return
+		} else if errors.Is(err, ErrFileNotInApplication) {
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 			return
 		}
 
-		handleError(c, http.StatusInternalServerError, errors.New("could not post application"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not post application"))
 		return
 	}
 
-	confirmationMailSent, err := mailing.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
+	confirmationMailSent, err := s.mailer.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
 		return
 	}
 
@@ -362,10 +391,10 @@ func postApplicationExtern(c *gin.Context) {
 // @Failure 409 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/authenticated/{coursePhaseID} [post]
-func postApplicationAuthenticated(c *gin.Context) {
+func (s *ApplicationService) postApplicationAuthenticated(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -374,27 +403,52 @@ func postApplicationAuthenticated(c *gin.Context) {
 	universityLogin := c.GetString("universityLogin")
 	firstName := c.GetString("firstName")
 	lastName := c.GetString("lastName")
+	userID, ok := getUserID(c)
+	if !ok {
+		sdkUtils.HandleError(c, http.StatusUnauthorized, errors.New("no user id found"))
+		return
+	}
 	if userEmail == "" {
-		handleError(c, http.StatusUnauthorized, errors.New("no user email found"))
+		sdkUtils.HandleError(c, http.StatusUnauthorized, errors.New("no user email found"))
 		return
 	}
 
 	var application applicationDTO.PostApplication
 	if err := c.BindJSON(&application); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = validateApplication(c, coursePhaseId, application, true)
+	err = s.validateApplication(c, coursePhaseId, application, true)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if application.Student.MatriculationNumber != matriculationNumber ||
 		application.Student.UniversityLogin != universityLogin {
-		handleError(c, http.StatusUnauthorized, errors.New("credentials do not match payload"))
+		sdkUtils.HandleError(c, http.StatusUnauthorized, errors.New("credentials do not match payload"))
+		return
+	}
+
+	userUUID, err := uuid.Parse(userID)
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusUnauthorized, err)
+		return
+	}
+	if err := s.ValidateProfilePictureRequirement(c, coursePhaseId, userUUID); err != nil {
+		if errors.Is(err, ErrProfilePictureRequired) {
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
+			return
+		}
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not check the profile picture"))
+		return
+	}
+	if err := s.SyncProfilePictureUniversityLogin(c, userUUID, universityLogin); err != nil {
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not link the profile picture"))
 		return
 	}
 
@@ -404,21 +458,24 @@ func postApplicationAuthenticated(c *gin.Context) {
 		application.Student.LastName = lastName
 	}
 
-	courseParticipationID, err := PostApplicationAuthenticatedStudent(c, coursePhaseId, application)
+	courseParticipationID, err := s.PostApplicationAuthenticatedStudent(c, coursePhaseId, uploadedBy(userID), application)
 	if err != nil {
 		log.Error(err)
 		if errors.Is(err, ErrEmailAlreadyInUse) {
-			handleError(c, http.StatusConflict, errors.New("email already in use"))
+			sdkUtils.HandleError(c, http.StatusConflict, errors.New("email already in use"))
+			return
+		} else if errors.Is(err, ErrFileNotInApplication) {
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 			return
 		}
-		handleError(c, http.StatusInternalServerError, errors.New("could not post application"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not post application"))
 		return
 	}
 
-	confirmationMailSent, err := mailing.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
+	confirmationMailSent, err := s.mailer.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
 		return
 	}
 
@@ -438,27 +495,27 @@ func postApplicationAuthenticated(c *gin.Context) {
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/{courseParticipationID} [get]
-func getApplicationByCPID(c *gin.Context) {
+func (s *ApplicationService) getApplicationByCPID(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, err := uuid.Parse(c.Param("courseParticipationID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	application, err := GetApplicationByCPID(c, coursePhaseId, courseParticipationID)
+	application, err := s.GetApplicationByCPID(c, coursePhaseId, courseParticipationID)
 	if err != nil {
 		log.Error(err)
 		if errors.Is(err, ErrNotFound) {
-			handleError(c, http.StatusNotFound, errors.New("application not found"))
+			sdkUtils.HandleError(c, http.StatusNotFound, errors.New("application not found"))
 			return
 		}
-		handleError(c, http.StatusInternalServerError, errors.New("could not get application"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application"))
 		return
 	}
 
@@ -475,21 +532,48 @@ func getApplicationByCPID(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/participations [get]
-func getAllApplicationParticipations(c *gin.Context) {
+func (s *ApplicationService) getAllApplicationParticipations(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	applications, err := GetAllApplicationParticipations(c, coursePhaseId)
+	applications, err := s.GetAllApplicationParticipations(c, coursePhaseId)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not get applications"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get applications"))
 		return
 	}
 
 	c.IndentedJSON(http.StatusOK, applications)
+}
+
+// getExportedApplicationAnswers godoc
+// @Summary Get exported application answers
+// @Description Get the answers to exported application questions (accessible for other phases) for all participants of a course phase
+// @Tags applications
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Success 200 {object} applicationDTO.ExportedApplicationAnswersResponse
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Router /applications/{coursePhaseID}/exported-answers [get]
+func (s *ApplicationService) getExportedApplicationAnswers(c *gin.Context) {
+	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	exportedAnswers, err := s.GetExportedApplicationAnswers(c, coursePhaseId)
+	if err != nil {
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get exported application answers"))
+		return
+	}
+
+	c.IndentedJSON(http.StatusOK, exportedAnswers)
 }
 
 // updateApplicationAssessment godoc
@@ -505,36 +589,36 @@ func getAllApplicationParticipations(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/{courseParticipationID}/assessment [put]
-func updateApplicationAssessment(c *gin.Context) {
+func (s *ApplicationService) updateApplicationAssessment(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationId, err := uuid.Parse(c.Param("courseParticipationID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var assessment applicationDTO.PutAssessment
 	if err := c.BindJSON(&assessment); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = validateUpdateAssessment(c, coursePhaseId, courseParticipationId, assessment)
+	err = s.validateUpdateAssessment(c, coursePhaseId, courseParticipationId, assessment)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UpdateApplicationAssessment(c, coursePhaseId, courseParticipationId, assessment)
+	err = s.UpdateApplicationAssessment(c, coursePhaseId, courseParticipationId, assessment)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not update application assessment"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not update application assessment"))
 		return
 	}
 
@@ -553,30 +637,30 @@ func updateApplicationAssessment(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/score [post]
-func uploadAdditionalScore(c *gin.Context) {
+func (s *ApplicationService) uploadAdditionalScore(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var additionalScore applicationDTO.AdditionalScoreUpload
 	if err := c.BindJSON(&additionalScore); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	err = validateAdditionalScore(additionalScore)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UploadAdditionalScore(c, coursePhaseId, additionalScore)
+	err = s.UploadAdditionalScore(c, coursePhaseId, additionalScore)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not upload additional score"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not upload additional score"))
 		return
 	}
 
@@ -593,17 +677,17 @@ func uploadAdditionalScore(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/score [get]
-func getAdditionalScores(c *gin.Context) {
+func (s *ApplicationService) getAdditionalScores(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	additionalScore, err := GetAdditionalScores(c, coursePhaseId)
+	additionalScore, err := s.GetAdditionalScores(c, coursePhaseId)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not get additional score"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get additional score"))
 		return
 	}
 
@@ -622,23 +706,23 @@ func getAdditionalScores(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/assessment [put]
-func updateApplicationsStatus(c *gin.Context) {
+func (s *ApplicationService) updateApplicationsStatus(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var status coursePhaseParticipationDTO.UpdateCoursePhaseParticipationStatus
 	if err := c.BindJSON(&status); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	participationIDs, err := coursePhaseParticipation.BatchUpdatePassStatus(c, coursePhaseId, status.CourseParticipationIDs, status.PassStatus)
+	participationIDs, err := s.participations.BatchUpdatePassStatus(c, coursePhaseId, status.CourseParticipationIDs, status.PassStatus)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not update application status"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not update application status"))
 		return
 	}
 	log.Info("Updated ", len(participationIDs), " participations")
@@ -658,31 +742,80 @@ func updateApplicationsStatus(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID} [delete]
-func deleteApplications(c *gin.Context) {
+func (s *ApplicationService) deleteApplications(c *gin.Context) {
 	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var courseParticipationIDs []uuid.UUID
 	if err := c.BindJSON(&courseParticipationIDs); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = DeleteApplications(c, coursePhaseId, courseParticipationIDs)
+	err = s.DeleteApplications(c, coursePhaseId, courseParticipationIDs)
 	if err != nil {
 		log.Error(err)
-		handleError(c, http.StatusInternalServerError, errors.New("could not delete applications"))
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not delete applications"))
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "applications deleted"})
 }
 
-func handleError(c *gin.Context, statusCode int, err error) {
-	c.JSON(statusCode, utils.ErrorResponse{
-		Error: err.Error(),
-	})
+// postApplicationImport godoc
+// @Summary Import applications from CSV
+// @Description Batch import students into an import-mode application phase
+// @Tags applications
+// @Accept json
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Param import body applicationDTO.ImportApplicationRequest true "Students to import"
+// @Success 201 {object} applicationDTO.ImportResult
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 409 {object} utils.ErrorResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Router /applications/{coursePhaseID}/import [post]
+func (s *ApplicationService) postApplicationImport(c *gin.Context) {
+	coursePhaseId, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	var req applicationDTO.ImportApplicationRequest
+	if err := c.BindJSON(&req); err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	err = s.validateApplicationImport(c, coursePhaseId, req)
+	if err != nil {
+		log.Error(err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	result, err := s.PostApplicationImport(c, coursePhaseId, req)
+	if err != nil {
+		log.Error(err)
+		if errors.Is(err, ErrEmailAlreadyInUse) {
+			sdkUtils.HandleError(c, http.StatusConflict, errors.New("email already in use"))
+			return
+		}
+		if errors.Is(err, ErrImportAnswerTooLong) {
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
+			return
+		}
+		if errors.Is(err, ErrUniversityLoginConflict) {
+			sdkUtils.HandleError(c, http.StatusConflict, err)
+			return
+		}
+		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not import applications"))
+		return
+	}
+
+	c.JSON(http.StatusCreated, result)
 }

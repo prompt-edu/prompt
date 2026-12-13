@@ -10,17 +10,20 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
+	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/actionItem/actionItemDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/assessmentCompletion"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
+	"github.com/prompt-edu/prompt/servers/assessment/testutils"
 )
 
 type ActionItemServiceTestSuite struct {
 	suite.Suite
 	suiteCtx                  context.Context
 	cleanup                   func()
-	actionItemService         ActionItemService
+	actionItemService         *ActionItemService
 	testCoursePhaseID         uuid.UUID
 	testCourseParticipationID uuid.UUID
 	testActionItemID          uuid.UUID
@@ -28,20 +31,13 @@ type ActionItemServiceTestSuite struct {
 
 func (suite *ActionItemServiceTestSuite) SetupSuite() {
 	suite.suiteCtx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.suiteCtx, "../../database_dumps/actionItem.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.suiteCtx, "../../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../../database_dumps/actionItem.sql")
 	if err != nil {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.actionItemService = ActionItemService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	ActionItemServiceSingleton = &suite.actionItemService
-
-	// Initialize required singletons
-	assessmentCompletion.AssessmentCompletionServiceSingleton = &assessmentCompletion.AssessmentCompletionService{}
-	coursePhaseConfig.CoursePhaseConfigSingleton = coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn)
+	coursePhaseConfigService := coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn, assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn))
+	suite.actionItemService = NewActionItemService(*testDB.Queries, assessmentCompletion.NewAssessmentCompletionService(*testDB.Queries, testDB.Conn, coursePhaseConfigService, testutils.CheckTestParticipant), coursePhaseConfigService, testutils.CheckTestParticipant)
 
 	// Use predefined test UUIDs from the database dump
 	// This phase has assessment open (start in past, deadline in future)
@@ -59,39 +55,49 @@ func (suite *ActionItemServiceTestSuite) TearDownSuite() {
 func (suite *ActionItemServiceTestSuite) TestCreateActionItem() {
 	// Test creating a new action item
 	createRequest := actionItemDTO.CreateActionItemRequest{
-		CoursePhaseID:         suite.testCoursePhaseID,
 		CourseParticipationID: suite.testCourseParticipationID,
 		Action:                "Complete the assignment",
 		Author:                "test.author@example.com",
 	}
 
-	err := CreateActionItem(suite.suiteCtx, createRequest)
+	err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", suite.testCoursePhaseID, createRequest)
 	assert.NoError(suite.T(), err, "Should be able to create action item")
+}
+
+func (suite *ActionItemServiceTestSuite) TestCreateActionItemForParticipantOutsidePhase() {
+	err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", suite.testCoursePhaseID, actionItemDTO.CreateActionItemRequest{
+		CourseParticipationID: testutils.OutsideParticipationID,
+		Action:                "Orphaned action",
+		Author:                "tester",
+	})
+	assert.ErrorIs(suite.T(), err, coursePhaseConfig.ErrParticipantNotInPhase)
+
+	items, err := suite.actionItemService.ListActionItemsForStudentInPhase(suite.suiteCtx, testutils.OutsideParticipationID, suite.testCoursePhaseID)
+	assert.NoError(suite.T(), err)
+	assert.Empty(suite.T(), items)
 }
 
 func (suite *ActionItemServiceTestSuite) TestGetActionItemNonExistent() {
 	// Test getting a non-existent action item
 	nonExistentID := uuid.New()
 
-	_, err := GetActionItem(suite.suiteCtx, nonExistentID)
-	assert.Error(suite.T(), err, "Should return error for non-existent action item")
-	assert.Contains(suite.T(), err.Error(), "could not get action item")
+	_, err := suite.actionItemService.GetActionItem(suite.suiteCtx, suite.testCoursePhaseID, nonExistentID)
+	assert.ErrorIs(suite.T(), err, ErrActionItemNotFound)
 }
 
 func (suite *ActionItemServiceTestSuite) TestUpdateActionItem() {
 	// Create an action item first to get its ID, then update it
 	createRequest := actionItemDTO.CreateActionItemRequest{
-		CoursePhaseID:         suite.testCoursePhaseID,
 		CourseParticipationID: suite.testCourseParticipationID,
 		Action:                "Original action",
 		Author:                "original.author@example.com",
 	}
 
-	err := CreateActionItem(suite.suiteCtx, createRequest)
+	err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", suite.testCoursePhaseID, createRequest)
 	assert.NoError(suite.T(), err)
 
 	// Get the created action item by listing items for the student in this phase
-	actionItems, err := ListActionItemsForStudentInPhase(suite.suiteCtx, suite.testCourseParticipationID, suite.testCoursePhaseID)
+	actionItems, err := suite.actionItemService.ListActionItemsForStudentInPhase(suite.suiteCtx, suite.testCourseParticipationID, suite.testCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should be able to list action items to find created item")
 	assert.Greater(suite.T(), len(actionItems), 0, "Should have at least one action item")
 
@@ -108,7 +114,6 @@ func (suite *ActionItemServiceTestSuite) TestUpdateActionItem() {
 	// Now update the action item using the actual ID
 	updateRequest := actionItemDTO.UpdateActionItemRequest{
 		ID:                    createdActionItemID,
-		CoursePhaseID:         suite.testCoursePhaseID,
 		CourseParticipationID: suite.testCourseParticipationID,
 		Action:                "Updated action",
 		Author:                "updated.author@example.com",
@@ -116,7 +121,7 @@ func (suite *ActionItemServiceTestSuite) TestUpdateActionItem() {
 
 	// Test the update operation with proper error handling
 	assert.NotPanics(suite.T(), func() {
-		err := UpdateActionItem(suite.suiteCtx, updateRequest)
+		err := suite.actionItemService.UpdateActionItem(suite.suiteCtx, suite.testCoursePhaseID, updateRequest)
 		assert.NoError(suite.T(), err, "Should be able to update existing action item")
 	}, "Should not panic when updating action item")
 }
@@ -128,20 +133,39 @@ func (suite *ActionItemServiceTestSuite) TestDeleteActionItem() {
 	// This might fail if the ID doesn't exist, which is expected
 	// The test verifies the function doesn't panic
 	assert.NotPanics(suite.T(), func() {
-		_ = DeleteActionItem(suite.suiteCtx, testID)
+		_ = suite.actionItemService.DeleteActionItem(suite.suiteCtx, suite.testCoursePhaseID, testID, teamScope.Scope{})
 	}, "Should not panic when deleting action item")
 }
 
 func (suite *ActionItemServiceTestSuite) TestDeleteActionItemNonExistent() {
-	// Test deleting a non-existent action item
-	nonExistentID := uuid.New()
+	err := suite.actionItemService.DeleteActionItem(suite.suiteCtx, suite.testCoursePhaseID, uuid.New(), teamScope.Scope{})
+	assert.ErrorIs(suite.T(), err, ErrActionItemNotFound)
+}
 
-	// The service might not return an error for deleting a non-existent item
-	// This is because DELETE operations are idempotent in SQL
-	// We just verify it doesn't panic
-	assert.NotPanics(suite.T(), func() {
-		_ = DeleteActionItem(suite.suiteCtx, nonExistentID)
-	}, "Should not panic when deleting non-existent action item")
+func (suite *ActionItemServiceTestSuite) TestDeleteActionItemOutsideScope() {
+	participant := suite.testCourseParticipationID
+	err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", suite.testCoursePhaseID, actionItemDTO.CreateActionItemRequest{
+		CourseParticipationID: participant,
+		Action:                "Scoped action",
+		Author:                "tutor@example.com",
+	})
+	assert.NoError(suite.T(), err)
+
+	items, err := suite.actionItemService.ListActionItemsForStudentInPhase(suite.suiteCtx, participant, suite.testCoursePhaseID)
+	assert.NoError(suite.T(), err)
+	var itemID uuid.UUID
+	for _, item := range items {
+		if item.Action == "Scoped action" {
+			itemID = item.ID
+		}
+	}
+	assert.NotEqual(suite.T(), uuid.Nil, itemID)
+
+	err = suite.actionItemService.DeleteActionItem(suite.suiteCtx, suite.testCoursePhaseID, itemID, teamScope.ConfinedTo([]uuid.UUID{uuid.New()}))
+	assert.ErrorIs(suite.T(), err, teamScope.ErrOutsideScope)
+
+	err = suite.actionItemService.DeleteActionItem(suite.suiteCtx, suite.testCoursePhaseID, itemID, teamScope.ConfinedTo([]uuid.UUID{participant}))
+	assert.NoError(suite.T(), err)
 }
 
 func (suite *ActionItemServiceTestSuite) TestListActionItemsForCoursePhase() {
@@ -150,13 +174,11 @@ func (suite *ActionItemServiceTestSuite) TestListActionItemsForCoursePhase() {
 
 	actionItems := []actionItemDTO.CreateActionItemRequest{
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: uuid.New(),
 			Action:                "First action",
 			Author:                "first.author@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: uuid.New(),
 			Action:                "Second action",
 			Author:                "second.author@example.com",
@@ -165,12 +187,12 @@ func (suite *ActionItemServiceTestSuite) TestListActionItemsForCoursePhase() {
 
 	// Create the action items
 	for _, item := range actionItems {
-		err := CreateActionItem(suite.suiteCtx, item)
+		err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", testCoursePhaseID, item)
 		assert.NoError(suite.T(), err)
 	}
 
 	// List action items for the course phase
-	retrievedItems, err := ListActionItemsForCoursePhase(suite.suiteCtx, testCoursePhaseID)
+	retrievedItems, err := suite.actionItemService.ListActionItemsForCoursePhase(suite.suiteCtx, testCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should be able to list action items for course phase")
 	assert.GreaterOrEqual(suite.T(), len(retrievedItems), 2, "Should return at least 2 action items")
 
@@ -187,19 +209,16 @@ func (suite *ActionItemServiceTestSuite) TestListActionItemsForStudentInPhase() 
 
 	actionItems := []actionItemDTO.CreateActionItemRequest{
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID,
 			Action:                "Student action 1",
 			Author:                "author1@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID,
 			Action:                "Student action 2",
 			Author:                "author2@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: uuid.New(), // Different student
 			Action:                "Other student action",
 			Author:                "other@example.com",
@@ -208,12 +227,12 @@ func (suite *ActionItemServiceTestSuite) TestListActionItemsForStudentInPhase() 
 
 	// Create the action items
 	for _, item := range actionItems {
-		err := CreateActionItem(suite.suiteCtx, item)
+		err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", testCoursePhaseID, item)
 		assert.NoError(suite.T(), err)
 	}
 
 	// List action items for the specific student
-	retrievedItems, err := ListActionItemsForStudentInPhase(suite.suiteCtx, testStudentID, testCoursePhaseID)
+	retrievedItems, err := suite.actionItemService.ListActionItemsForStudentInPhase(suite.suiteCtx, testStudentID, testCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should be able to list action items for student in phase")
 	assert.GreaterOrEqual(suite.T(), len(retrievedItems), 2, "Should return at least 2 action items for the student")
 
@@ -231,19 +250,16 @@ func (suite *ActionItemServiceTestSuite) TestCountActionItemsForStudentInPhase()
 
 	actionItems := []actionItemDTO.CreateActionItemRequest{
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID,
 			Action:                "Count action 1",
 			Author:                "author1@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID,
 			Action:                "Count action 2",
 			Author:                "author2@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID,
 			Action:                "Count action 3",
 			Author:                "author3@example.com",
@@ -252,12 +268,12 @@ func (suite *ActionItemServiceTestSuite) TestCountActionItemsForStudentInPhase()
 
 	// Create the action items
 	for _, item := range actionItems {
-		err := CreateActionItem(suite.suiteCtx, item)
+		err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", testCoursePhaseID, item)
 		assert.NoError(suite.T(), err)
 	}
 
 	// Count action items for the specific student
-	count, err := CountActionItemsForStudentInPhase(suite.suiteCtx, testStudentID, testCoursePhaseID)
+	count, err := suite.actionItemService.CountActionItemsForStudentInPhase(suite.suiteCtx, testStudentID, testCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should be able to count action items for student in phase")
 	assert.GreaterOrEqual(suite.T(), count, int64(3), "Should return count of at least 3 action items")
 }
@@ -267,7 +283,7 @@ func (suite *ActionItemServiceTestSuite) TestCountActionItemsForStudentInPhaseEm
 	nonExistentStudentID := uuid.New()
 	nonExistentCoursePhaseID := uuid.New()
 
-	count, err := CountActionItemsForStudentInPhase(suite.suiteCtx, nonExistentStudentID, nonExistentCoursePhaseID)
+	count, err := suite.actionItemService.CountActionItemsForStudentInPhase(suite.suiteCtx, nonExistentStudentID, nonExistentCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should be able to count action items even when none exist")
 	assert.Equal(suite.T(), int64(0), count, "Should return count of 0 for non-existent student/phase")
 }
@@ -280,19 +296,16 @@ func (suite *ActionItemServiceTestSuite) TestGetAllActionItemsForCoursePhaseComm
 
 	actionItems := []actionItemDTO.CreateActionItemRequest{
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID1,
 			Action:                "Student 1 - Action 1",
 			Author:                "author1@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID1,
 			Action:                "Student 1 - Action 2",
 			Author:                "author1@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID2,
 			Action:                "Student 2 - Action 1",
 			Author:                "author2@example.com",
@@ -301,12 +314,12 @@ func (suite *ActionItemServiceTestSuite) TestGetAllActionItemsForCoursePhaseComm
 
 	// Create the action items
 	for _, item := range actionItems {
-		err := CreateActionItem(suite.suiteCtx, item)
+		err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", testCoursePhaseID, item)
 		assert.NoError(suite.T(), err)
 	}
 
 	// Get all action items grouped by course participation ID
-	retrievedItems, err := GetAllActionItemsForCoursePhaseCommunication(suite.suiteCtx, testCoursePhaseID)
+	retrievedItems, err := suite.actionItemService.GetAllActionItemsForCoursePhaseCommunication(suite.suiteCtx, testCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should be able to get all action items for course phase communication")
 	assert.GreaterOrEqual(suite.T(), len(retrievedItems), 2, "Should return at least 2 course participation groups")
 
@@ -331,7 +344,7 @@ func (suite *ActionItemServiceTestSuite) TestGetAllActionItemsForCoursePhaseComm
 	// Test getting action items for a course phase with no action items
 	nonExistentCoursePhaseID := uuid.New()
 
-	retrievedItems, err := GetAllActionItemsForCoursePhaseCommunication(suite.suiteCtx, nonExistentCoursePhaseID)
+	retrievedItems, err := suite.actionItemService.GetAllActionItemsForCoursePhaseCommunication(suite.suiteCtx, nonExistentCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should not return error for non-existent course phase")
 	assert.Equal(suite.T(), 0, len(retrievedItems), "Should return empty array for non-existent course phase")
 }
@@ -343,13 +356,11 @@ func (suite *ActionItemServiceTestSuite) TestGetStudentActionItemsForCoursePhase
 
 	actionItems := []actionItemDTO.CreateActionItemRequest{
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID,
 			Action:                "Communication Action 1",
 			Author:                "author1@example.com",
 		},
 		{
-			CoursePhaseID:         testCoursePhaseID,
 			CourseParticipationID: testStudentID,
 			Action:                "Communication Action 2",
 			Author:                "author2@example.com",
@@ -358,12 +369,12 @@ func (suite *ActionItemServiceTestSuite) TestGetStudentActionItemsForCoursePhase
 
 	// Create the action items
 	for _, item := range actionItems {
-		err := CreateActionItem(suite.suiteCtx, item)
+		err := suite.actionItemService.CreateActionItem(suite.suiteCtx, "", testCoursePhaseID, item)
 		assert.NoError(suite.T(), err)
 	}
 
 	// Get action items for the specific student
-	retrievedItems, err := GetStudentActionItemsForCoursePhaseCommunication(suite.suiteCtx, testStudentID, testCoursePhaseID)
+	retrievedItems, err := suite.actionItemService.GetStudentActionItemsForCoursePhaseCommunication(suite.suiteCtx, testStudentID, testCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should be able to get student action items for course phase communication")
 	assert.GreaterOrEqual(suite.T(), len(retrievedItems), 2, "Should return at least 2 action items")
 
@@ -386,7 +397,7 @@ func (suite *ActionItemServiceTestSuite) TestGetStudentActionItemsForCoursePhase
 	nonExistentStudentID := uuid.New()
 	nonExistentCoursePhaseID := uuid.New()
 
-	retrievedItems, err := GetStudentActionItemsForCoursePhaseCommunication(suite.suiteCtx, nonExistentStudentID, nonExistentCoursePhaseID)
+	retrievedItems, err := suite.actionItemService.GetStudentActionItemsForCoursePhaseCommunication(suite.suiteCtx, nonExistentStudentID, nonExistentCoursePhaseID)
 	assert.NoError(suite.T(), err, "Should not return error for non-existent student/phase")
 	assert.Equal(suite.T(), 0, len(retrievedItems), "Should return empty array for non-existent student/phase")
 }

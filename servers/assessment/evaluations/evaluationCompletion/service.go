@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
@@ -17,19 +18,48 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-type EvaluationCompletionService struct {
-	queries db.Queries
-	conn    *pgxpool.Pool
+type teamsResolver func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]promptTypes.Team, error)
+
+type coursePhaseConfigProvider interface {
+	IsSelfEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error)
+	IsPeerEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error)
+	IsTutorEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error)
 }
 
-var EvaluationCompletionServiceSingleton *EvaluationCompletionService
+type EvaluationCompletionService struct {
+	queries                db.Queries
+	conn                   *pgxpool.Pool
+	getTeamsForCoursePhase teamsResolver
+	coursePhaseConfig      coursePhaseConfigProvider
+}
+
+func NewEvaluationCompletionService(queries db.Queries, conn *pgxpool.Pool, getTeamsForCoursePhase teamsResolver, coursePhaseConfig coursePhaseConfigProvider) *EvaluationCompletionService {
+	return &EvaluationCompletionService{
+		queries:                queries,
+		conn:                   conn,
+		getTeamsForCoursePhase: getTeamsForCoursePhase,
+		coursePhaseConfig:      coursePhaseConfig,
+	}
+}
 
 var ErrInvalidEvaluationType = errors.New("invalid evaluation type")
 var ErrSelfEvaluationTargetMismatch = errors.New("self evaluation must target its author")
+var ErrPeerEvaluationTargetNotInTeam = errors.New("peer evaluation must target a member of the author's team")
+var ErrTutorEvaluationTargetNotTeamTutor = errors.New("tutor evaluation must target a tutor of the author's team")
+var ErrAuthorHasNoTeam = errors.New("author is not a member of any team in this course phase")
+var ErrEvaluationAlreadyCompleted = errors.New("evaluation completion already exists and is marked as completed")
 
-func CheckEvaluationIsEditable(ctx context.Context, qtx *db.Queries, courseParticipationID, coursePhaseID, authorCourseParticipationID uuid.UUID, evaluationType assessmentType.AssessmentType) error {
-	if evaluationType == assessmentType.Self && courseParticipationID != authorCourseParticipationID {
-		return ErrSelfEvaluationTargetMismatch
+// IsTargetAuthorizationError reports whether err means the caller may not write a record
+// about the requested subject, so routers can answer 403 instead of 500.
+func IsTargetAuthorizationError(err error) bool {
+	return errors.Is(err, ErrPeerEvaluationTargetNotInTeam) ||
+		errors.Is(err, ErrTutorEvaluationTargetNotTeamTutor) ||
+		errors.Is(err, ErrAuthorHasNoTeam)
+}
+
+func (s *EvaluationCompletionService) CheckEvaluationIsEditable(ctx context.Context, qtx *db.Queries, authHeader string, courseParticipationID, coursePhaseID, authorCourseParticipationID uuid.UUID, evaluationType assessmentType.AssessmentType) error {
+	if err := s.checkEvaluationTarget(ctx, authHeader, coursePhaseID, courseParticipationID, authorCourseParticipationID, evaluationType); err != nil {
+		return err
 	}
 
 	var open bool
@@ -73,26 +103,91 @@ func CheckEvaluationIsEditable(ctx context.Context, qtx *db.Queries, courseParti
 		}
 
 		if completion.Completed {
-			log.Error("evaluation completion already exists and is marked as completed")
-			return errors.New("evaluation completion already exists and is marked as completed")
+			return ErrEvaluationAlreadyCompleted
 		}
 	}
 	return nil
 }
 
-func CreateOrUpdateEvaluationCompletion(ctx context.Context, req evaluationCompletionDTO.EvaluationCompletion) error {
-	err := CheckEvaluationIsEditable(ctx, &EvaluationCompletionServiceSingleton.queries, req.CourseParticipationID, req.CoursePhaseID, req.AuthorCourseParticipationID, req.Type)
+// checkEvaluationTarget enforces who a record of the given type may be written about.
+// A self evaluation must target its author; a peer evaluation must target a member of the
+// author's team; a tutor evaluation must target one of that team's tutors.
+//
+// The default branch returns nil rather than rejecting: unknown types are the responsibility of
+// the evaluation-type switch in CheckEvaluationIsEditable, which answers ErrInvalidEvaluationType.
+func (s *EvaluationCompletionService) checkEvaluationTarget(ctx context.Context, authHeader string, coursePhaseID, courseParticipationID, authorCourseParticipationID uuid.UUID, evaluationType assessmentType.AssessmentType) error {
+	switch evaluationType {
+	case assessmentType.Self:
+		if courseParticipationID != authorCourseParticipationID {
+			return ErrSelfEvaluationTargetMismatch
+		}
+		return nil
+	case assessmentType.Peer, assessmentType.Tutor:
+		return s.checkTeamTarget(ctx, authHeader, coursePhaseID, courseParticipationID, authorCourseParticipationID, evaluationType)
+	default:
+		return nil
+	}
+}
+
+func (s *EvaluationCompletionService) checkTeamTarget(ctx context.Context, authHeader string, coursePhaseID, courseParticipationID, authorCourseParticipationID uuid.UUID, evaluationType assessmentType.AssessmentType) error {
+	teams, err := s.getTeamsForCoursePhase(ctx, authHeader, coursePhaseID)
+	if err != nil {
+		log.Error("could not fetch teams to validate the evaluation target: ", err)
+		return errors.New("could not fetch teams to validate the evaluation target")
+	}
+
+	team, found := teamOfMember(teams, authorCourseParticipationID)
+	if !found {
+		return ErrAuthorHasNoTeam
+	}
+
+	if evaluationType == assessmentType.Tutor {
+		if !containsPerson(team.Tutors, courseParticipationID) {
+			return ErrTutorEvaluationTargetNotTeamTutor
+		}
+		return nil
+	}
+
+	if courseParticipationID == authorCourseParticipationID || !containsPerson(team.Members, courseParticipationID) {
+		return ErrPeerEvaluationTargetNotInTeam
+	}
+	return nil
+}
+
+// teamOfMember returns the first team the participant belongs to. A participant belongs to exactly
+// one team per course phase, so the first match is the only match.
+func teamOfMember(teams []promptTypes.Team, courseParticipationID uuid.UUID) (promptTypes.Team, bool) {
+	for _, team := range teams {
+		if containsPerson(team.Members, courseParticipationID) {
+			return team, true
+		}
+	}
+	return promptTypes.Team{}, false
+}
+
+func containsPerson(persons []promptTypes.Person, courseParticipationID uuid.UUID) bool {
+	for _, person := range persons {
+		if person.ID == courseParticipationID {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *EvaluationCompletionService) CreateOrUpdateEvaluationCompletion(ctx context.Context, authHeader string, req evaluationCompletionDTO.EvaluationCompletion) error {
+	err := s.CheckEvaluationIsEditable(ctx, &s.queries, authHeader, req.CourseParticipationID, req.CoursePhaseID, req.AuthorCourseParticipationID, req.Type)
 	if err != nil {
 		return err
 	}
 
-	tx, err := EvaluationCompletionServiceSingleton.conn.Begin(ctx)
+	tx, err := s.conn.Begin(ctx)
 	if err != nil {
+		log.Error("could not begin evaluation completion transaction: ", err)
 		return err
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
-	qtx := EvaluationCompletionServiceSingleton.queries.WithTx(tx)
+	qtx := s.queries.WithTx(tx)
 
 	err = qtx.CreateOrUpdateEvaluationCompletion(ctx, db.CreateOrUpdateEvaluationCompletionParams{
 		CourseParticipationID:       req.CourseParticipationID,
@@ -114,14 +209,14 @@ func CreateOrUpdateEvaluationCompletion(ctx context.Context, req evaluationCompl
 	return nil
 }
 
-func MarkEvaluationAsCompleted(ctx context.Context, req evaluationCompletionDTO.EvaluationCompletion) error {
-	err := CheckEvaluationIsEditable(ctx, &EvaluationCompletionServiceSingleton.queries, req.CourseParticipationID, req.CoursePhaseID, req.AuthorCourseParticipationID, req.Type)
+func (s *EvaluationCompletionService) MarkEvaluationAsCompleted(ctx context.Context, authHeader string, req evaluationCompletionDTO.EvaluationCompletion) error {
+	err := s.CheckEvaluationIsEditable(ctx, &s.queries, authHeader, req.CourseParticipationID, req.CoursePhaseID, req.AuthorCourseParticipationID, req.Type)
 	if err != nil {
 		return err
 	}
 
 	// Check if there are remaining evaluations before marking as completed
-	remainingEvaluations, err := EvaluationCompletionServiceSingleton.queries.CountRemainingEvaluationsForStudent(ctx, db.CountRemainingEvaluationsForStudentParams{
+	remainingEvaluations, err := s.queries.CountRemainingEvaluationsForStudent(ctx, db.CountRemainingEvaluationsForStudentParams{
 		CourseParticipationID:       req.CourseParticipationID,
 		AuthorCourseParticipationID: req.AuthorCourseParticipationID,
 		CoursePhaseID:               req.CoursePhaseID,
@@ -137,13 +232,14 @@ func MarkEvaluationAsCompleted(ctx context.Context, req evaluationCompletionDTO.
 		return fmt.Errorf("cannot mark evaluation as completed: %d evaluations still remaining", remainingEvaluations)
 	}
 
-	tx, err := EvaluationCompletionServiceSingleton.conn.Begin(ctx)
+	tx, err := s.conn.Begin(ctx)
 	if err != nil {
+		log.Error("could not begin evaluation completion transaction: ", err)
 		return err
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
-	qtx := EvaluationCompletionServiceSingleton.queries.WithTx(tx)
+	qtx := s.queries.WithTx(tx)
 
 	err = qtx.MarkEvaluationAsFinished(ctx, db.MarkEvaluationAsFinishedParams{
 		CourseParticipationID:       req.CourseParticipationID,
@@ -165,9 +261,9 @@ func MarkEvaluationAsCompleted(ctx context.Context, req evaluationCompletionDTO.
 	return nil
 }
 
-func UnmarkEvaluationAsCompleted(ctx context.Context, courseParticipationID, coursePhaseID, authorCourseParticipationID uuid.UUID) error {
+func (s *EvaluationCompletionService) UnmarkEvaluationAsCompleted(ctx context.Context, courseParticipationID, coursePhaseID, authorCourseParticipationID uuid.UUID) error {
 	// Get the evaluation completion to determine its type
-	dbCompletion, err := EvaluationCompletionServiceSingleton.queries.GetEvaluationCompletion(ctx, db.GetEvaluationCompletionParams{
+	dbCompletion, err := s.queries.GetEvaluationCompletion(ctx, db.GetEvaluationCompletionParams{
 		CourseParticipationID:       courseParticipationID,
 		CoursePhaseID:               coursePhaseID,
 		AuthorCourseParticipationID: authorCourseParticipationID,
@@ -180,7 +276,7 @@ func UnmarkEvaluationAsCompleted(ctx context.Context, courseParticipationID, cou
 	completion := evaluationCompletionDTO.MapDBEvaluationCompletionToEvaluationCompletionDTO(dbCompletion)
 	switch completion.Type {
 	case assessmentType.Self:
-		deadlinePassed, err := coursePhaseConfig.IsSelfEvaluationDeadlinePassed(ctx, coursePhaseID)
+		deadlinePassed, err := s.coursePhaseConfig.IsSelfEvaluationDeadlinePassed(ctx, coursePhaseID)
 		if err != nil {
 			return err
 		}
@@ -188,7 +284,7 @@ func UnmarkEvaluationAsCompleted(ctx context.Context, courseParticipationID, cou
 			return coursePhaseConfig.ErrDeadlinePassed
 		}
 	case assessmentType.Peer:
-		deadlinePassed, err := coursePhaseConfig.IsPeerEvaluationDeadlinePassed(ctx, coursePhaseID)
+		deadlinePassed, err := s.coursePhaseConfig.IsPeerEvaluationDeadlinePassed(ctx, coursePhaseID)
 		if err != nil {
 			return err
 		}
@@ -196,7 +292,7 @@ func UnmarkEvaluationAsCompleted(ctx context.Context, courseParticipationID, cou
 			return coursePhaseConfig.ErrDeadlinePassed
 		}
 	case assessmentType.Tutor:
-		deadlinePassed, err := coursePhaseConfig.IsTutorEvaluationDeadlinePassed(ctx, coursePhaseID)
+		deadlinePassed, err := s.coursePhaseConfig.IsTutorEvaluationDeadlinePassed(ctx, coursePhaseID)
 		if err != nil {
 			return err
 		}
@@ -205,7 +301,7 @@ func UnmarkEvaluationAsCompleted(ctx context.Context, courseParticipationID, cou
 		}
 	}
 
-	err = EvaluationCompletionServiceSingleton.queries.UnmarkEvaluationAsFinished(ctx, db.UnmarkEvaluationAsFinishedParams{
+	err = s.queries.UnmarkEvaluationAsFinished(ctx, db.UnmarkEvaluationAsFinishedParams{
 		CourseParticipationID:       courseParticipationID,
 		CoursePhaseID:               coursePhaseID,
 		AuthorCourseParticipationID: authorCourseParticipationID,
@@ -217,8 +313,8 @@ func UnmarkEvaluationAsCompleted(ctx context.Context, courseParticipationID, cou
 	return nil
 }
 
-func DeleteEvaluationCompletion(ctx context.Context, courseParticipationID, coursePhaseID, authorCourseParticipationID uuid.UUID) error {
-	err := EvaluationCompletionServiceSingleton.queries.DeleteEvaluationCompletion(ctx, db.DeleteEvaluationCompletionParams{
+func (s *EvaluationCompletionService) DeleteEvaluationCompletion(ctx context.Context, courseParticipationID, coursePhaseID, authorCourseParticipationID uuid.UUID) error {
+	err := s.queries.DeleteEvaluationCompletion(ctx, db.DeleteEvaluationCompletionParams{
 		CourseParticipationID:       courseParticipationID,
 		CoursePhaseID:               coursePhaseID,
 		AuthorCourseParticipationID: authorCourseParticipationID,
@@ -230,8 +326,8 @@ func DeleteEvaluationCompletion(ctx context.Context, courseParticipationID, cour
 	return nil
 }
 
-func ListEvaluationCompletionsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]db.EvaluationCompletion, error) {
-	completions, err := EvaluationCompletionServiceSingleton.queries.GetEvaluationCompletionsByCoursePhase(ctx, coursePhaseID)
+func (s *EvaluationCompletionService) ListEvaluationCompletionsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]db.EvaluationCompletion, error) {
+	completions, err := s.queries.GetEvaluationCompletionsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
 		log.Error("could not get evaluation completions by course phase: ", err)
 		return nil, errors.New("could not get evaluation completions by course phase")
@@ -239,8 +335,8 @@ func ListEvaluationCompletionsByCoursePhase(ctx context.Context, coursePhaseID u
 	return completions, nil
 }
 
-func GetEvaluationCompletionForParticipantInPhase(ctx context.Context, courseParticipationID, coursePhaseID uuid.UUID) ([]db.EvaluationCompletion, error) {
-	completions, err := EvaluationCompletionServiceSingleton.queries.GetEvaluationCompletionsForParticipantInPhase(ctx, db.GetEvaluationCompletionsForParticipantInPhaseParams{
+func (s *EvaluationCompletionService) GetEvaluationCompletionForParticipantInPhase(ctx context.Context, courseParticipationID, coursePhaseID uuid.UUID) ([]db.EvaluationCompletion, error) {
+	completions, err := s.queries.GetEvaluationCompletionsForParticipantInPhase(ctx, db.GetEvaluationCompletionsForParticipantInPhaseParams{
 		CourseParticipationID: courseParticipationID,
 		CoursePhaseID:         coursePhaseID,
 	})
@@ -251,8 +347,8 @@ func GetEvaluationCompletionForParticipantInPhase(ctx context.Context, coursePar
 	return completions, nil
 }
 
-func GetEvaluationCompletionsForAuthorInPhase(ctx context.Context, authorCourseParticipationID, coursePhaseID uuid.UUID) ([]db.EvaluationCompletion, error) {
-	completions, err := EvaluationCompletionServiceSingleton.queries.GetEvaluationCompletionsForAuthorInPhase(ctx, db.GetEvaluationCompletionsForAuthorInPhaseParams{
+func (s *EvaluationCompletionService) GetEvaluationCompletionsForAuthorInPhase(ctx context.Context, authorCourseParticipationID, coursePhaseID uuid.UUID) ([]db.EvaluationCompletion, error) {
+	completions, err := s.queries.GetEvaluationCompletionsForAuthorInPhase(ctx, db.GetEvaluationCompletionsForAuthorInPhaseParams{
 		AuthorCourseParticipationID: authorCourseParticipationID,
 		CoursePhaseID:               coursePhaseID,
 	})

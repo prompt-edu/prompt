@@ -5,21 +5,29 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/categoryAssessment/categoryAssessmentDTO"
-	log "github.com/sirupsen/logrus"
+	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
+	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
 )
 
-// setupCategoryAssessmentRouter sets up category-assessment endpoints.
+// RegisterRoutes sets up category-assessment endpoints.
 // @Summary Category Assessment Endpoints
 // @Description Manage per-category free-text comments for student assessments.
 // @Tags categoryAssessments
 // @Security BearerAuth
-func setupCategoryAssessmentRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+type assessmentGuard interface {
+	RequireAssessmentEnabled() gin.HandlerFunc
+}
+
+func RegisterRoutes(routerGroup *gin.RouterGroup, service *CategoryAssessmentService, guard assessmentGuard, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	r := routerGroup.Group("/category-assessment")
 
-	r.POST("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), createOrUpdateCategoryAssessment)
+	r.POST("", audit.Describe("Saved category assessment"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireBodyParticipants(), guard.RequireAssessmentEnabled(), service.createOrUpdateCategoryAssessment)
 }
 
 // createOrUpdateCategoryAssessment godoc
@@ -34,35 +42,42 @@ func setupCategoryAssessmentRouter(routerGroup *gin.RouterGroup, authMiddleware 
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @Failure 502 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/category-assessment [post]
-func createOrUpdateCategoryAssessment(c *gin.Context) {
+func (s *CategoryAssessmentService) createOrUpdateCategoryAssessment(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
 	var req categoryAssessmentDTO.CreateOrUpdateCategoryAssessmentRequest
 	if err := c.BindJSON(&req); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	tokenUser, ok := keycloakTokenVerifier.GetTokenUser(c)
 	if !ok {
-		handleError(c, http.StatusUnauthorized, errors.New("authenticated user not found in context"))
+		sdkUtils.HandleError(c, http.StatusUnauthorized, errors.New("authenticated user not found in context"))
 		return
 	}
 	// Server is the source of truth for author identity; ignore anything the client supplied.
 	req.Author = tokenUser.FirstName + " " + tokenUser.LastName
 	req.AuthorID = tokenUser.ID
 
-	if err := CreateOrUpdateCategoryAssessment(c, req); err != nil {
-		if errors.Is(err, ErrNotEditable) {
-			handleError(c, http.StatusForbidden, err)
-			return
+	if err := s.CreateOrUpdateCategoryAssessment(c, c.GetHeader("Authorization"), coursePhaseID, req); err != nil {
+		switch {
+		case errors.Is(err, ErrNotEditable):
+			sdkUtils.HandleError(c, http.StatusForbidden, err)
+		case errors.Is(err, ErrCategoryNotInPhase), errors.Is(err, coursePhaseConfig.ErrParticipantNotInPhase):
+			sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		case errors.Is(err, coursePhaseConfig.ErrParticipantLookup):
+			sdkUtils.HandleError(c, http.StatusBadGateway, err)
+		default:
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		}
-		handleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Category assessment created/updated successfully"})
-}
-
-func handleError(c *gin.Context, statusCode int, err error) {
-	log.Error(err)
-	c.JSON(statusCode, gin.H{"error": err.Error()})
 }

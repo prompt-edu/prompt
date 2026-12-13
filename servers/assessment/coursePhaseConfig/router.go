@@ -8,32 +8,34 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/audit"
+	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
+	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
+	"github.com/prompt-edu/prompt/servers/assessment/utils"
 	log "github.com/sirupsen/logrus"
 )
 
-var getEvaluationReminderRecipientsFn = GetEvaluationReminderRecipients
-var sendEvaluationReminderManualTriggerFn = SendEvaluationReminderManualTrigger
-
-// setupCoursePhaseRouter sets up course phase config endpoints.
+// RegisterRoutes sets up course phase config endpoints.
 // @Summary Course Phase Config Endpoints
 // @Description Manage course phase configuration and communication data.
 // @Tags course_phase_config
 // @Security BearerAuth
-func setupCoursePhaseRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+func RegisterRoutes(routerGroup *gin.RouterGroup, service *CoursePhaseConfigService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
 	coursePhaseRouter := routerGroup.Group("/config")
 
-	coursePhaseRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), getCoursePhaseConfig)
-	coursePhaseRouter.PUT("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), createOrUpdateCoursePhaseConfig)
-	coursePhaseRouter.POST("/release", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), releaseResults)
-	coursePhaseRouter.POST("/unrelease", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), unreleaseResults)
-	coursePhaseRouter.GET("/reminders/incomplete", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getIncompleteReminderRecipients)
-	coursePhaseRouter.POST("/reminders/send", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), sendEvaluationReminder)
+	coursePhaseRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), service.getCoursePhaseConfig)
+	coursePhaseRouter.PUT("", audit.Describe("Updated the assessment configuration"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.createOrUpdateCoursePhaseConfig)
+	coursePhaseRouter.POST("/release", audit.Describe("Released assessment results"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.releaseResults)
+	coursePhaseRouter.POST("/unrelease", audit.Describe("Withdrew released assessment results"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.unreleaseResults)
+	coursePhaseRouter.GET("/reminders", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getEvaluationReminderStatus)
+	coursePhaseRouter.GET("/reminders/incomplete", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getIncompleteReminderRecipients)
+	coursePhaseRouter.POST("/reminders/send", audit.Describe("Sent evaluation reminders"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.sendEvaluationReminder)
 
-	coursePhaseRouter.GET("participations", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), getParticipationsForCoursePhase)
-	coursePhaseRouter.GET("teams", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), getTeamsForCoursePhase)
+	coursePhaseRouter.GET("participations", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.Resolve(), service.getParticipationsForCoursePhase)
+	coursePhaseRouter.GET("teams", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), teamScope.Resolve(), service.getTeamsForCoursePhase)
 
 }
 
@@ -47,7 +49,7 @@ func setupCoursePhaseRouter(routerGroup *gin.RouterGroup, authMiddleware func(al
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config [get]
-func getCoursePhaseConfig(c *gin.Context) {
+func (s *CoursePhaseConfigService) getCoursePhaseConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -55,9 +57,17 @@ func getCoursePhaseConfig(c *gin.Context) {
 		return
 	}
 
-	config, err := GetCoursePhaseConfig(c, coursePhaseID)
+	config, err := s.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("Failed to get course phase config")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
+		return
+	}
+
+	config.AIEnabled = utils.AIEnabled()
+	config.AIProviderKeyConfigured, err = s.queries.AIProviderKeyExists(c, coursePhaseID)
+	if err != nil {
+		log.WithError(err).Error("Failed to check the AI provider key of the course phase")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
 		return
 	}
@@ -78,7 +88,7 @@ func getCoursePhaseConfig(c *gin.Context) {
 // @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config [put]
-func createOrUpdateCoursePhaseConfig(c *gin.Context) {
+func (s *CoursePhaseConfigService) createOrUpdateCoursePhaseConfig(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -93,9 +103,9 @@ func createOrUpdateCoursePhaseConfig(c *gin.Context) {
 		return
 	}
 
-	err = CreateOrUpdateCoursePhaseConfig(c, coursePhaseID, request)
+	err = s.CreateOrUpdateCoursePhaseConfig(c, coursePhaseID, request)
 	if err != nil {
-		if errors.Is(err, ErrCannotChangeSchemaWithData) {
+		if errors.Is(err, ErrCannotChangeSchemaWithData) || errors.Is(err, ErrCannotDisableAssessmentWithData) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
@@ -113,15 +123,15 @@ func createOrUpdateCoursePhaseConfig(c *gin.Context) {
 
 // releaseResults godoc
 // @Summary Release assessment results
-// @Description Release assessment results for the course phase.
+// @Description Release assessment results for the course phase and mail the students who were not notified yet.
 // @Tags course_phase_config
 // @Produce json
 // @Param coursePhaseID path string true "Course phase ID"
-// @Success 200 {object} map[string]string
+// @Success 200 {object} coursePhaseConfigDTO.ReleaseResultsResponse
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config/release [post]
-func releaseResults(c *gin.Context) {
+func (s *CoursePhaseConfigService) releaseResults(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -129,14 +139,24 @@ func releaseResults(c *gin.Context) {
 		return
 	}
 
-	err = ReleaseResults(c, coursePhaseID)
+	err = s.ReleaseResults(c, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("Failed to release results")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to release results"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Results released successfully"})
+	response := coursePhaseConfigDTO.ReleaseResultsResponse{Message: "Results released successfully"}
+	response.MailReport, err = s.SendResultsReleasedMail(c, c.GetHeader("Authorization"), coursePhaseID)
+	if err != nil {
+		log.WithError(err).WithField("coursePhaseID", coursePhaseID).Error("Results were released, but sending the results mail failed")
+		response.MailError = "Results were released, but the notification mails could not be sent."
+		if errors.Is(err, errResultsMailOutcomeUnknown) {
+			response.MailError = "Results were released, but it is unknown whether the notification mails were sent. These students are not mailed again automatically."
+		}
+	}
+
+	c.JSON(http.StatusOK, response)
 }
 
 // unreleaseResults godoc
@@ -149,7 +169,7 @@ func releaseResults(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config/unrelease [post]
-func unreleaseResults(c *gin.Context) {
+func (s *CoursePhaseConfigService) unreleaseResults(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -157,7 +177,7 @@ func unreleaseResults(c *gin.Context) {
 		return
 	}
 
-	err = UnreleaseResults(c, coursePhaseID)
+	err = s.UnreleaseResults(c, coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("Failed to unrelease results")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to unrelease results"})
@@ -177,11 +197,16 @@ func unreleaseResults(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config/participations [get]
-func getParticipationsForCoursePhase(c *gin.Context) {
+func (s *CoursePhaseConfigService) getParticipationsForCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
+		return
+	}
+
+	if teamScope.Get(c).AllowsNobody() {
+		c.JSON(http.StatusOK, []coursePhaseConfigDTO.AssessmentParticipationWithStudent{})
 		return
 	}
 
@@ -193,7 +218,9 @@ func getParticipationsForCoursePhase(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, participations)
+	c.JSON(http.StatusOK, teamScope.Filter(c, participations, func(p coursePhaseConfigDTO.AssessmentParticipationWithStudent) uuid.UUID {
+		return p.CourseParticipationID
+	}))
 }
 
 // getTeamsForCoursePhase godoc
@@ -206,11 +233,16 @@ func getParticipationsForCoursePhase(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config/teams [get]
-func getTeamsForCoursePhase(c *gin.Context) {
+func (s *CoursePhaseConfigService) getTeamsForCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
+		return
+	}
+
+	if teamScope.Get(c).AllowsNobody() {
+		c.JSON(http.StatusOK, []promptTypes.Team{})
 		return
 	}
 
@@ -225,6 +257,34 @@ func getTeamsForCoursePhase(c *gin.Context) {
 	c.JSON(http.StatusOK, teams)
 }
 
+// getEvaluationReminderStatus godoc
+// @Summary Get evaluation reminder status
+// @Description Returns when a reminder was last sent for each evaluation type.
+// @Tags course_phase_config
+// @Produce json
+// @Param coursePhaseID path string true "Course phase ID"
+// @Success 200 {object} coursePhaseConfigDTO.EvaluationReminderStatus
+// @Failure 400 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /course_phase/{coursePhaseID}/config/reminders [get]
+func (s *CoursePhaseConfigService) getEvaluationReminderStatus(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		log.WithError(err).Error("Failed to parse course phase ID")
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
+		return
+	}
+
+	status, err := s.GetEvaluationReminderStatus(c, coursePhaseID)
+	if err != nil {
+		log.WithError(err).Error("Failed to get evaluation reminder status")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve evaluation reminder status"})
+		return
+	}
+
+	c.JSON(http.StatusOK, status)
+}
+
 // getIncompleteReminderRecipients godoc
 // @Summary List incomplete reminder recipients by evaluation type
 // @Description Returns authors who have not fully completed evaluations for the selected type.
@@ -236,7 +296,7 @@ func getTeamsForCoursePhase(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config/reminders/incomplete [get]
-func getIncompleteReminderRecipients(c *gin.Context) {
+func (s *CoursePhaseConfigService) getIncompleteReminderRecipients(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -252,7 +312,7 @@ func getIncompleteReminderRecipients(c *gin.Context) {
 	}
 
 	authHeader := c.GetHeader("Authorization")
-	response, err := getEvaluationReminderRecipientsFn(c, authHeader, coursePhaseID, evaluationType)
+	response, err := s.getEvaluationReminderRecipients(c, authHeader, coursePhaseID, evaluationType)
 	if err != nil {
 		log.WithError(err).Error("Failed to compute incomplete reminder recipients")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to compute reminder recipients"})
@@ -304,7 +364,7 @@ func parseEvaluationType(raw string) (assessmentType.AssessmentType, error) {
 // @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /course_phase/{coursePhaseID}/config/reminders/send [post]
-func sendEvaluationReminder(c *gin.Context) {
+func (s *CoursePhaseConfigService) sendEvaluationReminder(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.WithError(err).Error("Failed to parse course phase ID")
@@ -328,7 +388,7 @@ func sendEvaluationReminder(c *gin.Context) {
 		return
 	}
 
-	report, err := sendEvaluationReminderManualTriggerFn(
+	report, err := s.sendEvaluationReminderManualTrigger(
 		c,
 		c.GetHeader("Authorization"),
 		coursePhaseID,

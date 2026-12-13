@@ -1,0 +1,778 @@
+{
+  "id": "639df15c-cfa2-41d7-8ac9-c120e5fee748",
+  "version": "4.1.0",
+  "title": "PROMPT AI Integration",
+  "type": "ComponentDiagram",
+  "nodes": [
+    {
+      "id": "5527bdc8-662e-4c0c-877e-507790a80d91",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": 90,
+        "y": 795
+      },
+      "data": {
+        "name": "Phase Client",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "5cddeb76-5ff3-433d-886e-bb529aadef14",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": 90,
+        "y": 550
+      },
+      "data": {
+        "name": "Phase Server",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "43144144-efbf-4501-ab97-949fc2a80d2b",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": 435,
+        "y": 550
+      },
+      "data": {
+        "name": "AI Server",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "ca101e00-9737-46cb-bccd-598ba0093ca2",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": 95,
+        "y": 280
+      },
+      "data": {
+        "name": "MCP Server (planned)",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "e65c8fde-0db4-4dba-9604-fe2bcd15d8ed",
+      "width": 180,
+      "height": 100,
+      "type": "component",
+      "position": {
+        "x": 435,
+        "y": 410
+      },
+      "data": {
+        "name": "Audit Log Database",
+        "isComponentHeaderShown": false
+      },
+      "measured": {
+        "width": 180,
+        "height": 100
+      }
+    },
+    {
+      "id": "9483385b-b961-45f7-b5d8-897fba6a8049",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": 785,
+        "y": 550
+      },
+      "data": {
+        "name": "Logos",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "dd3c9fb4-a9be-447f-aa98-52620560113b",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": -435,
+        "y": 545
+      },
+      "data": {
+        "name": "Core Server",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "7107a9cd-ae0b-4e19-89be-0b3bd69ae657",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 685,
+        "y": 595
+      },
+      "data": {
+        "name": "OpenAI-compatible\nAPI"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "d940fc73-3c31-441b-93e5-e78be9bb71f8",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 340,
+        "y": 595
+      },
+      "data": {
+        "name": "AI Service"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "e2d57d3a-3f92-4b84-92cc-a4d0387a0dec",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 165,
+        "y": 720
+      },
+      "data": {
+        "name": "Phase\nService"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "49345076-ccf3-4517-9f5d-1e95497a9a48",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": -140,
+        "y": 595
+      },
+      "data": {
+        "name": "Management API"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "76bef3a6-5767-4783-aa54-1f4dcc5e8a74",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": 780,
+        "y": 280
+      },
+      "data": {
+        "name": "External MCP Client (e.g. Claude Code)",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "1d011e3d-9f06-450a-86d2-7ab408139a2a",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 505,
+        "y": 330
+      },
+      "data": {
+        "name": "MCP"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "d5136ec4-b095-4eea-a4e5-2697a5e1e384",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": -215,
+        "y": 795
+      },
+      "data": {
+        "name": "Core Client",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "c10c4792-ecec-47bc-b08f-93fb6275f206",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 10,
+        "y": 835
+      },
+      "data": {
+        "name": "Federation\nService"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "b3b5e680-4bf7-465d-9709-4dc946b2e42c",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 120,
+        "y": 490
+      },
+      "data": {
+        "name": "Register\nTool"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "7cf143d1-029d-43e6-b121-c856c3bafc5c",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 230,
+        "y": 440
+      },
+      "data": {
+        "name": "Tool\nExecution"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    },
+    {
+      "id": "89ad27a7-257f-44f3-b402-631f371f2e75",
+      "width": 180,
+      "height": 120,
+      "type": "component",
+      "position": {
+        "x": 435,
+        "y": 795
+      },
+      "data": {
+        "name": "AI Client",
+        "isComponentHeaderShown": true
+      },
+      "measured": {
+        "width": 180,
+        "height": 120
+      }
+    },
+    {
+      "id": "e33e6efb-456b-4400-84f5-997f7f9c31a0",
+      "width": 30,
+      "height": 30,
+      "type": "componentInterface",
+      "position": {
+        "x": 510,
+        "y": 720
+      },
+      "data": {
+        "name": "Audit API"
+      },
+      "measured": {
+        "width": 30,
+        "height": 30
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "0622a5e2-813e-46d0-b8f4-71df3561c117",
+      "source": "43144144-efbf-4501-ab97-949fc2a80d2b",
+      "target": "e65c8fde-0db4-4dba-9604-fe2bcd15d8ed",
+      "type": "ComponentDependency",
+      "sourceHandle": "top",
+      "targetHandle": "bottom",
+      "data": {
+        "points": []
+      }
+    },
+    {
+      "id": "9b3383fc-db18-4eac-9611-3f63efc7aa12",
+      "source": "9483385b-b961-45f7-b5d8-897fba6a8049",
+      "target": "7107a9cd-ae0b-4e19-89be-0b3bd69ae657",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "left",
+      "targetHandle": "right",
+      "data": {
+        "targetAnchor": {
+          "side": "right",
+          "ratio": 0.5
+        },
+        "points": []
+      }
+    },
+    {
+      "id": "8dc3514d-b13f-4723-9daa-91bbdf3d11ae",
+      "source": "43144144-efbf-4501-ab97-949fc2a80d2b",
+      "target": "7107a9cd-ae0b-4e19-89be-0b3bd69ae657",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "right",
+      "targetHandle": "left",
+      "data": {
+        "points": []
+      }
+    },
+    {
+      "id": "a6a4bc6d-fb5d-4291-9576-1c67b0e2133d",
+      "source": "d940fc73-3c31-441b-93e5-e78be9bb71f8",
+      "target": "43144144-efbf-4501-ab97-949fc2a80d2b",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "right",
+      "targetHandle": "left",
+      "data": {
+        "points": [
+          {
+            "x": 370,
+            "y": 610
+          },
+          {
+            "x": 435,
+            "y": 610
+          }
+        ],
+        "sourceAnchor": {
+          "side": "right",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "left",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "a7394daa-60d0-4df1-b418-4732ab1d0332",
+      "source": "5cddeb76-5ff3-433d-886e-bb529aadef14",
+      "target": "d940fc73-3c31-441b-93e5-e78be9bb71f8",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "right",
+      "targetHandle": "top",
+      "data": {
+        "points": [],
+        "sourceAnchor": {
+          "side": "right",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "f00f992b-c380-4d61-859a-c035d98f6a3e",
+      "source": "e2d57d3a-3f92-4b84-92cc-a4d0387a0dec",
+      "target": "5cddeb76-5ff3-433d-886e-bb529aadef14",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "right",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [],
+        "targetAnchor": {
+          "side": "bottom",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "b52a6156-7618-4b0c-84d7-f54ab518d59a",
+      "source": "5527bdc8-662e-4c0c-877e-507790a80d91",
+      "target": "e2d57d3a-3f92-4b84-92cc-a4d0387a0dec",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "top",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [],
+        "sourceAnchor": {
+          "side": "top",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "bottom",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "81c42c35-47e5-4de4-b291-8ad630511682",
+      "source": "dd3c9fb4-a9be-447f-aa98-52620560113b",
+      "target": "49345076-ccf3-4517-9f5d-1e95497a9a48",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "right",
+      "targetHandle": "left",
+      "data": {
+        "points": []
+      }
+    },
+    {
+      "id": "165098e3-aed2-46a2-8ce3-0bdfb2ae83dd",
+      "source": "ca101e00-9737-46cb-bccd-598ba0093ca2",
+      "target": "1d011e3d-9f06-450a-86d2-7ab408139a2a",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "right",
+      "targetHandle": "left",
+      "data": {
+        "sourceAnchor": {
+          "side": "right",
+          "ratio": 0.5416666666666666
+        },
+        "points": [
+          {
+            "x": 275,
+            "y": 345
+          },
+          {
+            "x": 505,
+            "y": 345
+          }
+        ],
+        "targetAnchor": {
+          "side": "left",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "ab2d34cb-a9ab-4bd1-8ec0-0912fe28eeed",
+      "source": "76bef3a6-5767-4783-aa54-1f4dcc5e8a74",
+      "target": "1d011e3d-9f06-450a-86d2-7ab408139a2a",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "bottom",
+      "targetHandle": "right",
+      "data": {
+        "targetAnchor": {
+          "side": "right",
+          "ratio": 0.5
+        },
+        "points": []
+      }
+    },
+    {
+      "id": "b26c0eb9-b01c-4a7d-a7ae-3c91a6b24f4b",
+      "source": "c10c4792-ecec-47bc-b08f-93fb6275f206",
+      "target": "d5136ec4-b095-4eea-a4e5-2697a5e1e384",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "right",
+      "targetHandle": "left-between-mid-bottom-center",
+      "data": {
+        "points": []
+      }
+    },
+    {
+      "id": "5fc45621-238b-44ac-9e28-8df1327743fe",
+      "source": "5527bdc8-662e-4c0c-877e-507790a80d91",
+      "target": "c10c4792-ecec-47bc-b08f-93fb6275f206",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "left",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [
+          {
+            "x": 90,
+            "y": 850
+          },
+          {
+            "x": 44,
+            "y": 850
+          }
+        ],
+        "sourceAnchor": {
+          "side": "left",
+          "ratio": 0.4583333333333333
+        },
+        "targetAnchor": {
+          "side": "right",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "8ecc7028-ff28-4f31-a627-616af83afbfb",
+      "source": "b3b5e680-4bf7-465d-9709-4dc946b2e42c",
+      "target": "ca101e00-9737-46cb-bccd-598ba0093ca2",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "top",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [
+          {
+            "x": 135,
+            "y": 490
+          },
+          {
+            "x": 135,
+            "y": 400
+          }
+        ],
+        "sourceAnchor": {
+          "side": "top",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "bottom",
+          "ratio": 0.2222222222222222
+        }
+      }
+    },
+    {
+      "id": "de0610fb-1187-4abd-9d8d-ea9c4361fb8a",
+      "source": "5cddeb76-5ff3-433d-886e-bb529aadef14",
+      "target": "b3b5e680-4bf7-465d-9709-4dc946b2e42c",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "top",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [],
+        "sourceAnchor": {
+          "side": "top",
+          "ratio": 0.25
+        }
+      }
+    },
+    {
+      "id": "ad7acbe0-ce69-4fbe-ae03-5da2cf8e4960",
+      "source": "5cddeb76-5ff3-433d-886e-bb529aadef14",
+      "target": "49345076-ccf3-4517-9f5d-1e95497a9a48",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "left",
+      "targetHandle": "right",
+      "data": {
+        "points": [
+          {
+            "x": 90,
+            "y": 610
+          },
+          {
+            "x": -106,
+            "y": 610
+          }
+        ],
+        "sourceAnchor": {
+          "side": "left",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "right",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "38136d6a-2a5f-46bd-8562-521537e696df",
+      "source": "5cddeb76-5ff3-433d-886e-bb529aadef14",
+      "target": "7cf143d1-029d-43e6-b121-c856c3bafc5c",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "top-right",
+      "targetHandle": "left",
+      "data": {
+        "points": []
+      }
+    },
+    {
+      "id": "7e7f3f60-da26-4d0c-8647-43b368f3caca",
+      "source": "ca101e00-9737-46cb-bccd-598ba0093ca2",
+      "target": "7cf143d1-029d-43e6-b121-c856c3bafc5c",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "bottom",
+      "targetHandle": "top",
+      "data": {
+        "points": [
+          {
+            "x": 245,
+            "y": 400
+          },
+          {
+            "x": 245,
+            "y": 436
+          }
+        ],
+        "sourceAnchor": {
+          "side": "bottom",
+          "ratio": 0.8333333333333334
+        },
+        "targetAnchor": {
+          "side": "top",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "e6603b75-34c2-4c21-8aa8-a252236a36de",
+      "source": "d5136ec4-b095-4eea-a4e5-2697a5e1e384",
+      "target": "49345076-ccf3-4517-9f5d-1e95497a9a48",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "right",
+      "targetHandle": "bottom",
+      "data": {
+        "points": []
+      }
+    },
+    {
+      "id": "1f86266f-468a-44c9-aee4-db40e423de0e",
+      "source": "ca101e00-9737-46cb-bccd-598ba0093ca2",
+      "target": "49345076-ccf3-4517-9f5d-1e95497a9a48",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "left",
+      "targetHandle": "top",
+      "data": {
+        "points": [
+          {
+            "x": 95,
+            "y": 340
+          },
+          {
+            "x": -125,
+            "y": 340
+          },
+          {
+            "x": -125,
+            "y": 591
+          }
+        ],
+        "sourceAnchor": {
+          "side": "left",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "top",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "576b05b1-4e1e-47fa-aab2-e4c38c585bf1",
+      "source": "e33e6efb-456b-4400-84f5-997f7f9c31a0",
+      "target": "43144144-efbf-4501-ab97-949fc2a80d2b",
+      "type": "ComponentProvidedInterface",
+      "sourceHandle": "top",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [],
+        "sourceAnchor": {
+          "side": "top",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "bottom",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "75ed6eec-5598-4966-88c3-098939a548d8",
+      "source": "89ad27a7-257f-44f3-b402-631f371f2e75",
+      "target": "e33e6efb-456b-4400-84f5-997f7f9c31a0",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "top",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [],
+        "sourceAnchor": {
+          "side": "top",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "bottom",
+          "ratio": 0.5
+        }
+      }
+    },
+    {
+      "id": "2964d417-741a-4ff9-9df7-62e82a9e00df",
+      "source": "89ad27a7-257f-44f3-b402-631f371f2e75",
+      "target": "c10c4792-ecec-47bc-b08f-93fb6275f206",
+      "type": "ComponentRequiredInterface",
+      "sourceHandle": "bottom",
+      "targetHandle": "bottom",
+      "data": {
+        "points": [
+          {
+            "x": 525,
+            "y": 915
+          },
+          {
+            "x": 525,
+            "y": 965
+          },
+          {
+            "x": 25,
+            "y": 965
+          },
+          {
+            "x": 25,
+            "y": 869
+          }
+        ],
+        "sourceAnchor": {
+          "side": "bottom",
+          "ratio": 0.5
+        },
+        "targetAnchor": {
+          "side": "bottom",
+          "ratio": 0.5
+        }
+      }
+    }
+  ],
+  "assessments": {}
+}

@@ -2,6 +2,7 @@ package files
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,11 +12,21 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// Init initializes the application documents file storage module.
-func Init(queries db.Queries, conn *pgxpool.Pool) error {
-	maxFileSizeMB := int64(50) // Default 50MB
+// defaultAllowedFileTypes is a safe allowlist used when ALLOWED_FILE_TYPES is unset, so a
+// deployment never silently falls back to accepting every content type. It matches the
+// documented default in .env.template and deliberately excludes types that render as
+// active content in the browser (e.g. text/html, image/svg+xml).
+const defaultAllowedFileTypes = "application/pdf,image/jpeg,image/png,image/gif,application/zip,text/plain"
 
-	allowedTypesStr := sdkUtils.GetEnv("ALLOWED_FILE_TYPES", "")
+// NewStorageServiceFromEnv builds the application documents file storage service from the
+// S3 environment configuration.
+func NewStorageServiceFromEnv(queries db.Queries, conn *pgxpool.Pool) (*StorageService, error) {
+	maxFileSizeMB := int64(50) // Default 50MB
+	if v, err := strconv.ParseInt(sdkUtils.GetEnv("MAX_FILE_UPLOAD_SIZE_MB", "50"), 10, 64); err == nil && v > 0 {
+		maxFileSizeMB = v
+	}
+
+	allowedTypesStr := sdkUtils.GetEnv("ALLOWED_FILE_TYPES", defaultAllowedFileTypes)
 	var allowedTypes []string
 	if allowedTypesStr != "" {
 		allowedTypes = strings.Split(allowedTypesStr, ",")
@@ -42,12 +53,12 @@ func Init(queries db.Queries, conn *pgxpool.Pool) error {
 			secretKey = "admin123"
 		}
 	} else if accessKey == "" || secretKey == "" {
-		return fmt.Errorf("missing S3 credentials for non-local endpoint: set S3_ACCESS_KEY and S3_SECRET_KEY")
+		return nil, fmt.Errorf("missing S3 credentials for non-local endpoint: set S3_ACCESS_KEY and S3_SECRET_KEY")
 	}
 
 	adapter, err := storage.NewS3Adapter(bucket, region, endpoint, publicEndpoint, accessKey, secretKey, forcePathStyle)
 	if err != nil {
-		return fmt.Errorf("failed to create S3 adapter: %w", err)
+		return nil, fmt.Errorf("failed to create S3 adapter: %w", err)
 	}
 
 	log.WithFields(log.Fields{
@@ -57,12 +68,12 @@ func Init(queries db.Queries, conn *pgxpool.Pool) error {
 		"forcePathStyle": forcePathStyle,
 	}).Info("Initialized application documents S3 adapter")
 
-	StorageServiceSingleton = NewStorageService(queries, conn, adapter, maxFileSizeMB, allowedTypes)
+	service := NewStorageService(queries, conn, adapter, maxFileSizeMB, allowedTypes)
 
 	log.WithFields(log.Fields{
 		"maxFileSizeMB": maxFileSizeMB,
 		"allowedTypes":  allowedTypes,
 	}).Info("Application documents storage service initialized")
 
-	return nil
+	return service, nil
 }

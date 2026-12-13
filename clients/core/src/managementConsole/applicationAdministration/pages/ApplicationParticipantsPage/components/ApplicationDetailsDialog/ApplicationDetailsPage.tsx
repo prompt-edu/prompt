@@ -1,22 +1,34 @@
 import type { GetApplication } from '@core/interfaces/application/getApplication'
 import { useApplicationStore } from '@core/managementConsole/applicationAdministration/zustand/useApplicationStore'
-import { InstructorNotes } from '@core/managementConsole/shared/components/InstructorNote/InstructorNotes'
-import { CourseEnrollments } from '@core/managementConsole/shared/components/StudentDetail/CourseEnrollmentList'
-import { getApplicationAssessment } from '@core/network/queries/applicationAssessment'
-import { getApplicationForm } from '@core/network/queries/applicationForm'
+import { StudentNotesAndHistory } from '@core/managementConsole/shared/components/StudentHistory/StudentNotesAndHistory'
+import { coreApi } from '@core/network/api'
+import { coreKeys } from '@core/network/cache'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Card, ErrorPage, StudentProfile } from '@tumaet/prompt-ui-components'
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import {
+  Badge,
+  ErrorPage,
+  ParticipantNavigation,
+  resolveNavigationOrder,
+  StickyHeader,
+  StudentProfile,
+} from '@tumaet/prompt-ui-components'
+import { FileUserIcon, Loader2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { ApplicationForm } from '../../../../interfaces/form/applicationForm'
+import {
+  getApplicantPictureHiddenReason,
+  parseProfilePictureSettings,
+} from '../../../../utils/profilePictureSettings'
 import { ApplicationAnswers } from '../applicationAnswers/ApplicationAnswers'
-import { getApplicationNavigationButtonColorClass } from '../table/getApplicationStatusBadge'
+import { getApplicationStatusBadge } from '../table/getApplicationStatusBadge'
 import { ApplicationDetailPageLayout } from './components/ApplicationDetailPageLayout'
 import { AssessmentCard } from './components/AssessmentCard'
+import { CustomScoresCard } from './components/CustomScoresCard'
 import { MissingUniversityData } from './components/MissingUniversityData'
 
 interface ApplicationDetailsLocationState {
+  tableSearch?: string
   filteredApplicationIds?: string[]
 }
 
@@ -24,7 +36,8 @@ export const ApplicationDetailsPage = () => {
   const { phaseId, participationId } = useParams<{ phaseId: string; participationId: string }>()
   const navigate = useNavigate()
   const location = useLocation()
-  const { participations } = useApplicationStore()
+  const { participations, additionalScores, coursePhase } = useApplicationStore()
+  const { hideUntilAccepted } = parseProfilePictureSettings(coursePhase?.restrictedData)
   const navigationState = (location.state as ApplicationDetailsLocationState | null) ?? null
   const filteredApplicationIds = navigationState?.filteredApplicationIds
 
@@ -32,38 +45,32 @@ export const ApplicationDetailsPage = () => {
   const status = participation?.passStatus
   const score = participation?.score ?? null
   const restrictedData = participation?.restrictedData ?? {}
+  const pictureHiddenReason = getApplicantPictureHiddenReason(hideUntilAccepted, status)
   const participationById = useMemo(
     () => new Map(participations.map((p) => [p.courseParticipationID, p])),
     [participations],
   )
-  const navigationOrder = useMemo(() => {
-    const candidateIds = filteredApplicationIds ?? []
-    const validUniqueIds = candidateIds.filter(
-      (id, index) => Boolean(id) && participationById.has(id) && candidateIds.indexOf(id) === index,
-    )
-
-    if (validUniqueIds.length > 0) {
-      return validUniqueIds
-    }
-
-    return participations.map((p) => p.courseParticipationID)
-  }, [filteredApplicationIds, participationById, participations])
-  const currentIndex = navigationOrder.findIndex((id) => id === participationId)
-  const previousParticipation =
-    currentIndex === -1 || navigationOrder.length <= 1
-      ? undefined
-      : participationById.get(
-          navigationOrder[(currentIndex - 1 + navigationOrder.length) % navigationOrder.length],
-        )
-  const nextParticipation =
-    currentIndex === -1 || navigationOrder.length <= 1
-      ? undefined
-      : participationById.get(navigationOrder[(currentIndex + 1) % navigationOrder.length])
+  const navigationOrder = useMemo(
+    () =>
+      resolveNavigationOrder(
+        filteredApplicationIds,
+        participations.map((p) => p.courseParticipationID),
+        participationId,
+      ),
+    [filteredApplicationIds, participations, participationId],
+  )
+  const orderedParticipations = useMemo(
+    () => navigationOrder.flatMap((id) => participationById.get(id) ?? []),
+    [navigationOrder, participationById],
+  )
 
   const navigateToParticipation = (nextParticipationId: string) => {
     navigate(`../${nextParticipationId}`, {
       relative: 'path',
-      state: { filteredApplicationIds: navigationOrder },
+      state: {
+        tableSearch: navigationState?.tableSearch,
+        filteredApplicationIds: navigationOrder,
+      } satisfies ApplicationDetailsLocationState,
     })
   }
 
@@ -73,8 +80,8 @@ export const ApplicationDetailsPage = () => {
     isError: isApplicationError,
     refetch: refetchApplication,
   } = useQuery<GetApplication>({
-    queryKey: ['application', participationId],
-    queryFn: () => getApplicationAssessment(phaseId ?? '', participationId ?? ''),
+    queryKey: coreKeys.applications.ofParticipation(participationId),
+    queryFn: () => coreApi.applications.ofParticipant(phaseId ?? '', participationId ?? ''),
     enabled: !!phaseId && !!participationId,
   })
 
@@ -84,8 +91,8 @@ export const ApplicationDetailsPage = () => {
     isError: isApplicationFormError,
     refetch: refetchApplicationForm,
   } = useQuery<ApplicationForm>({
-    queryKey: ['application_form', phaseId],
-    queryFn: () => getApplicationForm(phaseId ?? ''),
+    queryKey: coreKeys.applications.form(phaseId),
+    queryFn: () => coreApi.applications.form(phaseId ?? ''),
     enabled: !!phaseId,
   })
 
@@ -123,31 +130,38 @@ export const ApplicationDetailsPage = () => {
 
   return (
     <div className='space-y-6'>
-      {previousParticipation && nextParticipation && (
-        <div className='flex justify-between'>
-          <Button
-            variant='outline'
-            className={`gap-2 ${getApplicationNavigationButtonColorClass(previousParticipation.passStatus)}`}
-            onClick={() => navigateToParticipation(previousParticipation.courseParticipationID)}
+      <StickyHeader
+        floating
+        expandedContent={
+          fetchedApplication?.student &&
+          status && (
+            <StudentProfile
+              student={fetchedApplication.student}
+              status={status}
+              pictureHiddenReason={pictureHiddenReason}
+            />
+          )
+        }
+      >
+        {(docked) => (
+          <ParticipantNavigation
+            participants={orderedParticipations}
+            currentId={participationId}
+            onNavigate={(p) => navigateToParticipation(p.courseParticipationID)}
+            colorByStatus
+            compact={docked}
+            pictureHiddenReason={pictureHiddenReason}
           >
-            <ChevronLeft className='h-4 w-4' />
-            {previousParticipation.student.firstName} {previousParticipation.student.lastName}
-          </Button>
-
-          <Button
-            variant='outline'
-            className={`gap-2 ${getApplicationNavigationButtonColorClass(nextParticipation.passStatus)}`}
-            onClick={() => navigateToParticipation(nextParticipation.courseParticipationID)}
-          >
-            {nextParticipation.student.firstName} {nextParticipation.student.lastName}
-            <ChevronRight className='h-4 w-4' />
-          </Button>
-        </div>
-      )}
-
-      {fetchedApplication?.student && status && (
-        <StudentProfile student={fetchedApplication.student} status={status} />
-      )}
+            {status && getApplicationStatusBadge(status)}
+            {score !== null && (
+              <Badge variant='outline' className='gap-1' title='Application score'>
+                <FileUserIcon className='h-3 w-3' />
+                {score}
+              </Badge>
+            )}
+          </ParticipantNavigation>
+        )}
+      </StickyHeader>
 
       <ApplicationDetailPageLayout
         left={
@@ -163,6 +177,7 @@ export const ApplicationDetailsPage = () => {
                 courseParticipationID={participationId ?? ''}
               />
             )}
+            <CustomScoresCard additionalScores={additionalScores} restrictedData={restrictedData} />
             {fetchedApplication && fetchedApplicationForm && (
               <ApplicationAnswers
                 coursePhaseId={phaseId ?? ''}
@@ -189,16 +204,7 @@ export const ApplicationDetailsPage = () => {
             )}
           </>
         }
-        right={
-          <>
-            <Card className='p-3'>
-              {studentId ? <InstructorNotes studentId={studentId} /> : null}
-            </Card>
-            <Card className='p-3'>
-              {studentId ? <CourseEnrollments studentId={studentId} /> : null}
-            </Card>
-          </>
-        }
+        right={studentId ? <StudentNotesAndHistory studentId={studentId} /> : null}
       />
     </div>
   )

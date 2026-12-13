@@ -16,6 +16,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/categories/categoryDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/assessment/schemaModification"
 	"github.com/prompt-edu/prompt/servers/assessment/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -27,12 +28,12 @@ type CategoryRouterTestSuite struct {
 	suiteCtx        context.Context
 	cleanup         func()
 	mockCoreCleanup func()
-	categoryService CategoryService
+	categoryService *CategoryService
 }
 
 func (suite *CategoryRouterTestSuite) SetupTest() {
 	suite.suiteCtx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.suiteCtx, "../database_dumps/categories.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.suiteCtx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/categories.sql")
 	if err != nil {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
@@ -42,23 +43,16 @@ func (suite *CategoryRouterTestSuite) SetupTest() {
 	_, mockCleanup := testutils.SetupMockCoreService()
 	suite.mockCoreCleanup = mockCleanup
 
-	suite.categoryService = CategoryService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	CategoryServiceSingleton = &suite.categoryService
-
-	// Initialize service modules needed for schema copy logic
-	group := gin.New().Group("")
-	assessmentSchemas.InitAssessmentSchemaModule(group, *testDB.Queries, testDB.Conn)
-	coursePhaseConfig.InitCoursePhaseConfigModule(group, *testDB.Queries, testDB.Conn)
+	schemaService := assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn)
+	coursePhaseConfigService := coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn, schemaService)
+	suite.categoryService = NewCategoryService(*testDB.Queries, testDB.Conn, schemaService, schemaModification.NewSchemaModificationService(schemaService, coursePhaseConfigService, *testDB.Queries), coursePhaseConfigService)
 
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
 	testMiddleWare := func(allowedRoles ...string) gin.HandlerFunc {
 		return sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "existingstudent@example.com", "03711111", "ab12cde")
 	}
-	setupCategoryRouter(api, testMiddleWare)
+	RegisterRoutes(api, suite.categoryService, testMiddleWare)
 }
 
 func (suite *CategoryRouterTestSuite) TearDownTest() {
@@ -140,6 +134,40 @@ func (suite *CategoryRouterTestSuite) TestUpdateCategory() {
 	assert.Equal(suite.T(), http.StatusOK, resp.Code)
 }
 
+func (suite *CategoryRouterTestSuite) TestUpdateSchemaOrder() {
+	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02" // Dev Application phase from test data
+	schemaID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+
+	categories, err := suite.categoryService.GetCategoriesWithCompetencies(suite.suiteCtx, schemaID)
+	suite.Require().NoError(err)
+	order := make([]categoryDTO.CategoryOrder, 0, len(categories))
+	for i := len(categories) - 1; i >= 0; i-- {
+		order = append(order, categoryDTO.CategoryOrder{ID: categories[i].ID, CompetencyIDs: competencyIDs(categories[i].Competencies)})
+	}
+
+	body, _ := json.Marshal(categoryDTO.UpdateSchemaOrderRequest{Categories: order})
+	req, _ := http.NewRequest("PUT", "/api/course_phase/"+coursePhaseID+"/category/order", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+}
+
+func (suite *CategoryRouterTestSuite) TestUpdateSchemaOrderIncomplete() {
+	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02" // Dev Application phase from test data
+
+	body, _ := json.Marshal(categoryDTO.UpdateSchemaOrderRequest{
+		Categories: []categoryDTO.CategoryOrder{{ID: uuid.MustParse("25f1c984-ba31-4cf2-aa8e-5662721bf44e")}},
+	})
+	req, _ := http.NewRequest("PUT", "/api/course_phase/"+coursePhaseID+"/category/order", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+}
+
 func (suite *CategoryRouterTestSuite) TestDeleteCategory() {
 	coursePhaseID := uuid.MustParse("4179d58a-d00d-4fa7-94a5-397bc69fab02") // Dev Application phase from test data
 
@@ -151,7 +179,7 @@ func (suite *CategoryRouterTestSuite) TestDeleteCategory() {
 		Weight:             1,
 		AssessmentSchemaID: uuid.MustParse("550e8400-e29b-41d4-a716-446655440000"), // From test data
 	}
-	_, err := CreateCategory(suite.suiteCtx, coursePhaseID, createReq)
+	_, err := suite.categoryService.CreateCategory(suite.suiteCtx, coursePhaseID, createReq)
 	assert.NoError(suite.T(), err)
 
 	// find created

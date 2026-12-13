@@ -51,6 +51,26 @@ func (q *Queries) CreateOrUpdateAllocation(ctx context.Context, arg CreateOrUpda
 	return err
 }
 
+const deleteAllocationForParticipant = `-- name: DeleteAllocationForParticipant :execrows
+DELETE
+FROM allocations a
+WHERE a.course_participation_id = $1
+  AND a.course_phase_id = $2
+`
+
+type DeleteAllocationForParticipantParams struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+}
+
+func (q *Queries) DeleteAllocationForParticipant(ctx context.Context, arg DeleteAllocationForParticipantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAllocationForParticipant, arg.CourseParticipationID, arg.CoursePhaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteAllocationsByPhase = `-- name: DeleteAllocationsByPhase :exec
 DELETE
 FROM allocations a
@@ -302,6 +322,55 @@ func (q *Queries) UpdateStudentNameForAllocation(ctx context.Context, arg Update
 		arg.StudentLastName,
 		arg.CourseParticipationID,
 		arg.CoursePhaseID,
+	)
+	return err
+}
+
+const upsertAllocationForParticipant = `-- name: UpsertAllocationForParticipant :exec
+INSERT INTO allocations AS a (
+  id,
+  course_participation_id,
+  team_id,
+  course_phase_id,
+  student_first_name,
+  student_last_name,
+  created_at,
+  updated_at
+) VALUES (
+  $1,
+  $2,
+  $3,
+  $4,
+  $5,
+  $6,
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
+)
+ON CONFLICT ON CONSTRAINT allocations_participation_phase_uk
+DO UPDATE
+SET team_id = EXCLUDED.team_id,
+    student_first_name = EXCLUDED.student_first_name,
+    student_last_name = EXCLUDED.student_last_name,
+    updated_at = CURRENT_TIMESTAMP
+`
+
+type UpsertAllocationForParticipantParams struct {
+	ID                    uuid.UUID `json:"id"`
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	TeamID                uuid.UUID `json:"team_id"`
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+	StudentFirstName      string    `json:"student_first_name"`
+	StudentLastName       string    `json:"student_last_name"`
+}
+
+func (q *Queries) UpsertAllocationForParticipant(ctx context.Context, arg UpsertAllocationForParticipantParams) error {
+	_, err := q.db.Exec(ctx, upsertAllocationForParticipant,
+		arg.ID,
+		arg.CourseParticipationID,
+		arg.TeamID,
+		arg.CoursePhaseID,
+		arg.StudentFirstName,
+		arg.StudentLastName,
 	)
 	return err
 }

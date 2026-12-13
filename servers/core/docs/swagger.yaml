@@ -1,5 +1,49 @@
 basePath: /api/
 definitions:
+  announcementDTO.Announcement:
+    properties:
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      expiresAt:
+        type: string
+      id:
+        type: string
+      linkLabel:
+        type: string
+      linkUrl:
+        type: string
+      message:
+        type: string
+      severity:
+        type: string
+      startsAt:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  announcementDTO.UpsertAnnouncement:
+    properties:
+      enabled:
+        type: boolean
+      expiresAt:
+        type: string
+      linkLabel:
+        type: string
+      linkUrl:
+        type: string
+      message:
+        type: string
+      severity:
+        type: string
+      startsAt:
+        type: string
+      title:
+        type: string
+    type: object
   applicationAdministration.applicationCompleteUploadRequest:
     properties:
       contentType:
@@ -21,6 +65,10 @@ definitions:
         type: string
       filename:
         type: string
+      sizeBytes:
+        description: SizeBytes is optional for now; when sent, the upload URL only
+          accepts exactly that size.
+        type: integer
       tags:
         type: string
     type: object
@@ -127,6 +175,18 @@ definitions:
       student:
         $ref: '#/definitions/studentDTO.Student'
     type: object
+  applicationDTO.ApplicationProfilePicture:
+    properties:
+      explanation:
+        type: string
+      hiddenUntilAccepted:
+        description: HiddenUntilAccepted tells applicants that reviewers do not see
+          their picture.
+        type: boolean
+      requirement:
+        description: Requirement is "off", "optional", or "required".
+        type: string
+    type: object
   applicationDTO.CreateAnswerFileUpload:
     properties:
       applicationQuestionID:
@@ -227,6 +287,37 @@ definitions:
       validationRegex:
         type: string
     type: object
+  applicationDTO.ExportedAnswer:
+    properties:
+      answer:
+        type: string
+      questionID:
+        type: string
+    type: object
+  applicationDTO.ExportedAnswerColumn:
+    properties:
+      key:
+        type: string
+      orderNum:
+        type: integer
+      questionID:
+        type: string
+      title:
+        type: string
+      type:
+        type: string
+    type: object
+  applicationDTO.ExportedApplicationAnswersResponse:
+    properties:
+      answers:
+        items:
+          $ref: '#/definitions/applicationDTO.ParticipationExportedAnswers'
+        type: array
+      columns:
+        items:
+          $ref: '#/definitions/applicationDTO.ExportedAnswerColumn'
+        type: array
+    type: object
   applicationDTO.Form:
     properties:
       questionsFileUpload:
@@ -259,12 +350,73 @@ definitions:
           $ref: '#/definitions/applicationDTO.QuestionText'
         type: array
     type: object
+  applicationDTO.ImportAnswer:
+    properties:
+      answer:
+        type: string
+      columnKey:
+        type: string
+    type: object
+  applicationDTO.ImportApplicationRequest:
+    properties:
+      newQuestions:
+        items:
+          $ref: '#/definitions/applicationDTO.NewImportQuestion'
+        type: array
+      passStatus:
+        $ref: '#/definitions/db.PassStatus'
+      rows:
+        items:
+          $ref: '#/definitions/applicationDTO.ImportRow'
+        type: array
+    type: object
+  applicationDTO.ImportResult:
+    properties:
+      created:
+        type: integer
+      rows:
+        items:
+          $ref: '#/definitions/applicationDTO.ImportRowResult'
+        type: array
+      updated:
+        type: integer
+    type: object
+  applicationDTO.ImportRow:
+    properties:
+      answers:
+        items:
+          $ref: '#/definitions/applicationDTO.ImportAnswer'
+        type: array
+      student:
+        $ref: '#/definitions/studentDTO.CreateStudent'
+    type: object
+  applicationDTO.ImportRowResult:
+    properties:
+      courseParticipationId:
+        type: string
+      index:
+        type: integer
+      outcome:
+        description: '"created" or "updated"'
+        type: string
+      universityLogin:
+        type: string
+    type: object
   applicationDTO.IndividualScore:
     properties:
       courseParticipationID:
         type: string
       score:
         type: number
+    type: object
+  applicationDTO.NewImportQuestion:
+    properties:
+      allowedLength:
+        type: integer
+      columnKey:
+        type: string
+      title:
+        type: string
     type: object
   applicationDTO.OpenApplication:
     properties:
@@ -284,12 +436,31 @@ definitions:
         type: string
       longDescription:
         type: string
+      profilePicture:
+        allOf:
+        - $ref: '#/definitions/applicationDTO.ApplicationProfilePicture'
+        description: |-
+          ProfilePicture tells the form whether and why to ask logged-in applicants for a picture.
+          Only set on the form of one application, not in the list of open applications.
       shortDescription:
         type: string
       startDate:
         type: string
       universityLoginAvailable:
         type: boolean
+      welcomeText:
+        description: WelcomeText is instructor-authored HTML shown above the application
+          form.
+        type: string
+    type: object
+  applicationDTO.ParticipationExportedAnswers:
+    properties:
+      answers:
+        items:
+          $ref: '#/definitions/applicationDTO.ExportedAnswer'
+        type: array
+      courseParticipationID:
+        type: string
     type: object
   applicationDTO.PostApplication:
     properties:
@@ -452,6 +623,72 @@ definitions:
           $ref: '#/definitions/applicationDTO.QuestionText'
         type: array
     type: object
+  auditLogDTO.AuditEntry:
+    properties:
+      action:
+        type: string
+      actionKey:
+        type: string
+      actorEmail:
+        type: string
+      actorID:
+        type: string
+      actorName:
+        type: string
+      actorRole:
+        type: string
+      actorRoles:
+        items:
+          type: string
+        type: array
+      courseID:
+        type: string
+      coursePhaseID:
+        type: string
+      createdAt:
+        type: string
+      entityID:
+        type: string
+      entityName:
+        type: string
+      entityType:
+        type: string
+      httpMethod:
+        type: string
+      httpPath:
+        type: string
+      httpStatus:
+        type: integer
+      id:
+        type: string
+      metadata:
+        type: object
+      outcome:
+        type: string
+      sourceService:
+        type: string
+    type: object
+  auditLogDTO.AuditLogPage:
+    properties:
+      entries:
+        items:
+          $ref: '#/definitions/auditLogDTO.AuditEntry'
+        type: array
+      nextCursor:
+        $ref: '#/definitions/auditLogDTO.Cursor'
+    type: object
+  auditLogDTO.AuditLogStatus:
+    properties:
+      enabled:
+        type: boolean
+    type: object
+  auditLogDTO.Cursor:
+    properties:
+      createdAt:
+        type: string
+      id:
+        type: string
+    type: object
   authDTO.GetCoursePhaseParticipation:
     properties:
       courseParticipationID:
@@ -467,6 +704,13 @@ definitions:
         type: string
       customRolePrefix:
         type: string
+      orgAdminRoles:
+        description: |-
+          OrgAdminRoles are the Admin roles of the course's org, whose holders are Lecturer-equivalent
+          on the course. Empty for an ungrouped course.
+        items:
+          type: string
+        type: array
     type: object
   courseCopyDTO.CheckCourseCopyableResponse:
     properties:
@@ -494,6 +738,8 @@ definitions:
       longDescription:
         type: string
       name:
+        type: string
+      orgID:
         type: string
       restrictedData:
         $ref: '#/definitions/meta.MetaData'
@@ -547,6 +793,8 @@ definitions:
         type: string
       name:
         type: string
+      orgID:
+        type: string
       restrictedData:
         $ref: '#/definitions/meta.MetaData'
       semesterTag:
@@ -572,6 +820,10 @@ definitions:
         type: string
       name:
         type: string
+      orgID:
+        description: OrgID puts the course into an org; without it the course is ungrouped.
+        type: string
+        x-nullable: true
       restrictedData:
         $ref: '#/definitions/meta.MetaData'
       semesterTag:
@@ -615,6 +867,14 @@ definitions:
       studentReadableData:
         $ref: '#/definitions/meta.MetaData'
     type: object
+  courseDTO.UpdateCourseOrg:
+    properties:
+      orgID:
+        type: string
+        x-nullable: true
+    required:
+    - orgID
+    type: object
   courseDTO.UpdateCoursePhaseGraph:
     properties:
       coursePhaseGraph:
@@ -623,6 +883,195 @@ definitions:
         type: array
       initialPhase:
         type: string
+    type: object
+  courseMailingDTO.Actor:
+    properties:
+      email:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  courseMailingDTO.MailCampaign:
+    properties:
+      bccOverride:
+        items:
+          $ref: '#/definitions/courseMailingDTO.MailItem'
+        type: array
+      body:
+        type: string
+      ccOverride:
+        items:
+          $ref: '#/definitions/courseMailingDTO.MailItem'
+        type: array
+      courseID:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/courseMailingDTO.Actor'
+      failedCount:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      pendingCount:
+        type: integer
+      recipientCount:
+        type: integer
+      replyToOverride:
+        $ref: '#/definitions/courseMailingDTO.MailItem'
+      sentAt:
+        type: string
+      sentBy:
+        $ref: '#/definitions/courseMailingDTO.Actor'
+      sentCount:
+        type: integer
+      status:
+        type: string
+      subject:
+        type: string
+      targetCoursePhaseID:
+        type: string
+      targetPassStatuses:
+        items:
+          type: string
+        type: array
+      updatedAt:
+        type: string
+      updatedBy:
+        $ref: '#/definitions/courseMailingDTO.Actor'
+    type: object
+  courseMailingDTO.MailCampaignDetail:
+    properties:
+      bccOverride:
+        items:
+          $ref: '#/definitions/courseMailingDTO.MailItem'
+        type: array
+      body:
+        type: string
+      ccOverride:
+        items:
+          $ref: '#/definitions/courseMailingDTO.MailItem'
+        type: array
+      courseID:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/courseMailingDTO.Actor'
+      failedCount:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      pendingCount:
+        type: integer
+      recipientCount:
+        type: integer
+      recipients:
+        items:
+          $ref: '#/definitions/courseMailingDTO.MailCampaignRecipient'
+        type: array
+      replyToOverride:
+        $ref: '#/definitions/courseMailingDTO.MailItem'
+      sentAt:
+        type: string
+      sentBy:
+        $ref: '#/definitions/courseMailingDTO.Actor'
+      sentCount:
+        type: integer
+      status:
+        type: string
+      subject:
+        type: string
+      targetCoursePhaseID:
+        type: string
+      targetPassStatuses:
+        items:
+          type: string
+        type: array
+      updatedAt:
+        type: string
+      updatedBy:
+        $ref: '#/definitions/courseMailingDTO.Actor'
+    type: object
+  courseMailingDTO.MailCampaignRecipient:
+    properties:
+      courseParticipationID:
+        type: string
+      email:
+        type: string
+      errorMessage:
+        type: string
+      firstName:
+        type: string
+      lastName:
+        type: string
+      sentAt:
+        type: string
+      status:
+        type: string
+    type: object
+  courseMailingDTO.MailCampaignRequest:
+    properties:
+      bccOverride:
+        items:
+          $ref: '#/definitions/courseMailingDTO.MailItem'
+        type: array
+      body:
+        type: string
+      ccOverride:
+        items:
+          $ref: '#/definitions/courseMailingDTO.MailItem'
+        type: array
+      name:
+        type: string
+      replyToOverride:
+        $ref: '#/definitions/courseMailingDTO.MailItem'
+      subject:
+        type: string
+      targetCoursePhaseID:
+        type: string
+      targetPassStatuses:
+        items:
+          type: string
+        type: array
+    type: object
+  courseMailingDTO.MailItem:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+    type: object
+  courseMailingDTO.RecipientPreview:
+    properties:
+      count:
+        type: integer
+      recipients:
+        items:
+          $ref: '#/definitions/courseMailingDTO.RecipientPreviewItem'
+        type: array
+    type: object
+  courseMailingDTO.RecipientPreviewItem:
+    properties:
+      courseParticipationID:
+        type: string
+      email:
+        type: string
+      firstName:
+        type: string
+      lastName:
+        type: string
+    type: object
+  courseMailingDTO.SendResponse:
+    properties:
+      recipientCount:
+        type: integer
     type: object
   courseParticipationDTO.CreateCourseParticipation:
     properties:
@@ -693,8 +1142,6 @@ definitions:
     type: object
   coursePhaseDTO.CreateCoursePhase:
     properties:
-      courseID:
-        type: string
       coursePhaseTypeID:
         type: string
       isInitialPhase:
@@ -705,6 +1152,33 @@ definitions:
         $ref: '#/definitions/meta.MetaData'
       studentReadableData:
         $ref: '#/definitions/meta.MetaData'
+    type: object
+  coursePhaseDTO.ExportedApplicationQuestion:
+    properties:
+      orderNum:
+        type: integer
+      questionID:
+        type: string
+      title:
+        type: string
+      type:
+        enum:
+        - text
+        - multiselect
+        type: string
+    type: object
+  coursePhaseDTO.ExportedApplicationQuestions:
+    properties:
+      applicationCoursePhaseID:
+        description: |-
+          ApplicationCoursePhaseID is the Application phase that passes its answers to this phase,
+          or null when the course has no such connection.
+        type: string
+        x-nullable: true
+      questions:
+        items:
+          $ref: '#/definitions/coursePhaseDTO.ExportedApplicationQuestion'
+        type: array
     type: object
   coursePhaseDTO.PrevCoursePhaseData:
     properties:
@@ -717,8 +1191,6 @@ definitions:
     type: object
   coursePhaseDTO.UpdateCoursePhase:
     properties:
-      id:
-        type: string
       name:
         description: use pgtype to handle null values
         type: string
@@ -733,6 +1205,10 @@ definitions:
         type: string
       coursePhaseID:
         type: string
+      resolutions:
+        items:
+          $ref: '#/definitions/resolutionDTO.Resolution'
+        type: array
       student:
         $ref: '#/definitions/studentDTO.Student'
       studentReadableData:
@@ -854,6 +1330,8 @@ definitions:
         type: string
       id:
         type: string
+      optional:
+        type: boolean
       specification:
         allOf:
         - $ref: '#/definitions/meta.MetaData'
@@ -884,6 +1362,8 @@ definitions:
         type: string
       id:
         type: string
+      optional:
+        type: boolean
       specification:
         allOf:
         - $ref: '#/definitions/meta.MetaData'
@@ -1186,6 +1666,30 @@ definitions:
       username:
         type: string
     type: object
+  keycloakRealmDTO.OrgMember:
+    properties:
+      email:
+        type: string
+      firstName:
+        type: string
+      keycloakUserID:
+        type: string
+      lastName:
+        type: string
+      role:
+        description: Role is the user's org role, Admin or Member.
+        enum:
+        - Admin
+        - Member
+        type: string
+      universityLogin:
+        description: |-
+          UniversityLogin is the login phases match tutors against: the university_login attribute, or
+          a username in the TUM ID format when the attribute is missing. Otherwise it is empty.
+        type: string
+      username:
+        type: string
+    type: object
   keycloakRealmDTO.StaffMember:
     properties:
       email:
@@ -1195,6 +1699,11 @@ definitions:
       keycloakUserID:
         type: string
       lastName:
+        type: string
+      universityLogin:
+        description: |-
+          UniversityLogin is the login phases match tutors against: the university_login attribute, or
+          a username in the TUM ID format when the attribute is missing. Otherwise it is empty.
         type: string
       username:
         type: string
@@ -1251,11 +1760,130 @@ definitions:
     type: object
   mailingDTO.SendStatusMail:
     properties:
+      recipientCourseParticipationIDs:
+        description: |-
+          Optional: when omitted, every participant with the given pass status is mailed. When set, the
+          mail only goes to those of these participants that carry the given pass status.
+        items:
+          type: string
+        type: array
       statusMailToBeSend:
         $ref: '#/definitions/db.PassStatus'
     type: object
   meta.MetaData:
     additionalProperties: true
+    type: object
+  orgDTO.CreateOrg:
+    properties:
+      contactEmail:
+        type: string
+      name:
+        type: string
+      parentOrgID:
+        type: string
+        x-nullable: true
+      school:
+        type: string
+      slug:
+        type: string
+      university:
+        type: string
+      website:
+        type: string
+    required:
+    - name
+    - slug
+    type: object
+  orgDTO.Org:
+    properties:
+      contactEmail:
+        type: string
+        x-nullable: true
+      createdAt:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      parentOrgID:
+        type: string
+        x-nullable: true
+      school:
+        type: string
+        x-nullable: true
+      slug:
+        type: string
+      university:
+        type: string
+        x-nullable: true
+      website:
+        type: string
+        x-nullable: true
+    type: object
+  orgDTO.OwnOrg:
+    properties:
+      contactEmail:
+        type: string
+        x-nullable: true
+      createdAt:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      parentOrgID:
+        type: string
+        x-nullable: true
+      role:
+        description: Role is the caller's org role, Admin or Member.
+        enum:
+        - Admin
+        - Member
+        type: string
+      school:
+        type: string
+        x-nullable: true
+      slug:
+        type: string
+      university:
+        type: string
+        x-nullable: true
+      website:
+        type: string
+        x-nullable: true
+    type: object
+  orgDTO.UpdateOrg:
+    properties:
+      contactEmail:
+        type: string
+      name:
+        type: string
+      school:
+        type: string
+      university:
+        type: string
+      website:
+        type: string
+    required:
+    - name
+    type: object
+  orgDTO.UpdateOrgMemberRole:
+    properties:
+      role:
+        enum:
+        - Admin
+        - Member
+        type: string
+    required:
+    - role
+    type: object
+  orgDTO.UpdateOrgParent:
+    properties:
+      parentOrgID:
+        type: string
+        x-nullable: true
+    required:
+    - parentOrgID
     type: object
   pgtype.Text:
     properties:
@@ -1469,6 +2097,57 @@ definitions:
       status:
         $ref: '#/definitions/db.PrivacyDeletionSubrequestStatus'
     type: object
+  profilePictureDTO.CompleteUpload:
+    properties:
+      storageKey:
+        type: string
+    required:
+    - storageKey
+    type: object
+  profilePictureDTO.LookupRequest:
+    properties:
+      courseParticipationIds:
+        items:
+          type: string
+        type: array
+      studentIds:
+        items:
+          type: string
+        type: array
+      userIds:
+        items:
+          type: string
+        type: array
+    type: object
+  profilePictureDTO.PresignedUpload:
+    properties:
+      storageKey:
+        type: string
+      uploadUrl:
+        type: string
+    type: object
+  profilePictureDTO.ProfilePicture:
+    properties:
+      updatedAt:
+        type: string
+      url:
+        type: string
+    type: object
+  profilePictureDTO.ProfilePictureURLs:
+    properties:
+      courseParticipations:
+        additionalProperties:
+          type: string
+        type: object
+      students:
+        additionalProperties:
+          type: string
+        type: object
+      users:
+        additionalProperties:
+          type: string
+        type: object
+    type: object
   resolutionDTO.Resolution:
     properties:
       baseURL:
@@ -1500,6 +2179,9 @@ definitions:
         type: string
       name:
         type: string
+      orgID:
+        type: string
+        x-nullable: true
       semesterTag:
         type: string
       startDate:
@@ -1644,6 +2326,36 @@ definitions:
       studyProgram:
         type: string
     type: object
+  studyProgramDTO.CreateStudyProgram:
+    properties:
+      name:
+        type: string
+      shortName:
+        type: string
+    type: object
+  studyProgramDTO.StudyProgram:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      shortName:
+        type: string
+    type: object
+  studyProgramDTO.StudyProgramStudentCount:
+    properties:
+      studentCount:
+        type: integer
+      studyProgramID:
+        type: string
+    type: object
+  studyProgramDTO.UpdateStudyProgram:
+    properties:
+      name:
+        type: string
+      shortName:
+        type: string
+    type: object
   utils.ErrorResponse:
     properties:
       error:
@@ -1660,6 +2372,158 @@ info:
   title: PROMPT Core API
   version: "1.0"
 paths:
+  /announcements:
+    get:
+      description: Get all announcements for administration. Expired announcements
+        are only included when requested.
+      parameters:
+      - description: Include expired announcements
+        in: query
+        name: includeExpired
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/announcementDTO.Announcement'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get all announcements
+      tags:
+      - announcements
+    post:
+      consumes:
+      - application/json
+      description: Create a new announcement banner
+      parameters:
+      - description: Announcement to create
+        in: body
+        name: announcement
+        required: true
+        schema:
+          $ref: '#/definitions/announcementDTO.UpsertAnnouncement'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/announcementDTO.Announcement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create an announcement
+      tags:
+      - announcements
+  /announcements/{id}:
+    delete:
+      description: Permanently delete an announcement banner
+      parameters:
+      - description: Announcement UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete an announcement
+      tags:
+      - announcements
+    put:
+      consumes:
+      - application/json
+      description: Update an existing announcement banner, including whether it is
+        enabled
+      parameters:
+      - description: Announcement UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Updated announcement
+        in: body
+        name: announcement
+        required: true
+        schema:
+          $ref: '#/definitions/announcementDTO.UpsertAnnouncement'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/announcementDTO.Announcement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update an announcement
+      tags:
+      - announcements
+  /announcements/active:
+    get:
+      description: Get all enabled announcements whose schedule includes the current
+        time. Public endpoint.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/announcementDTO.Announcement'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get active announcements
+      tags:
+      - announcements
   /applications/{coursePhaseID}:
     delete:
       consumes:
@@ -1858,6 +2722,34 @@ paths:
       summary: Update applications status
       tags:
       - applications
+  /applications/{coursePhaseID}/exported-answers:
+    get:
+      description: Get the answers to exported application questions (accessible for
+        other phases) for all participants of a course phase
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/applicationDTO.ExportedApplicationAnswersResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get exported application answers
+      tags:
+      - applications
   /applications/{coursePhaseID}/files/{fileId}/download-url:
     get:
       description: Creates a presigned download URL for an application file in the
@@ -1964,6 +2856,45 @@ paths:
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
       summary: Update application form
+      tags:
+      - applications
+  /applications/{coursePhaseID}/import:
+    post:
+      consumes:
+      - application/json
+      description: Batch import students into an import-mode application phase
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Students to import
+        in: body
+        name: import
+        required: true
+        schema:
+          $ref: '#/definitions/applicationDTO.ImportApplicationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/applicationDTO.ImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Import applications from CSV
       tags:
       - applications
   /applications/{coursePhaseID}/participations:
@@ -2426,6 +3357,91 @@ paths:
       summary: Create a presigned upload URL (authenticated)
       tags:
       - applications
+  /audit-log:
+    get:
+      description: Keyset-paginated, filterable platform-wide audit log (admins only).
+      parameters:
+      - description: Filter by actor role
+        in: query
+        name: actorRole
+        type: string
+      - description: Filter by outcome (success|denied|error)
+        in: query
+        name: outcome
+        type: string
+      - description: Filter by action key (e.g. POST /api/.../slots)
+        in: query
+        name: actionKey
+        type: string
+      - description: Filter by entity type
+        in: query
+        name: entityType
+        type: string
+      - description: Filter by source service (e.g. core)
+        in: query
+        name: sourceService
+        type: string
+      - description: Filter by course phase UUID
+        in: query
+        name: coursePhaseID
+        type: string
+      - description: Free-text search over actor, action and entity
+        in: query
+        name: search
+        type: string
+      - description: Start of time range (RFC3339)
+        in: query
+        name: from
+        type: string
+      - description: End of time range (RFC3339)
+        in: query
+        name: to
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      - description: Keyset cursor timestamp (RFC3339) from a previous page
+        in: query
+        name: cursorTs
+        type: string
+      - description: Keyset cursor entry UUID from a previous page
+        in: query
+        name: cursorId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auditLogDTO.AuditLogPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Global audit log
+      tags:
+      - auditLog
+  /audit-log/status:
+    get:
+      description: Reports whether audit logging is enabled for this deployment.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auditLogDTO.AuditLogStatus'
+      security:
+      - BearerAuth: []
+      summary: Audit log status
+      tags:
+      - auditLog
   /auth/course_phase/{coursePhaseID}/is_student:
     get:
       description: Check if the user is a student of the course phase
@@ -2552,6 +3568,10 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
       summary: Delete a course phase
       tags:
       - course_phases
@@ -2608,6 +3628,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -2640,6 +3664,35 @@ paths:
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
       summary: Get previous phase data by course phase ID
+      tags:
+      - course_phases
+  /course_phases/{uuid}/exported_application_questions:
+    get:
+      description: List the application questions whose answers reach this course
+        phase in prevData.applicationAnswers, with id, title and type. applicationCoursePhaseID
+        is null when no Application phase passes its answers to this phase.
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/coursePhaseDTO.ExportedApplicationQuestions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get the application questions exported to a course phase
       tags:
       - course_phases
   /course_phases/{uuid}/participation_status_counts:
@@ -2952,6 +4005,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -2979,8 +4036,20 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
         "500":
           description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "502":
+          description: Bad Gateway
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
       summary: Delete a course
@@ -3082,6 +4151,81 @@ paths:
       summary: Archive or unarchive a course
       tags:
       - courses
+  /courses/{uuid}/audit-log:
+    get:
+      description: Keyset-paginated, filterable audit log scoped to one course.
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Filter by actor role
+        in: query
+        name: actorRole
+        type: string
+      - description: Filter by outcome (success|denied|error)
+        in: query
+        name: outcome
+        type: string
+      - description: Filter by action key (e.g. POST /api/.../slots)
+        in: query
+        name: actionKey
+        type: string
+      - description: Filter by entity type
+        in: query
+        name: entityType
+        type: string
+      - description: Filter by source service (e.g. core)
+        in: query
+        name: sourceService
+        type: string
+      - description: Filter by course phase UUID
+        in: query
+        name: coursePhaseID
+        type: string
+      - description: Free-text search over actor, action and entity
+        in: query
+        name: search
+        type: string
+      - description: Start of time range (RFC3339)
+        in: query
+        name: from
+        type: string
+      - description: End of time range (RFC3339)
+        in: query
+        name: to
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      - description: Keyset cursor timestamp (RFC3339) from a previous page
+        in: query
+        name: cursorTs
+        type: string
+      - description: Keyset cursor entry UUID from a previous page
+        in: query
+        name: cursorId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auditLogDTO.AuditLogPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Course audit log
+      tags:
+      - auditLog
   /courses/{uuid}/copy:
     post:
       description: Copy a course by UUID
@@ -3100,6 +4244,10 @@ paths:
             $ref: '#/definitions/courseDTO.Course'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
         "500":
@@ -3135,6 +4283,412 @@ paths:
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
       summary: Check if a course is copyable
+      tags:
+      - courses
+  /courses/{uuid}/mail-campaigns:
+    get:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/courseMailingDTO.MailCampaign'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: List mail campaigns for a course
+      tags:
+      - course_mailing
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign
+        in: body
+        name: campaign
+        required: true
+        schema:
+          $ref: '#/definitions/courseMailingDTO.MailCampaignRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/courseMailingDTO.MailCampaign'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Create a mail campaign draft
+      tags:
+      - course_mailing
+  /courses/{uuid}/mail-campaigns/{campaignID}:
+    delete:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Delete a mail campaign
+      tags:
+      - course_mailing
+    get:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/courseMailingDTO.MailCampaignDetail'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get a mail campaign with recipients
+      tags:
+      - course_mailing
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      - description: Campaign
+        in: body
+        name: campaign
+        required: true
+        schema:
+          $ref: '#/definitions/courseMailingDTO.MailCampaignRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/courseMailingDTO.MailCampaign'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Update a mail campaign
+      tags:
+      - course_mailing
+  /courses/{uuid}/mail-campaigns/{campaignID}/copy:
+    post:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/courseMailingDTO.MailCampaign'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Copy a mail campaign into a new draft
+      tags:
+      - course_mailing
+  /courses/{uuid}/mail-campaigns/{campaignID}/recipients-preview:
+    get:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/courseMailingDTO.RecipientPreview'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Preview the live recipient list for a campaign
+      tags:
+      - course_mailing
+  /courses/{uuid}/mail-campaigns/{campaignID}/resend-failed:
+    post:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/courseMailingDTO.SendResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Resend a campaign to its failed recipients only
+      tags:
+      - course_mailing
+  /courses/{uuid}/mail-campaigns/{campaignID}/send:
+    post:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/courseMailingDTO.SendResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Send a mail campaign to all matching recipients
+      tags:
+      - course_mailing
+  /courses/{uuid}/mail-campaigns/{campaignID}/test:
+    post:
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Campaign UUID
+        in: path
+        name: campaignID
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Send a test copy of a campaign to the current user
+      tags:
+      - course_mailing
+  /courses/{uuid}/org:
+    put:
+      consumes:
+      - application/json
+      description: Assign the course to an org, or remove it from its org with a null
+        orgID. Only PROMPT admins can do this, so nobody claims a course for their
+        org. The Admins of a course's org are Lecturer-equivalent on it.
+      parameters:
+      - description: Course UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: The org, or null
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/courseDTO.UpdateCourseOrg'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Assign a course to an org
       tags:
       - courses
   /courses/{uuid}/participation_data_graph:
@@ -3507,6 +5061,10 @@ paths:
             type: object
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
         "500":
@@ -4034,6 +5592,9 @@ paths:
       - keycloak
   /keycloak/users/search:
     get:
+      description: Match the name, email and username as Keycloak's search does, and
+        the university login exactly, ignoring case. The user with that login is listed
+        first.
       parameters:
       - description: Search query (>=2 characters)
         in: query
@@ -4059,7 +5620,7 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/utils.ErrorResponse'
-      summary: Search Keycloak users by name, email, or username
+      summary: Search Keycloak users by name, email, username, or university login
       tags:
       - keycloak
   /mailing/{coursePhaseID}:
@@ -4133,6 +5694,422 @@ paths:
       summary: Manually trigger custom mails for a selected recipient list
       tags:
       - mailing
+  /orgs/:
+    get:
+      description: Get every org as a flat list; the hierarchy is given by parentOrgID
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/orgDTO.Org'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get all orgs
+      tags:
+      - orgs
+    post:
+      consumes:
+      - application/json
+      description: Create an org, optionally under a parent org, and provision its
+        Keycloak groups and roles
+      parameters:
+      - description: Org to create
+        in: body
+        name: org
+        required: true
+        schema:
+          $ref: '#/definitions/orgDTO.CreateOrg'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/orgDTO.Org'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create an org
+      tags:
+      - orgs
+  /orgs/{orgID}:
+    delete:
+      description: Delete an org without child orgs or courses, together with its
+        Keycloak groups and roles
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete an org
+      tags:
+      - orgs
+    get:
+      description: Get an org by ID
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/orgDTO.Org'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get an org
+      tags:
+      - orgs
+    put:
+      consumes:
+      - application/json
+      description: Replace the name and the optional fields of an org; an empty optional
+        field clears it. The slug and the parent org cannot be changed here.
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      - description: Updated org
+        in: body
+        name: org
+        required: true
+        schema:
+          $ref: '#/definitions/orgDTO.UpdateOrg'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/orgDTO.Org'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update an org
+      tags:
+      - orgs
+  /orgs/{orgID}/members:
+    get:
+      description: Get the users in the org's Admin and Member groups, Admins first.
+        A user in both groups is listed once, as an Admin.
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/keycloakRealmDTO.OrgMember'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the members of an org
+      tags:
+      - orgs
+  /orgs/{orgID}/members/{userID}:
+    delete:
+      description: Take the member out of the org's Admin and Member groups. A user
+        who holds no role in the org is refused, so a stale selection is not recorded
+        as a removal. Refused with 409 while another change to the org's members or
+        its deletion is in progress. Only PROMPT admins can remove themselves.
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      - description: Keycloak user ID
+        in: path
+        name: userID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a member from an org
+      tags:
+      - orgs
+    post:
+      consumes:
+      - application/json
+      description: Give the user with the Keycloak ID the Admin or Member role of
+        the org. A user who already holds a role in the org is refused, so a stale
+        selection never changes their role. Refused with 409 while another change
+        to the org's members or its deletion is in progress. Only PROMPT admins can
+        add themselves.
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      - description: Keycloak user ID
+        in: path
+        name: userID
+        required: true
+        type: string
+      - description: Org role
+        in: body
+        name: role
+        required: true
+        schema:
+          $ref: '#/definitions/orgDTO.UpdateOrgMemberRole'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a member to an org
+      tags:
+      - orgs
+    put:
+      consumes:
+      - application/json
+      description: Give the member with the Keycloak ID the Admin or Member role of
+        the org. A user who holds no role in the org is refused, so a stale selection
+        never adds them back. A member who already holds the role is left as is, and
+        no audit entry is recorded. A user holds one org role at a time. Refused with
+        409 while another change to the org's members or its deletion is in progress.
+        Only PROMPT admins can change their own membership.
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      - description: Keycloak user ID
+        in: path
+        name: userID
+        required: true
+        type: string
+      - description: Org role
+        in: body
+        name: role
+        required: true
+        schema:
+          $ref: '#/definitions/orgDTO.UpdateOrgMemberRole'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change the role of an org member
+      tags:
+      - orgs
+  /orgs/{orgID}/parent:
+    put:
+      consumes:
+      - application/json
+      description: Place an org under another org, or at the top level when parentOrgID
+        is null. An org cannot be placed under itself or one of its descendants.
+      parameters:
+      - description: Org UUID
+        in: path
+        name: orgID
+        required: true
+        type: string
+      - description: New parent org
+        in: body
+        name: parent
+        required: true
+        schema:
+          $ref: '#/definitions/orgDTO.UpdateOrgParent'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/orgDTO.Org'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Move an org
+      tags:
+      - orgs
+  /orgs/self:
+    get:
+      description: Get the orgs whose Admin or Member role the caller's token holds,
+        each with the caller's role in it. A new role shows only after a token refresh.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/orgDTO.OwnOrg'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the caller's orgs
+      tags:
+      - orgs
   /privacy/admin/data-deletions:
     get:
       produces:
@@ -4537,6 +6514,144 @@ paths:
       summary: Get download URL for an export document
       tags:
       - privacy
+  /profile-pictures/lookup:
+    post:
+      consumes:
+      - application/json
+      description: Resolve presigned download URLs for the profile pictures of several
+        users, students, or course participations. Ids without a picture are omitted.
+      parameters:
+      - description: Ids to look up
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/profilePictureDTO.LookupRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/profilePictureDTO.ProfilePictureURLs'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Look up profile pictures
+      tags:
+      - profilePictures
+  /profile-pictures/me:
+    delete:
+      description: Delete the profile picture of the logged-in user
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Delete own profile picture
+      tags:
+      - profilePictures
+    get:
+      description: Get a presigned download URL for the profile picture of the logged-in
+        user
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/profilePictureDTO.ProfilePicture'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get own profile picture
+      tags:
+      - profilePictures
+  /profile-pictures/me/complete:
+    post:
+      consumes:
+      - application/json
+      description: Validate an uploaded picture and make it the profile picture of
+        the logged-in user, replacing the previous one
+      parameters:
+      - description: Storage key returned by the presign endpoint
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/profilePictureDTO.CompleteUpload'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/profilePictureDTO.ProfilePicture'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Complete a profile picture upload
+      tags:
+      - profilePictures
+  /profile-pictures/me/presign:
+    post:
+      description: Get a presigned URL to upload a cropped JPEG profile picture for
+        the logged-in user
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/profilePictureDTO.PresignedUpload'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Presign a profile picture upload
+      tags:
+      - profilePictures
   /students/:
     get:
       description: Get a list of all students
@@ -4718,4 +6833,154 @@ paths:
       summary: Get all students with courses
       tags:
       - students
+  /study-programs:
+    get:
+      description: Get the study programs applicants can pick, ordered by name. No
+        authentication required.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/studyProgramDTO.StudyProgram'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get all study programs
+      tags:
+      - studyPrograms
+    post:
+      consumes:
+      - application/json
+      description: Add a study program to the list applicants can pick
+      parameters:
+      - description: Study program to create
+        in: body
+        name: studyProgram
+        required: true
+        schema:
+          $ref: '#/definitions/studyProgramDTO.CreateStudyProgram'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/studyProgramDTO.StudyProgram'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Create a study program
+      tags:
+      - studyPrograms
+  /study-programs/{study-program-uuid}:
+    delete:
+      description: Remove a study program from the list. Students keep their stored
+        study program.
+      parameters:
+      - description: Study program UUID
+        in: path
+        name: study-program-uuid
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Delete a study program
+      tags:
+      - studyPrograms
+    put:
+      consumes:
+      - application/json
+      description: Rename a study program or change its short name. A rename also
+        updates every student with the previous name.
+      parameters:
+      - description: Study program UUID
+        in: path
+        name: study-program-uuid
+        required: true
+        type: string
+      - description: Updated study program
+        in: body
+        name: studyProgram
+        required: true
+        schema:
+          $ref: '#/definitions/studyProgramDTO.UpdateStudyProgram'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/studyProgramDTO.StudyProgram'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Update a study program
+      tags:
+      - studyPrograms
+  /study-programs/student-counts:
+    get:
+      description: Count the students whose stored study program matches each listed
+        program
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/studyProgramDTO.StudyProgramStudentCount'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get the number of students per study program
+      tags:
+      - studyPrograms
+securityDefinitions:
+  BearerAuth:
+    description: The Keycloak access token, prefixed with "Bearer ".
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

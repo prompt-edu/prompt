@@ -2,6 +2,7 @@ package privacy
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	sdkAuth "github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
@@ -14,31 +15,36 @@ type TeamsPrivacyService struct {
 	conn    *pgxpool.Pool
 }
 
-var TeamsPrivacyServiceSingleton *TeamsPrivacyService
+func NewTeamsPrivacyService(queries db.Queries, conn *pgxpool.Pool) *TeamsPrivacyService {
+	return &TeamsPrivacyService{
+		queries: queries,
+		conn:    conn,
+	}
+}
 
-func PrivacyDataExportHandler(c *gin.Context, exp *utils.Export, subject sdkAuth.SubjectIdentifiers) error {
+func (s *TeamsPrivacyService) DataExportHandler(c *gin.Context, exp *utils.Export, subject sdkAuth.SubjectIdentifiers) error {
 	exp.AddJSON("Team Allocation", "team_allocation.json", func() (any, error) {
-		return TeamsPrivacyServiceSingleton.queries.GetAllocationByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+		return s.queries.GetAllocationByCourseParticipationIDs(c, subject.CourseParticipationIDs)
 	})
 	exp.AddJSON("Team Preferences", "team_preferences.json", func() (any, error) {
-		return TeamsPrivacyServiceSingleton.queries.GetStudentTeamPreferenceResponseByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+		return s.queries.GetStudentTeamPreferenceResponseByCourseParticipationIDs(c, subject.CourseParticipationIDs)
 	})
 	exp.AddJSON("Skill Responses", "skill_responses.json", func() (any, error) {
-		return TeamsPrivacyServiceSingleton.queries.GetStudentSkillResponseByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+		return s.queries.GetStudentSkillResponseByCourseParticipationIDs(c, subject.CourseParticipationIDs)
 	})
 	exp.AddJSON("Tutor Assignment", "tutor.json", func() (any, error) {
-		return TeamsPrivacyServiceSingleton.queries.GetTutorByCourseParticipationIDs(c, subject.CourseParticipationIDs)
+		return s.queries.GetTutorByCourseParticipationIDs(c, tutorIDs(subject))
 	})
 	return nil
 }
 
-func PrivacyDataDeletionHandler(c *gin.Context, subject sdkAuth.SubjectIdentifiers) error {
-	tx, err := TeamsPrivacyServiceSingleton.conn.Begin(c)
+func (s *TeamsPrivacyService) DataDeletionHandler(c *gin.Context, subject sdkAuth.SubjectIdentifiers) error {
+	tx, err := s.conn.Begin(c)
 	if err != nil {
 		return err
 	}
 	defer promptSDK.DeferDBRollback(tx, c)
-	qtx := TeamsPrivacyServiceSingleton.queries.WithTx(tx)
+	qtx := s.queries.WithTx(tx)
 
 	if err := qtx.DeleteAllocationsByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
 		return err
@@ -49,9 +55,24 @@ func PrivacyDataDeletionHandler(c *gin.Context, subject sdkAuth.SubjectIdentifie
 	if err := qtx.DeleteStudentSkillResponseByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
 		return err
 	}
-	if err := qtx.DeleteTutorByCourseParticipationIDs(c, subject.CourseParticipationIDs); err != nil {
+	if err := qtx.DeleteTutorByCourseParticipationIDs(c, tutorIDs(subject)); err != nil {
 		return err
 	}
 
 	return tx.Commit(c)
+}
+
+// tutorIDs lists the ids a tutor row of the subject can carry: a tutor imported From Course or
+// through Search Students is stored under their student id, a course editor (a project lead, for
+// example) under their Keycloak user id, and older rows under a course participation id. A
+// re-import keeps the id a tutor already has, so a row can carry any of them whatever its source.
+func tutorIDs(subject sdkAuth.SubjectIdentifiers) []uuid.UUID {
+	ids := append([]uuid.UUID{}, subject.CourseParticipationIDs...)
+	if subject.StudentID != uuid.Nil {
+		ids = append(ids, subject.StudentID)
+	}
+	if subject.UserID != uuid.Nil {
+		ids = append(ids, subject.UserID)
+	}
+	return ids
 }

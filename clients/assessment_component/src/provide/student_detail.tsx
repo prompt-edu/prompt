@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import type { CoursePhaseStudentIdentifierProps } from '@tumaet/prompt-shared-state'
 import type React from 'react'
 import { Link } from 'react-router-dom'
+import type { CoursePhaseConfig } from '../assessment/interfaces/coursePhaseConfig'
 import type { StudentAssessment } from '../assessment/interfaces/studentAssessment'
-import { getStudentAssessment } from '../assessment/network/queries/getStudentAssessment'
+import { assessmentApi } from '../assessment/network/api'
+import { assessmentKeys } from '../assessment/network/cache'
 import { GradeSuggestionBadge } from '../assessment/pages/components/badges'
 
 export const StudentDetail: React.FC<CoursePhaseStudentIdentifierProps> = ({
@@ -12,12 +14,21 @@ export const StudentDetail: React.FC<CoursePhaseStudentIdentifierProps> = ({
   courseId,
   courseParticipationId,
 }) => {
+  // Core renders this remote outside the phase routes, so the phase comes from the prop
+  const { data: coursePhaseConfig } = useQuery<CoursePhaseConfig>({
+    queryKey: assessmentKeys.coursePhaseConfig(coursePhaseId),
+    queryFn: () => assessmentApi.config.get(coursePhaseId),
+    enabled: Boolean(coursePhaseId),
+  })
+  const assessmentEnabled = coursePhaseConfig?.assessmentEnabled ?? false
+
   const { data: studentAssessment, isPending } = useQuery<StudentAssessment>({
-    queryKey: ['assessments', coursePhaseId, courseParticipationId],
-    queryFn: () => getStudentAssessment(coursePhaseId, courseParticipationId),
-    enabled: Boolean(courseParticipationId),
+    queryKey: assessmentKeys.assessments.ofParticipant(coursePhaseId, courseParticipationId),
+    queryFn: () => assessmentApi.assessments.ofParticipant(coursePhaseId, courseParticipationId),
+    enabled: Boolean(courseParticipationId) && assessmentEnabled,
   })
 
+  if (!assessmentEnabled) return null
   if (isPending) return null
   if (!studentAssessment) return null
 

@@ -14,6 +14,17 @@ type InterviewAssignment struct {
 	InterviewSlotID       uuid.UUID          `json:"interview_slot_id"`
 	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
 	AssignedAt            pgtype.Timestamptz `json:"assigned_at"`
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+}
+
+type InterviewReview struct {
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
+	Score                 pgtype.Int4        `json:"score"`
+	Interviewer           pgtype.Text        `json:"interviewer"`
+	InterviewAnswers      []byte             `json:"interview_answers"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 }
 
 type InterviewSlot struct {

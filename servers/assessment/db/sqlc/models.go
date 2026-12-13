@@ -152,6 +152,14 @@ type ActionItem struct {
 	Author                string           `json:"author"`
 }
 
+type AiProviderKey struct {
+	CoursePhaseID uuid.UUID          `json:"course_phase_id"`
+	EncryptedKey  []byte             `json:"encrypted_key"`
+	KeySuffix     string             `json:"key_suffix"`
+	SetBy         string             `json:"set_by"`
+	SetAt         pgtype.Timestamptz `json:"set_at"`
+}
+
 type Assessment struct {
 	ID                    uuid.UUID          `json:"id"`
 	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
@@ -189,6 +197,7 @@ type Category struct {
 	Weight             int32       `json:"weight"`
 	ShortName          pgtype.Text `json:"short_name"`
 	AssessmentSchemaID uuid.UUID   `json:"assessment_schema_id"`
+	SortOrder          int32       `json:"sort_order"`
 }
 
 type CategoryAssessment struct {
@@ -220,6 +229,7 @@ type Competency struct {
 	DescriptionOk       string      `json:"description_ok"`
 	DescriptionGood     string      `json:"description_good"`
 	DescriptionVeryGood string      `json:"description_very_good"`
+	SortOrder           int32       `json:"sort_order"`
 }
 
 type CompletedScoreLevel struct {
@@ -229,27 +239,30 @@ type CompletedScoreLevel struct {
 }
 
 type CoursePhaseConfig struct {
-	AssessmentSchemaID       uuid.UUID          `json:"assessment_schema_id"`
-	CoursePhaseID            uuid.UUID          `json:"course_phase_id"`
-	Deadline                 pgtype.Timestamptz `json:"deadline"`
-	SelfEvaluationEnabled    bool               `json:"self_evaluation_enabled"`
-	SelfEvaluationSchema     uuid.UUID          `json:"self_evaluation_schema"`
-	SelfEvaluationDeadline   pgtype.Timestamptz `json:"self_evaluation_deadline"`
-	PeerEvaluationEnabled    bool               `json:"peer_evaluation_enabled"`
-	PeerEvaluationSchema     uuid.UUID          `json:"peer_evaluation_schema"`
-	PeerEvaluationDeadline   pgtype.Timestamptz `json:"peer_evaluation_deadline"`
-	Start                    pgtype.Timestamptz `json:"start"`
-	SelfEvaluationStart      pgtype.Timestamptz `json:"self_evaluation_start"`
-	PeerEvaluationStart      pgtype.Timestamptz `json:"peer_evaluation_start"`
-	TutorEvaluationEnabled   bool               `json:"tutor_evaluation_enabled"`
-	TutorEvaluationStart     pgtype.Timestamptz `json:"tutor_evaluation_start"`
-	TutorEvaluationDeadline  pgtype.Timestamptz `json:"tutor_evaluation_deadline"`
-	TutorEvaluationSchema    uuid.UUID          `json:"tutor_evaluation_schema"`
-	EvaluationResultsVisible bool               `json:"evaluation_results_visible"`
-	GradeSuggestionVisible   bool               `json:"grade_suggestion_visible"`
-	ActionItemsVisible       bool               `json:"action_items_visible"`
-	ResultsReleased          bool               `json:"results_released"`
-	GradingSheetVisible      bool               `json:"grading_sheet_visible"`
+	AssessmentSchemaID           uuid.UUID          `json:"assessment_schema_id"`
+	CoursePhaseID                uuid.UUID          `json:"course_phase_id"`
+	Deadline                     pgtype.Timestamptz `json:"deadline"`
+	SelfEvaluationEnabled        bool               `json:"self_evaluation_enabled"`
+	SelfEvaluationSchema         uuid.UUID          `json:"self_evaluation_schema"`
+	SelfEvaluationDeadline       pgtype.Timestamptz `json:"self_evaluation_deadline"`
+	PeerEvaluationEnabled        bool               `json:"peer_evaluation_enabled"`
+	PeerEvaluationSchema         uuid.UUID          `json:"peer_evaluation_schema"`
+	PeerEvaluationDeadline       pgtype.Timestamptz `json:"peer_evaluation_deadline"`
+	Start                        pgtype.Timestamptz `json:"start"`
+	SelfEvaluationStart          pgtype.Timestamptz `json:"self_evaluation_start"`
+	PeerEvaluationStart          pgtype.Timestamptz `json:"peer_evaluation_start"`
+	TutorEvaluationEnabled       bool               `json:"tutor_evaluation_enabled"`
+	TutorEvaluationStart         pgtype.Timestamptz `json:"tutor_evaluation_start"`
+	TutorEvaluationDeadline      pgtype.Timestamptz `json:"tutor_evaluation_deadline"`
+	TutorEvaluationSchema        uuid.UUID          `json:"tutor_evaluation_schema"`
+	EvaluationResultsVisible     bool               `json:"evaluation_results_visible"`
+	GradeSuggestionVisible       bool               `json:"grade_suggestion_visible"`
+	ActionItemsVisible           bool               `json:"action_items_visible"`
+	ResultsReleased              bool               `json:"results_released"`
+	GradingSheetVisible          bool               `json:"grading_sheet_visible"`
+	AssessmentEnabled            bool               `json:"assessment_enabled"`
+	TutorDisplayName             pgtype.Text        `json:"tutor_display_name"`
+	IndependentAssessmentEnabled bool               `json:"independent_assessment_enabled"`
 }
 
 type Evaluation struct {
@@ -273,6 +286,12 @@ type EvaluationCompletion struct {
 	Type                        AssessmentType     `json:"type"`
 }
 
+type EvaluationReminder struct {
+	CoursePhaseID  uuid.UUID          `json:"course_phase_id"`
+	EvaluationType AssessmentType     `json:"evaluation_type"`
+	LastSentAt     pgtype.Timestamptz `json:"last_sent_at"`
+}
+
 type FeedbackItem struct {
 	ID                          uuid.UUID          `json:"id"`
 	FeedbackType                FeedbackType       `json:"feedback_type"`
@@ -282,6 +301,23 @@ type FeedbackItem struct {
 	AuthorCourseParticipationID uuid.UUID          `json:"author_course_participation_id"`
 	CreatedAt                   pgtype.Timestamptz `json:"created_at"`
 	Type                        AssessmentType     `json:"type"`
+}
+
+type IndependentAssessment struct {
+	ID                    uuid.UUID          `json:"id"`
+	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+	CompetencyID          uuid.UUID          `json:"competency_id"`
+	ScoreLevel            ScoreLevel         `json:"score_level"`
+	Author                string             `json:"author"`
+	AuthorID              string             `json:"author_id"`
+	AssessedAt            pgtype.Timestamptz `json:"assessed_at"`
+}
+
+type ResultsReleasedMail struct {
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
+	SentAt                pgtype.Timestamptz `json:"sent_at"`
 }
 
 type WeightedParticipantScore struct {

@@ -5,12 +5,14 @@ import {
   getCoursePhase,
   getCoursePhaseParticipations,
 } from '@tumaet/prompt-shared-state'
-import { ErrorPage } from '@tumaet/prompt-ui-components'
-import { Loader2 } from 'lucide-react'
+import { QueryGate } from '@tumaet/prompt-ui-components'
 import { useEffect } from 'react'
 import { useParams } from 'react-router-dom'
+import type { InterviewReview } from '../interfaces/InterviewReview'
 import type { InterviewSlot, InterviewSlotWithAssignments } from '../interfaces/InterviewSlots'
+import { interviewKeys } from '../network/cache'
 import { interviewAxiosInstance } from '../network/interviewServerConfig'
+import { getInterviewReviews } from '../network/queries/getInterviewReviews'
 import { useCoursePhaseStore } from '../zustand/useCoursePhaseStore'
 import { useParticipationStore } from '../zustand/useParticipationStore'
 
@@ -20,36 +22,21 @@ interface InterviewDataShellProps {
 
 export const InterviewDataShell = ({ children }: InterviewDataShellProps) => {
   const { phaseId } = useParams<{ phaseId: string }>()
-  const { setParticipations, setInterviewSlots } = useParticipationStore()
+  const { setParticipations, setInterviewSlots, setInterviewReviews } = useParticipationStore()
   const { setCoursePhase } = useCoursePhaseStore()
-  const {
-    data: coursePhaseParticipations,
-    isPending: isCoursePhaseParticipationsPending,
-    isError: isParticipationsError,
-    refetch: refetchCoursePhaseParticipations,
-  } = useQuery<CoursePhaseParticipationsWithResolution>({
-    queryKey: ['participants', phaseId],
+  const coursePhaseParticipationsQuery = useQuery<CoursePhaseParticipationsWithResolution>({
+    queryKey: interviewKeys.participants(phaseId),
     queryFn: () => getCoursePhaseParticipations(phaseId ?? ''),
   })
 
-  const {
-    data: coursePhase,
-    isPending: isCoursePhasePending,
-    isError: isCoursePhaseError,
-    refetch: refetchCoursePhase,
-  } = useQuery<CoursePhaseWithMetaData>({
-    queryKey: ['course_phase', phaseId],
+  const coursePhaseQuery = useQuery<CoursePhaseWithMetaData>({
+    queryKey: interviewKeys.coursePhase(phaseId),
     queryFn: () => getCoursePhase(phaseId ?? ''),
   })
 
   // Fetch interview slots with assignments from the interview server
-  const {
-    data: interviewSlotsWithAssignments,
-    isPending: isInterviewSlotsPending,
-    isError: isInterviewSlotsError,
-    refetch: refetchInterviewSlots,
-  } = useQuery<InterviewSlotWithAssignments[]>({
-    queryKey: ['interviewSlotsWithAssignments', phaseId],
+  const interviewSlotsQuery = useQuery<InterviewSlotWithAssignments[]>({
+    queryKey: interviewKeys.slots(phaseId),
     queryFn: async () => {
       const response = await interviewAxiosInstance.get(
         `interview/api/course_phase/${phaseId}/interview-slots`,
@@ -59,14 +46,17 @@ export const InterviewDataShell = ({ children }: InterviewDataShellProps) => {
     enabled: !!phaseId,
   })
 
-  const isError = isParticipationsError || isCoursePhaseError || isInterviewSlotsError
-  const isPending =
-    isCoursePhaseParticipationsPending || isCoursePhasePending || isInterviewSlotsPending
-  const refetch = () => {
-    refetchCoursePhaseParticipations()
-    refetchCoursePhase()
-    refetchInterviewSlots()
-  }
+  // Fetch interview reviews (score, interviewer, answers) from the interview server
+  const interviewReviewsQuery = useQuery<InterviewReview[]>({
+    queryKey: interviewKeys.reviews(phaseId),
+    queryFn: () => getInterviewReviews(phaseId ?? ''),
+    enabled: !!phaseId,
+  })
+
+  const { data: coursePhaseParticipations } = coursePhaseParticipationsQuery
+  const { data: coursePhase } = coursePhaseQuery
+  const { data: interviewSlotsWithAssignments } = interviewSlotsQuery
+  const { data: interviewReviews } = interviewReviewsQuery
 
   useEffect(() => {
     if (coursePhaseParticipations) {
@@ -92,6 +82,7 @@ export const InterviewDataShell = ({ children }: InterviewDataShellProps) => {
             id: slot.id,
             startTime: slot.startTime,
             endTime: slot.endTime,
+            location: slot.location,
             courseParticipationID: assignment.courseParticipationId,
           })
         })
@@ -101,17 +92,22 @@ export const InterviewDataShell = ({ children }: InterviewDataShellProps) => {
     }
   }, [interviewSlotsWithAssignments, setInterviewSlots])
 
+  useEffect(() => {
+    if (interviewReviews) {
+      setInterviewReviews(interviewReviews)
+    }
+  }, [interviewReviews, setInterviewReviews])
+
   return (
-    <>
-      {isError ? (
-        <ErrorPage onRetry={refetch} />
-      ) : isPending ? (
-        <div className='flex justify-center items-center h-64'>
-          <Loader2 className='h-12 w-12 animate-spin text-primary' />
-        </div>
-      ) : (
-        children
-      )}
-    </>
+    <QueryGate
+      queries={[
+        coursePhaseParticipationsQuery,
+        coursePhaseQuery,
+        interviewSlotsQuery,
+        interviewReviewsQuery,
+      ]}
+    >
+      {children}
+    </QueryGate>
   )
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/competencies/competencyDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/assessment/schemaModification"
 	"github.com/prompt-edu/prompt/servers/assessment/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -27,7 +28,7 @@ type CompetencyRouterTestSuite struct {
 	ctx               context.Context
 	cleanup           func()
 	mockCoreCleanup   func()
-	competencyService CompetencyService
+	competencyService *CompetencyService
 }
 
 const testCoursePhaseID = "4179d58a-d00d-4fa7-94a5-397bc69fab02"
@@ -35,7 +36,7 @@ const testCoursePhaseID = "4179d58a-d00d-4fa7-94a5-397bc69fab02"
 func (suite *CompetencyRouterTestSuite) SetupTest() {
 	suite.ctx = context.Background()
 
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/categories.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/categories.sql")
 	if err != nil {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
@@ -45,24 +46,16 @@ func (suite *CompetencyRouterTestSuite) SetupTest() {
 	_, mockCleanup := testutils.SetupMockCoreService()
 	suite.mockCoreCleanup = mockCleanup
 
-	suite.competencyService = CompetencyService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-
-	CompetencyServiceSingleton = &suite.competencyService
-
-	// Initialize service modules needed for schema copy logic
-	group := gin.New().Group("")
-	assessmentSchemas.InitAssessmentSchemaModule(group, *testDB.Queries, testDB.Conn)
-	coursePhaseConfig.InitCoursePhaseConfigModule(group, *testDB.Queries, testDB.Conn)
+	schemaService := assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn)
+	coursePhaseConfigService := coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn, schemaService)
+	suite.competencyService = NewCompetencyService(*testDB.Queries, testDB.Conn, schemaService, schemaModification.NewSchemaModificationService(schemaService, coursePhaseConfigService, *testDB.Queries))
 
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
 	testMiddleWare := func(allowedRoles ...string) gin.HandlerFunc {
 		return sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "existingstudent@example.com", "03711111", "ab12cde")
 	}
-	setupCompetencyRouter(api, testMiddleWare)
+	RegisterRoutes(api, suite.competencyService, testMiddleWare)
 }
 
 func (suite *CompetencyRouterTestSuite) TearDownTest() {
@@ -273,7 +266,6 @@ func (suite *CompetencyRouterTestSuite) TestUpdateCompetency() {
 
 	// Now update the competency
 	updateReq := competencyDTO.UpdateCompetencyRequest{
-		CategoryID:          categoryID,
 		Name:                "Updated Competency",
 		Description:         "Updated Description",
 		DescriptionVeryBad:  "Updated Very Bad Description",
@@ -294,9 +286,41 @@ func (suite *CompetencyRouterTestSuite) TestUpdateCompetency() {
 	assert.Equal(suite.T(), http.StatusOK, resp.Code)
 }
 
+func (suite *CompetencyRouterTestSuite) TestUpdateCompetencyKeepsCategory() {
+	categoryID := uuid.MustParse("25f1c984-ba31-4cf2-aa8e-5662721bf44e")
+	err := suite.competencyService.CreateCompetency(suite.ctx, uuid.MustParse(testCoursePhaseID), competencyDTO.CreateCompetencyRequest{
+		CategoryID: categoryID,
+		Name:       "Competency Keeping Its Category",
+		Weight:     1,
+	})
+	suite.Require().NoError(err)
+
+	competencies, err := suite.competencyService.ListCompetencies(suite.ctx)
+	suite.Require().NoError(err)
+	var created db.Competency
+	for _, competency := range competencies {
+		if competency.Name == "Competency Keeping Its Category" {
+			created = competency
+		}
+	}
+	suite.Require().NotEqual(uuid.Nil, created.ID)
+	competencyID := created.ID
+
+	body := `{"name": "Renamed Competency", "weight": 1, "categoryID": "815b159b-cab3-49b4-8060-c4722d59241d"}`
+	req, _ := http.NewRequest("PUT", "/api/course_phase/"+testCoursePhaseID+"/competency/"+competencyID.String(), bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+
+	updated, err := suite.competencyService.GetCompetency(suite.ctx, competencyID)
+	suite.Require().NoError(err)
+	assert.Equal(suite.T(), "Renamed Competency", updated.Name)
+	assert.Equal(suite.T(), created.CategoryID, updated.CategoryID)
+}
+
 func (suite *CompetencyRouterTestSuite) TestUpdateCompetencyInvalidID() {
 	updateReq := competencyDTO.UpdateCompetencyRequest{
-		CategoryID:          uuid.New(),
 		Name:                "Updated Competency",
 		Description:         "Updated Description",
 		DescriptionVeryBad:  "Updated Very Bad Description",

@@ -25,41 +25,36 @@ type RouterTestSuite struct {
 	router         *gin.Engine
 	ctx            context.Context
 	cleanup        func()
-	studentService StudentService
+	studentService *StudentService
 }
 
 func (suite *RouterTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up the test database
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/student_test.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/student_test.sql")
 	if err != nil {
 		log.Fatalf("Failed to set up test database: %v", err)
 	}
 
 	suite.cleanup = cleanup
-	suite.studentService = StudentService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
+	suite.studentService = NewStudentService(*testDB.Queries)
 
-	StudentServiceSingleton = &suite.studentService
-
-	suite.router = setupRouter()
+	suite.router = setupRouter(suite.studentService)
 }
 
 func (suite *RouterTestSuite) TearDownSuite() {
 	suite.cleanup()
 }
 
-func setupRouter() *gin.Engine {
+func setupRouter(service *StudentService) *gin.Engine {
 	router := gin.Default()
 	api := router.Group("/api")
 	authMiddleware := func() gin.HandlerFunc {
 		return sdkTestUtils.MockAuthMiddleware([]string{"PROMPT_Admin"})
 	}
 	permissionMiddleware := sdkTestUtils.MockPermissionMiddleware
-	setupStudentRouter(api, authMiddleware, permissionMiddleware)
+	setupStudentRouter(api, service, authMiddleware, permissionMiddleware)
 	return router
 }
 
@@ -92,7 +87,7 @@ func (suite *RouterTestSuite) TestRouterGetStudentByID() {
 		StudyProgram:         "Computer Science",
 		StudyDegree:          "bachelor",
 	}
-	createdStudent, err := CreateStudent(suite.ctx, nil, newStudent)
+	createdStudent, err := suite.studentService.CreateStudent(suite.ctx, nil, newStudent)
 	assert.NoError(suite.T(), err)
 	expectedID = createdStudent.ID
 

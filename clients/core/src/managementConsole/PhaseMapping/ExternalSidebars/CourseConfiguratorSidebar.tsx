@@ -1,4 +1,4 @@
-import { Role, type SidebarMenuItemProps } from '@tumaet/prompt-shared-state'
+import { LECTURER_ROLES, type SidebarMenuItemProps } from '@tumaet/prompt-shared-state'
 import { Route } from 'lucide-react'
 import { ExternalSidebarComponent } from './ExternalSidebar'
 
@@ -13,7 +13,7 @@ export const CourseConfiguratorSidebar = ({
     title: 'Configure Course Phases',
     icon: <Route />,
     goToPath: '/configurator',
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER, Role.COURSE_EDITOR],
+    requiredPermissions: LECTURER_ROLES,
   }
   return (
     <ExternalSidebarComponent

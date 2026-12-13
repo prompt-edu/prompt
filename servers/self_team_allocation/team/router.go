@@ -1,34 +1,91 @@
 package teams
 
 import (
+	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/audit"
+	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt-sdk/tutorscope"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/team/teamDTO"
 	log "github.com/sirupsen/logrus"
 )
 
-func setupTeamRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
-	teamRouter := routerGroup.Group("/team")
+type teamHandler struct {
+	teamsService      *TeamsService
+	assignmentService *AssignmentService
+}
 
-	teamRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseStudent), getAllTeams)
-	teamRouter.POST("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseStudent), createTeams)
-	teamRouter.PUT("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), updateTeam)
+func RegisterRoutes(routerGroup *gin.RouterGroup, teamsService *TeamsService, assignmentService *AssignmentService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
+	handler := &teamHandler{teamsService: teamsService, assignmentService: assignmentService}
+	teamRouter := routerGroup.Group("/team")
+	scopingMW := TutorScopeMiddleware(teamsService.conn)
+
+	teamRouter.GET("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor, promptSDK.CourseStudent), scopingMW, handler.getAllTeams)
+	teamRouter.POST("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseStudent), handler.createTeams)
+	teamRouter.PUT("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), handler.updateTeam)
 	// only allowing student - as this is a self assignment
-	teamRouter.PUT("/:teamID/assignment", authMiddleware(promptSDK.CourseStudent), assignTeam)
-	teamRouter.DELETE("/:teamID/assignment", authMiddleware(promptSDK.CourseStudent), leaveTeam)
-	teamRouter.DELETE("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), deleteTeam)
+	teamRouter.PUT("/:teamID/assignment", audit.Describe("Joined a team"), authMiddleware(promptSDK.CourseStudent), handler.assignTeam)
+	teamRouter.DELETE("/:teamID/assignment", audit.Describe("Left a team"), authMiddleware(promptSDK.CourseStudent), handler.leaveTeam)
+	teamRouter.DELETE("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), handler.deleteTeam)
 
 	// this is required to comply with the inter phase communication protocol
-	teamRouter.GET("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getTeamByID)
+	teamRouter.GET("/:teamID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), scopingMW, handler.getTeamByID)
 
 	// Tutor management endpoints
-	teamRouter.POST("/tutors", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), importTutors)
-	teamRouter.POST("/:teamID/tutor", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), createManualTutor)
-	teamRouter.DELETE("/tutor/:tutorID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), deleteTutor)
-	teamRouter.GET("/tutors", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), getTutors)
+	teamRouter.POST("/tutors", audit.Describe("Imported tutors"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), handler.importTutors)
+	teamRouter.POST("/:teamID/tutor", audit.Describe("Added a tutor to a team"), authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), handler.createManualTutor)
+	teamRouter.DELETE("/tutor/:tutorID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), handler.deleteTutor)
+	// Lecturers only, since it carries the tutors' logins: GET /team also serves students and tutors.
+	teamRouter.GET("/tutors", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), handler.getTutorAssignments)
+	teamRouter.GET("/tutors/me", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), handler.getMyTutor)
+}
+
+// checkTimeframe answers the request itself and returns false when team changes are not
+// allowed right now: 400 outside the configured window, 500 if the window cannot be loaded.
+func (h *teamHandler) checkTimeframe(c *gin.Context, coursePhaseID uuid.UUID) bool {
+	allowed, err := h.teamsService.ValidateTimeframe(c, coursePhaseID)
+	if errors.Is(err, ErrOutsideTimeframe) || (err == nil && !allowed) {
+		sdkUtils.HandleError(c, http.StatusBadRequest, ErrOutsideTimeframe)
+		return false
+	}
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		return false
+	}
+	return true
+}
+
+// teamCreatorID returns the creating student's course participation, or uuid.Nil for admins
+// and lecturers, whose team creations are not limited. ok is false for a student without one.
+func teamCreatorID(c *gin.Context) (uuid.UUID, bool) {
+	tokenUser, ok := keycloakTokenVerifier.GetTokenUser(c)
+	if ok && (tokenUser.Roles[promptSDK.PromptAdmin] || tokenUser.IsLecturer) {
+		return uuid.Nil, true
+	}
+	courseParticipationID, err := keycloakTokenVerifier.GetUserCourseParticipationID(c)
+	if err != nil || courseParticipationID == uuid.Nil {
+		log.Error("Error getting courseParticipationID from context: ", err)
+		return uuid.Nil, false
+	}
+	return courseParticipationID, true
+}
+
+func teamErrorStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrInvalidTeamName):
+		return http.StatusBadRequest
+	case errors.Is(err, ErrDuplicateTeamName), errors.Is(err, ErrTeamLimitReached):
+		return http.StatusConflict
+	default:
+		return http.StatusInternalServerError
+	}
 }
 
 // getAllTeams godoc
@@ -37,25 +94,41 @@ func setupTeamRouter(routerGroup *gin.RouterGroup, authMiddleware func(allowedRo
 // @Tags team
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
-// @Success 200 {array} promptTypes.Team
+// @Success 200 {object} map[string][]promptTypes.Team
 // @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team [get]
-func getAllTeams(c *gin.Context) {
+func (h *teamHandler) getAllTeams(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	teams, err := GetAllTeams(c, coursePhaseID)
+	teams, err := h.teamsService.GetAllTeams(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, teams)
+
+	if tutorTeamIDs, scoped := tutorscope.TeamIDs(c); scoped {
+		teams = filterTeamsByID(teams, tutorTeamIDs)
+	}
+
+	c.JSON(http.StatusOK, gin.H{"teams": teams})
+}
+
+func filterTeamsByID(teams []promptTypes.Team, teamIDs []uuid.UUID) []promptTypes.Team {
+	result := make([]promptTypes.Team, 0, len(teamIDs))
+	for _, t := range teams {
+		if slices.Contains(teamIDs, t.ID) {
+			result = append(result, t)
+		}
+	}
+	return result
 }
 
 // getTeamByID godoc
@@ -67,27 +140,33 @@ func getAllTeams(c *gin.Context) {
 // @Param teamID path string true "Team UUID"
 // @Success 200 {object} promptTypes.Team
 // @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID} [get]
-func getTeamByID(c *gin.Context) {
+func (h *teamHandler) getTeamByID(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
 		log.Error("Error parsing teamID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	team, err := GetTeamByID(c, coursePhaseID, teamID)
+	if tutorTeamIDs, scoped := tutorscope.TeamIDs(c); scoped && !slices.Contains(tutorTeamIDs, teamID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access restricted to assigned teams"})
+		return
+	}
+
+	team, err := h.teamsService.GetTeamByID(c, coursePhaseID, teamID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, team)
@@ -103,36 +182,37 @@ func getTeamByID(c *gin.Context) {
 // @Param request body teamDTO.CreateTeamsRequest true "Team names to create"
 // @Success 201
 // @Failure 400 {object} map[string]string
+// @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team [post]
-func createTeams(c *gin.Context) {
+func (h *teamHandler) createTeams(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	allowed, err := ValidateTimeframe(c, coursePhaseID)
-	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
-		return
-	}
-	if !allowed {
-		handleError(c, http.StatusBadRequest, err)
+	if !h.checkTimeframe(c, coursePhaseID) {
 		return
 	}
 
 	var request teamDTO.CreateTeamsRequest
 	if err := c.BindJSON(&request); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = CreateNewTeams(c, request.TeamNames, coursePhaseID)
+	creatorID, ok := teamCreatorID(c)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "courseParticipationID not found"})
+		return
+	}
+
+	err = h.teamsService.CreateNewTeams(c, request.TeamNames, coursePhaseID, creatorID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, teamErrorStatus(err), err)
 		return
 	}
 	c.Status(http.StatusCreated)
@@ -152,40 +232,34 @@ func createTeams(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID} [put]
-func updateTeam(c *gin.Context) {
+func (h *teamHandler) updateTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	allowed, err := ValidateTimeframe(c, coursePhaseID)
-	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
-		return
-	}
-	if !allowed {
-		handleError(c, http.StatusBadRequest, err)
+	if !h.checkTimeframe(c, coursePhaseID) {
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
 		log.Error("Error parsing teamID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var request teamDTO.UpdateTeamRequest
 	if err := c.BindJSON(&request); err != nil {
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = UpdateTeam(c, coursePhaseID, teamID, request.NewTeamName)
+	err = h.teamsService.UpdateTeam(c, coursePhaseID, teamID, request.NewTeamName)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, teamErrorStatus(err), err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -203,40 +277,22 @@ func updateTeam(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID}/assignment [put]
-func assignTeam(c *gin.Context) {
+func (h *teamHandler) assignTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	allowed, err := ValidateTimeframe(c, coursePhaseID)
-	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
-		return
-	}
-	if !allowed {
-		handleError(c, http.StatusBadRequest, err)
+	if !h.checkTimeframe(c, coursePhaseID) {
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
 		log.Error("Error parsing teamID: ", err)
-		handleError(c, http.StatusBadRequest, err)
-		return
-	}
-
-	// Check if the team has already 3 members
-	team, err := GetTeamByID(c, coursePhaseID, teamID)
-	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
-		return
-	}
-	// TODO remove magic number here
-	if len(team.Members) >= 3 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Team is already full"})
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -261,9 +317,9 @@ func assignTeam(c *gin.Context) {
 		return
 	}
 
-	err = AssignTeam(c, coursePhaseID, teamID, courseParticipationID.(uuid.UUID), firstName.(string), lastName.(string))
+	err = h.assignmentService.AssignTeam(c, coursePhaseID, teamID, courseParticipationID.(uuid.UUID), firstName.(string), lastName.(string))
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, assignTeamErrorStatus(err), err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -281,18 +337,18 @@ func assignTeam(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID}/assignment [delete]
-func leaveTeam(c *gin.Context) {
+func (h *teamHandler) leaveTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
 		log.Error("Error parsing teamID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -303,19 +359,13 @@ func leaveTeam(c *gin.Context) {
 		return
 	}
 
-	allowed, err := ValidateTimeframe(c, coursePhaseID)
-	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
-		return
-	}
-	if !allowed {
-		handleError(c, http.StatusBadRequest, err)
+	if !h.checkTimeframe(c, coursePhaseID) {
 		return
 	}
 
-	err = LeaveTeam(c, coursePhaseID, teamID, courseParticipationID.(uuid.UUID))
+	err = h.assignmentService.LeaveTeam(c, coursePhaseID, teamID, courseParticipationID.(uuid.UUID))
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -333,24 +383,24 @@ func leaveTeam(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID} [delete]
-func deleteTeam(c *gin.Context) {
+func (h *teamHandler) deleteTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
 		log.Error("Error parsing teamID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	err = DeleteTeam(c, coursePhaseID, teamID)
+	err = h.teamsService.DeleteTeam(c, coursePhaseID, teamID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.Status(http.StatusOK)
@@ -358,35 +408,40 @@ func deleteTeam(c *gin.Context) {
 
 // importTutors godoc
 // @Summary Import tutors
-// @Description Import multiple tutors for the course phase
+// @Description Set the teams of each listed tutor. A tutor is identified by their university login, which is required: their previous assignments in the phase are replaced, and an existing tutor keeps their id.
 // @Tags team
 // @Accept json
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
-// @Param tutors body []promptTypes.Person true "List of tutors to import"
+// @Param request body []teamDTO.Tutor true "Tutors to import"
 // @Success 201
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/tutors [post]
-func importTutors(c *gin.Context) {
+func (h *teamHandler) importTutors(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var tutors []teamDTO.Tutor
 	if err := c.BindJSON(&tutors); err != nil {
 		log.Error("Error binding tutors: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	if err := ImportTutors(c, coursePhaseID, tutors); err != nil {
+	if err := h.teamsService.ImportTutors(c, coursePhaseID, tutors); err != nil {
+		if errors.Is(err, ErrMissingLogin) || errors.Is(err, ErrMissingTutorID) || errors.Is(err, ErrDuplicateLogin) ||
+			errors.Is(err, ErrDuplicateTutorID) || errors.Is(err, ErrNoTeams) || errors.Is(err, ErrInvalidTeamForPhase) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		log.Error("Error importing tutors: ", err)
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -407,18 +462,18 @@ func importTutors(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/{teamID}/tutor [post]
-func createManualTutor(c *gin.Context) {
+func (h *teamHandler) createManualTutor(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
 		log.Error("Error parsing teamID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -429,13 +484,13 @@ func createManualTutor(c *gin.Context) {
 
 	if err := c.BindJSON(&request); err != nil {
 		log.Error("Error binding request: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	if err := CreateManualTutor(c, coursePhaseID, request.FirstName, request.LastName, teamID); err != nil {
+	if err := h.teamsService.CreateManualTutor(c, coursePhaseID, request.FirstName, request.LastName, teamID); err != nil {
 		log.Error("Error creating manual tutor: ", err)
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -454,58 +509,96 @@ func createManualTutor(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/tutor/{tutorID} [delete]
-func deleteTutor(c *gin.Context) {
+func (h *teamHandler) deleteTutor(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	tutorID, err := uuid.Parse(c.Param("tutorID"))
 	if err != nil {
 		log.Error("Error parsing tutorID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	if err := DeleteTutor(c, coursePhaseID, tutorID); err != nil {
+	if err := h.teamsService.DeleteTutor(c, coursePhaseID, tutorID); err != nil {
 		log.Error("Error deleting tutor: ", err)
-		handleError(c, http.StatusInternalServerError, err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	c.Status(http.StatusOK)
 }
 
-// getTutors godoc
-// @Summary Get all tutors
-// @Description Get all tutors for a course phase
+// getTutorAssignments godoc
+// @Summary List the teams of every tutor
+// @Description One entry per tutor and team, with the id the tutor is stored under and their university login
 // @Tags team
 // @Produce json
 // @Param coursePhaseID path string true "Course Phase UUID"
-// @Success 200 {array} promptTypes.Person
+// @Success 200 {array} teamDTO.TutorAssignment
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Security ApiKeyAuth
 // @Router /course_phase/{coursePhaseID}/team/tutors [get]
-func getTutors(c *gin.Context) {
+func (h *teamHandler) getTutorAssignments(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
 		log.Error("Error parsing coursePhaseID: ", err)
-		handleError(c, http.StatusBadRequest, err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
-	tutors, err := GetTutorsByCoursePhase(c, coursePhaseID)
+	assignments, err := h.teamsService.GetTutorAssignments(c, coursePhaseID)
 	if err != nil {
-		handleError(c, http.StatusInternalServerError, err)
+		log.Error("Error getting tutor assignments: ", err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, tutors)
+	c.JSON(http.StatusOK, assignments)
 }
 
-func handleError(c *gin.Context, statusCode int, err error) {
-	c.JSON(statusCode, gin.H{"error": err.Error()})
+// getMyTutor godoc
+// @Summary Get the caller's tutor record
+// @Description Get the tutor that the caller's university login belongs to in this course phase, so other phases can match the caller to a team's tutors
+// @Tags team
+// @Produce json
+// @Param coursePhaseID path string true "Course Phase UUID"
+// @Success 200 {object} promptTypes.Person
+// @Failure 400 {object} map[string]string
+// @Failure 401 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Security ApiKeyAuth
+// @Router /course_phase/{coursePhaseID}/team/tutors/me [get]
+func (h *teamHandler) getMyTutor(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		log.Error("Error parsing coursePhaseID: ", err)
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	tokenUser, ok := keycloakTokenVerifier.GetTokenUser(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "authenticated user not found in context"})
+		return
+	}
+
+	tutor, err := h.teamsService.GetTutorByUniversityLogin(c, coursePhaseID, tutorscope.NormalizeLogin(tokenUser.UniversityLogin))
+	if err != nil {
+		if errors.Is(err, ErrTutorNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "the caller is not a tutor in this course phase"})
+			return
+		}
+		log.Error("Error getting the caller's tutor record: ", err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, tutor)
 }

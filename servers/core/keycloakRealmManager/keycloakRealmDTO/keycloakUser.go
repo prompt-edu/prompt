@@ -1,6 +1,6 @@
 package keycloakRealmDTO
 
-import "github.com/Nerzal/gocloak/v14"
+import "github.com/Nerzal/gocloak/v15"
 
 type KeycloakUser struct {
 	Username  string `json:"username"`

@@ -7,9 +7,12 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
+  DeleteConfirmation,
+  getStudentName,
   Textarea,
 } from '@tumaet/prompt-ui-components'
-import { Lock, Unlock } from 'lucide-react'
+import { Lock, Trash2, Unlock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { ActionItem } from '../../../../interfaces/actionItem'
@@ -21,8 +24,10 @@ import { validateGrade } from '../../../utils/gradeConfig'
 import { ActionItemPanel } from './components/ActionItemPanel'
 import { GradeSuggestion } from './components/GradeSuggestion'
 import { useCreateOrUpdateAssessmentCompletion } from './hooks/useCreateOrUpdateAssessmentCompletion'
+import { useDeleteAssessmentCompletion } from './hooks/useDeleteAssessmentCompletion'
 import { useMarkAssessmentAsComplete } from './hooks/useMarkAssessmentAsComplete'
 import { useUnmarkAssessmentAsCompleted } from './hooks/useUnmarkAssessmentAsCompleted'
+import { getVisibleSummaryCards } from './utils/getVisibleSummaryCards'
 
 interface AssessmentCompletionProps {
   readOnly?: boolean
@@ -67,18 +72,22 @@ export const AssessmentCompletion = ({
   const { mutate: markAsComplete, isPending: isMarkPending } = useMarkAssessmentAsComplete(setError)
   const { mutate: unmarkAsCompleted, isPending: isUnmarkPending } =
     useUnmarkAssessmentAsCompleted(setError)
+  const { mutate: deleteCompletion, isPending: isDeletePending } =
+    useDeleteAssessmentCompletion(setError)
+
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
 
   const handleButtonClick = () => {
     setError(undefined)
     setDialogOpen(true)
   }
 
-  const isPending = isCreatePending || isMarkPending || isUnmarkPending
+  const isPending = isCreatePending || isMarkPending || isUnmarkPending || isDeletePending
 
   const isDeadlinePassed = deadline ? new Date() > new Date(deadline) : false
 
   const { user } = useAuthStore()
-  const userName = user ? `${user.firstName} ${user.lastName}` : 'Unknown User'
+  const userName = user ? getStudentName(user) : 'Unknown User'
 
   const handleConfirm = () => {
     if (readOnly) {
@@ -139,8 +148,7 @@ export const AssessmentCompletion = ({
         })
 
         setError(undefined)
-      } catch (err) {
-        console.error('Failed to save form data:', err)
+      } catch {
         setError('Failed to save form data. Please try again.')
       }
     }
@@ -148,45 +156,61 @@ export const AssessmentCompletion = ({
 
   const isCompleted = readOnly || (assessmentCompletion?.completed ?? false)
 
+  const visibleCards = getVisibleSummaryCards(readOnly, coursePhaseConfig)
+  const hasRemarksOrGrade = visibleCards.generalRemarks || visibleCards.grade
+
   return (
     <div className='space-y-4'>
       <h1 className='text-xl font-semibold tracking-tight'>Assessment Summary</h1>
 
-      <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
-        <div className='grid grid-cols-1 gap-4'>
-          <Card className='flex flex-col grow'>
-            <CardHeader>
-              <CardTitle>General Remarks</CardTitle>
-              {coursePhaseConfig?.actionItemsVisible && !readOnly && (
-                <p className='text-xs text-gray-500 dark:text-gray-400 mt-1'>
-                  These remarks will be visible to the student once results are released.
-                </p>
-              )}
-            </CardHeader>
-            <CardContent className='flex flex-col grow'>
-              <Textarea
-                ref={textareaRef}
-                placeholder='What did this person do particularly well?'
-                className='w-full resize-none min-h-[100px] overflow-hidden'
-                rows={4}
-                value={generalRemarks}
-                onChange={(e) => setGeneralRemarks(e.target.value)}
-                onBlur={() => handleSaveFormData(generalRemarks, gradeSuggestion)}
-                disabled={isCompleted}
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-4',
+          hasRemarksOrGrade && visibleCards.actionItems && 'lg:grid-cols-2',
+        )}
+      >
+        {hasRemarksOrGrade && (
+          <div className='grid grid-cols-1 gap-4'>
+            {visibleCards.generalRemarks && (
+              <Card className='flex flex-col grow'>
+                <CardHeader>
+                  <CardTitle>General Remarks</CardTitle>
+                  {coursePhaseConfig?.gradeSuggestionVisible && !readOnly && (
+                    <p className='text-xs text-gray-500 dark:text-gray-400 mt-1'>
+                      These remarks will be visible to the student once results are released.
+                    </p>
+                  )}
+                </CardHeader>
+                <CardContent className='flex flex-col grow'>
+                  <Textarea
+                    ref={textareaRef}
+                    placeholder='What did this person do particularly well?'
+                    className='w-full resize-none min-h-[100px] overflow-hidden'
+                    rows={4}
+                    value={generalRemarks}
+                    onChange={(e) => setGeneralRemarks(e.target.value)}
+                    onBlur={() => handleSaveFormData(generalRemarks, gradeSuggestion)}
+                    disabled={isCompleted}
+                  />
+                </CardContent>
+              </Card>
+            )}
+
+            {visibleCards.grade && (
+              <GradeSuggestion
+                onGradeSuggestionChange={(value) => {
+                  setGradeSuggestion(value)
+                  handleSaveFormData(generalRemarks, value)
+                }}
+                readOnly={readOnly}
               />
-            </CardContent>
-          </Card>
+            )}
+          </div>
+        )}
 
-          <GradeSuggestion
-            onGradeSuggestionChange={(value) => {
-              setGradeSuggestion(value)
-              handleSaveFormData(generalRemarks, value)
-            }}
-            readOnly={readOnly}
-          />
-        </div>
-
-        <ActionItemPanel readOnly={readOnly} actionItems={actionItems} />
+        {visibleCards.actionItems && (
+          <ActionItemPanel readOnly={readOnly} actionItems={actionItems} />
+        )}
       </div>
 
       {error && !dialogOpen && !readOnly && (
@@ -200,24 +224,56 @@ export const AssessmentCompletion = ({
           <div className='flex justify-between items-center mt-8'>
             <div className='flex flex-col'>{deadline && <DeadlineBadge deadline={deadline} />}</div>
 
-            <Button
-              size='sm'
-              disabled={isPending || (assessmentCompletion?.completed && isDeadlinePassed)}
-              onClick={handleButtonClick}
-            >
-              {assessmentCompletion?.completed ? (
-                <span className='flex items-center gap-1'>
-                  <Unlock className='h-3.5 w-3.5' />
-                  Unmark as Final
-                </span>
-              ) : (
-                <span className='flex items-center gap-1'>
-                  <Lock className='h-3.5 w-3.5' />
-                  Mark Assessment as Final
-                </span>
+            <div className='flex items-center gap-2'>
+              {assessmentCompletion?.completed && (
+                <Button
+                  size='sm'
+                  variant='outline'
+                  disabled={isPending}
+                  onClick={() => {
+                    setError(undefined)
+                    setDeleteDialogOpen(true)
+                  }}
+                >
+                  <span className='flex items-center gap-1'>
+                    <Trash2 className='h-3.5 w-3.5' />
+                    Delete Summary
+                  </span>
+                </Button>
               )}
-            </Button>
+
+              <Button
+                size='sm'
+                disabled={isPending || (assessmentCompletion?.completed && isDeadlinePassed)}
+                onClick={handleButtonClick}
+              >
+                {assessmentCompletion?.completed ? (
+                  <span className='flex items-center gap-1'>
+                    <Unlock className='h-3.5 w-3.5' />
+                    Unmark as Final
+                  </span>
+                ) : (
+                  <span className='flex items-center gap-1'>
+                    <Lock className='h-3.5 w-3.5' />
+                    Mark Assessment as Final
+                  </span>
+                )}
+              </Button>
+            </div>
           </div>
+
+          <DeleteConfirmation
+            isOpen={deleteDialogOpen}
+            setOpen={setDeleteDialogOpen}
+            deleteMessage='Are you sure you want to delete this assessment summary? This removes the grade suggestion, the general remarks and the final status.'
+            customWarning='Deleting the summary is the way to unlock an assessment after the deadline, for example before switching the phase to evaluations only.'
+            onClick={(confirmed) => {
+              if (confirmed) {
+                deleteCompletion(courseParticipationID ?? '')
+              }
+              setDeleteDialogOpen(false)
+            }}
+          />
 
           <AssessmentCompletionDialog
             completed={assessmentCompletion?.completed ?? false}

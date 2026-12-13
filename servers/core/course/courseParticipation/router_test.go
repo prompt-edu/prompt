@@ -24,40 +24,36 @@ type RouterTestSuite struct {
 	router                     *gin.Engine
 	ctx                        context.Context
 	cleanup                    func()
-	courseParticipationService CourseParticipationService
+	courseParticipationService *CourseParticipationService
 }
 
 func (suite *RouterTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up PostgreSQL container
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../../database_dumps/course_participation_test.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../../database_dumps/course_participation_test.sql")
 	if err != nil {
 		log.Fatalf("Failed to set up test database: %v", err)
 	}
 
 	suite.cleanup = cleanup
-	suite.courseParticipationService = CourseParticipationService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	CourseParticipationServiceSingleton = &suite.courseParticipationService
+	suite.courseParticipationService = NewCourseParticipationService(*testDB.Queries)
 
-	suite.router = setupRouter()
+	suite.router = setupRouter(suite.courseParticipationService)
 }
 
 func (suite *RouterTestSuite) TearDownSuite() {
 	suite.cleanup()
 }
 
-func setupRouter() *gin.Engine {
+func setupRouter(service *CourseParticipationService) *gin.Engine {
 	router := gin.Default()
 	api := router.Group("/api")
 	authMiddleware := func() gin.HandlerFunc {
 		return sdkTestUtils.MockAuthMiddleware([]string{"PROMPT_Admin", "iPraktikum-ios24245-Lecturer"})
 	}
 	permissionIDMiddleware := sdkTestUtils.MockPermissionMiddleware
-	setupCourseParticipationRouter(api, authMiddleware, permissionIDMiddleware)
+	setupCourseParticipationRouter(api, service, authMiddleware, permissionIDMiddleware)
 	return router
 }
 

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -15,13 +16,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration/applicationDTO"
+	"github.com/prompt-edu/prompt/servers/core/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/core/course/courseParticipation"
+	"github.com/prompt-edu/prompt/servers/core/coursePhase"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseParticipation"
+	"github.com/prompt-edu/prompt/servers/core/coursePhase/resolution"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/core/mailing"
+	"github.com/prompt-edu/prompt/servers/core/storage"
+	"github.com/prompt-edu/prompt/servers/core/storage/files"
 	"github.com/prompt-edu/prompt/servers/core/student"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -30,40 +38,47 @@ type ApplicationAdminRouterTestSuite struct {
 	router                  *gin.Engine
 	ctx                     context.Context
 	cleanup                 func()
-	applicationAdminService ApplicationService
+	applicationAdminService *ApplicationService
 }
 
 var (
 	requiredFileUploadQuestionID = uuid.MustParse("b1b04042-95d1-4765-8592-caf9560c8c3d")
 	seededUploadFileID           = uuid.MustParse("d3d04042-95d1-4765-8592-caf9560c8c3f")
+	applicantUploadFileID        = uuid.MustParse("d3d04042-95d1-4765-8592-caf9560c8c40")
+	otherPhaseUploadFileID       = uuid.MustParse("d3d04042-95d1-4765-8592-caf9560c8c41")
+	deletedApplicantUploadFileID = uuid.MustParse("d3d04042-95d1-4765-8592-caf9560c8c42")
 )
 
 func (suite *ApplicationAdminRouterTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
 
 	// Set up PostgreSQL container
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/application_administration.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/application_administration.sql")
 	if err != nil {
 		log.Fatalf("Failed to set up test database: %v", err)
 	}
 
 	suite.cleanup = cleanup
-	suite.applicationAdminService = ApplicationService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-
-	ApplicationServiceSingleton = &suite.applicationAdminService
+	resolutionService := resolution.NewResolutionService("localhost:8080")
+	coursePhaseService := coursePhase.NewCoursePhaseService(*testDB.Queries, testDB.Conn, resolutionService)
+	coursePhaseParticipationService := coursePhaseParticipation.NewCoursePhaseParticipationService(*testDB.Queries, testDB.Conn, resolutionService)
+	studentService := student.NewStudentService(*testDB.Queries)
+	courseParticipationService := courseParticipation.NewCourseParticipationService(*testDB.Queries)
+	fileStorageService := files.NewStorageService(*testDB.Queries, testDB.Conn, &storage.MockStorageAdapter{}, 50, nil)
+	mailingService := mailing.NewMailingService(*testDB.Queries, "localhost", "25", "", "", "Test-Email-Sender", "test@test.de", "localhost")
+	suite.applicationAdminService = NewApplicationService(*testDB.Queries, testDB.Conn, coursePhaseService, coursePhaseParticipationService, studentService, courseParticipationService, fileStorageService, mailingService)
 	suite.router = gin.Default()
+	// Same body cap as main.go, so oversized requests are rejected as in production.
+	suite.router.Use(bodyLimit.Middleware(bodyLimit.DefaultMaxBytes))
 	api := suite.router.Group("/api")
 	testMiddleware := func() gin.HandlerFunc {
-		return sdkTestUtils.MockAuthMiddlewareWithEmail([]string{"PROMPT_Admin", "ios24245-iPraktikum-Lecturer"}, "existingstudent@example.com", "03711111", "ab12cde")
+		mockAuth := sdkTestUtils.MockAuthMiddlewareWithEmail([]string{"PROMPT_Admin", "ios24245-iPraktikum-Lecturer"}, "existingstudent@example.com", "03711111", "ab12cde")
+		return func(c *gin.Context) {
+			c.Set(keycloakTokenVerifier.CtxUserID, "5f7d6a3e-8e27-4c07-9a58-3c1f3c1e9b21")
+			mockAuth(c)
+		}
 	}
-	setupApplicationRouter(api, testMiddleware, testMiddleware, sdkTestUtils.MockPermissionMiddleware)
-	student.InitStudentModule(suite.router.Group("/api"), *testDB.Queries, testDB.Conn)
-	courseParticipation.InitCourseParticipationModule(suite.router.Group("/api"), *testDB.Queries, testDB.Conn)
-	coursePhaseParticipation.InitCoursePhaseParticipationModule(suite.router.Group("/api"), *testDB.Queries, testDB.Conn)
-	mailing.InitMailingModule(api, *testDB.Queries, testDB.Conn, "localhost", "25", "", "", "Test-Email-Sender", "test@test.de", "localhost")
+	setupApplicationRouter(api, suite.applicationAdminService, testMiddleware, testMiddleware, sdkTestUtils.MockPermissionMiddleware)
 }
 
 func (suite *ApplicationAdminRouterTestSuite) TearDownSuite() {
@@ -246,6 +261,43 @@ func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationExternEndpoint_
 	assert.Equal(suite.T(), "application posted", responseBody["message"])
 }
 
+// TestPresignUploadExternal_ExternalNotAllowed verifies the unauthenticated upload route
+// is closed on a phase that disables external students, while the authenticated route
+// stays open there. Regression test for GHSA-5mjh-vmpg-g6xp.
+func (suite *ApplicationAdminRouterTestSuite) TestPresignUploadExternal_ExternalNotAllowed() {
+	coursePhaseID := "d0000098-0000-0000-0000-000000000098"
+	jsonBody, err := json.Marshal(applicationPresignUploadRequest{Filename: "cv.pdf", ContentType: "application/pdf"})
+	assert.NoError(suite.T(), err)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/apply/"+coursePhaseID+"/files/presign", bytes.NewReader(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusForbidden, resp.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/apply/authenticated/"+coursePhaseID+"/files/presign", bytes.NewReader(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	resp = httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+}
+
+// TestPostApplicationExternEndpoint_RejectsOversizedBody verifies the unauthenticated apply
+// route stops reading at the body cap and answers 413 instead of buffering the payload.
+// Regression test for GHSA-cm29-p523-5h48.
+func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationExternEndpoint_RejectsOversizedBody() {
+	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02"
+	oversized := `{"student":{"firstName":"` + strings.Repeat("x", int(bodyLimit.DefaultMaxBytes)) + `"}}`
+
+	req := httptest.NewRequest(http.MethodPost, "/api/apply/"+coursePhaseID, strings.NewReader(oversized))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+
+	assert.Equal(suite.T(), http.StatusRequestEntityTooLarge, resp.Code)
+}
+
 func (suite *ApplicationAdminRouterTestSuite) TestGetApplicationAuthenticatedEndpoint_Success() {
 	coursePhaseID := "4179d58a-d00d-4fa7-94a5-397bc69fab02"
 	req := httptest.NewRequest(http.MethodGet, "/api/apply/authenticated/"+coursePhaseID, nil)
@@ -292,7 +344,7 @@ func authApplicationWithEmail(email string) applicationDTO.PostApplication {
 		AnswersFileUpload: []applicationDTO.CreateAnswerFileUpload{
 			{
 				ApplicationQuestionID: requiredFileUploadQuestionID,
-				FileID:                seededUploadFileID,
+				FileID:                applicantUploadFileID,
 			},
 		},
 	}
@@ -314,6 +366,20 @@ func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationAuthenticatedEn
 	err = json.Unmarshal(resp.Body.Bytes(), &responseBody)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), "application posted", responseBody["message"])
+}
+
+func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationAuthenticatedEndpoint_RejectsMissingRequiredPicture() {
+	application := applicationDTO.PostApplication{Student: authApplicationWithEmail("existingstudent@example.com").Student}
+	jsonBody, err := json.Marshal(application)
+	require.NoError(suite.T(), err)
+	req := httptest.NewRequest(http.MethodPost, "/api/apply/authenticated/"+phaseWithRequiredPicture.String(), bytes.NewReader(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+	assert.Contains(suite.T(), resp.Body.String(), "requires a profile picture")
 }
 
 const seededStudentID = "3a774200-39a7-4656-bafb-92b7210a93c1"
@@ -381,6 +447,100 @@ func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationAuthenticatedEn
 
 	assert.Equal(suite.T(), http.StatusCreated, resp.Code)
 	assert.Equal(suite.T(), "existingstudent@example.com", suite.getStudentEmail())
+}
+
+func (suite *ApplicationAdminRouterTestSuite) postApplication(path string, application applicationDTO.PostApplication) int {
+	jsonBody, err := json.Marshal(application)
+	assert.NoError(suite.T(), err)
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	return resp.Code
+}
+
+func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationAuthenticatedEndpoint_RejectsFileOfOtherUploader() {
+	application := authApplicationWithEmail("existingstudent@example.com")
+	application.AnswersFileUpload[0].FileID = seededUploadFileID
+
+	code := suite.postApplication("/api/apply/authenticated/4179d58a-d00d-4fa7-94a5-397bc69fab02", application)
+	assert.Equal(suite.T(), http.StatusBadRequest, code)
+}
+
+func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationAuthenticatedEndpoint_RejectsDeletedFile() {
+	application := authApplicationWithEmail("existingstudent@example.com")
+	application.AnswersFileUpload[0].FileID = deletedApplicantUploadFileID
+
+	code := suite.postApplication("/api/apply/authenticated/4179d58a-d00d-4fa7-94a5-397bc69fab02", application)
+	assert.Equal(suite.T(), http.StatusBadRequest, code)
+}
+
+func externApplicationWithFile(email string, fileID uuid.UUID) applicationDTO.PostApplication {
+	return applicationDTO.PostApplication{
+		Student: studentDTO.CreateStudent{
+			FirstName:       "External",
+			LastName:        "Applicant",
+			Email:           email,
+			Gender:          db.GenderDiverse,
+			Nationality:     "DE",
+			CurrentSemester: pgtype.Int4{Valid: true, Int32: 1},
+			StudyProgram:    "Computer Science",
+			StudyDegree:     "bachelor",
+		},
+		AnswersText: []applicationDTO.CreateAnswerText{
+			{ApplicationQuestionID: uuid.MustParse("a6a04042-95d1-4765-8592-caf9560c8c3c"), Answer: "This is a valid answer."},
+		},
+		AnswersMultiSelect: []applicationDTO.CreateAnswerMultiSelect{
+			{ApplicationQuestionID: uuid.MustParse("383a9590-fba2-4e6b-a32b-88895d55fb9b"), Answer: []string{"MacBook"}},
+		},
+		AnswersFileUpload: []applicationDTO.CreateAnswerFileUpload{
+			{ApplicationQuestionID: requiredFileUploadQuestionID, FileID: fileID},
+		},
+	}
+}
+
+func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationExternEndpoint_RejectsFileOfOtherPhase() {
+	application := externApplicationWithFile("otherphasefile@example.com", otherPhaseUploadFileID)
+
+	code := suite.postApplication("/api/apply/4179d58a-d00d-4fa7-94a5-397bc69fab02", application)
+	assert.Equal(suite.T(), http.StatusBadRequest, code)
+}
+
+func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationExternEndpoint_AcceptsFileOfLoggedInUploader() {
+	application := externApplicationWithFile("loggedinuploader@example.com", applicantUploadFileID)
+
+	code := suite.postApplication("/api/apply/4179d58a-d00d-4fa7-94a5-397bc69fab02", application)
+	assert.Equal(suite.T(), http.StatusCreated, code)
+}
+
+func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationManualEndpoint_RejectsFileOfOtherPhase() {
+	application := applicationDTO.PostApplication{
+		Student: studentDTO.CreateStudent{
+			FirstName:            "Manual",
+			LastName:             "OtherPhase",
+			Email:                "manualotherphase@tum.de",
+			Gender:               db.GenderMale,
+			HasUniversityAccount: true,
+			MatriculationNumber:  "03799998",
+			UniversityLogin:      "zz99zzy",
+			Nationality:          "DE",
+			CurrentSemester:      pgtype.Int4{Valid: true, Int32: 3},
+			StudyProgram:         "Computer Science",
+			StudyDegree:          "bachelor",
+		},
+		AnswersText: []applicationDTO.CreateAnswerText{
+			{ApplicationQuestionID: uuid.MustParse("a6a04042-95d1-4765-8592-caf9560c8c3c"), Answer: "Valid motivation answer."},
+		},
+		AnswersMultiSelect: []applicationDTO.CreateAnswerMultiSelect{
+			{ApplicationQuestionID: uuid.MustParse("383a9590-fba2-4e6b-a32b-88895d55fb9b"), Answer: []string{"MacBook"}},
+		},
+		AnswersFileUpload: []applicationDTO.CreateAnswerFileUpload{
+			{ApplicationQuestionID: requiredFileUploadQuestionID, FileID: otherPhaseUploadFileID},
+		},
+	}
+
+	code := suite.postApplication("/api/applications/4179d58a-d00d-4fa7-94a5-397bc69fab02", application)
+	assert.Equal(suite.T(), http.StatusBadRequest, code)
 }
 
 func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationManualEndpoint_UpdatesStudentEmail() {
@@ -508,6 +668,19 @@ func (suite *ApplicationAdminRouterTestSuite) TestPostApplicationManualEndpoint_
 	err = json.Unmarshal(resp.Body.Bytes(), &responseBody)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), "application posted", responseBody["message"])
+}
+
+// TestPresignUploadExternal_OutsideApplicationWindow verifies uploads are refused with 403
+// before the application start date. Regression test for GHSA-pv93-3r7g-rhpq.
+func (suite *ApplicationAdminRouterTestSuite) TestPresignUploadExternal_OutsideApplicationWindow() {
+	jsonBody, err := json.Marshal(applicationPresignUploadRequest{Filename: "cv.pdf", ContentType: "application/pdf"})
+	assert.NoError(suite.T(), err)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/apply/d0000095-0000-0000-0000-000000000095/files/presign", bytes.NewReader(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusForbidden, resp.Code)
 }
 
 func TestApplicationAdminRouterTestSuite(t *testing.T) {

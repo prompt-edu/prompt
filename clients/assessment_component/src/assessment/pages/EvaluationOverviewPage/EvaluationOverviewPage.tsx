@@ -1,5 +1,5 @@
 import { useCourseStore } from '@tumaet/prompt-shared-state'
-import { ManagementPageHeader } from '@tumaet/prompt-ui-components'
+import { getStudentName, ManagementPageHeader } from '@tumaet/prompt-ui-components'
 import { GraduationCap, User, Users } from 'lucide-react'
 import { useMemo } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
@@ -10,8 +10,10 @@ import { useGetEvaluationCategoriesWithCompetencies } from '../hooks/useGetEvalu
 import { useGetMyEvaluationCompletions } from '../hooks/useGetMyEvaluationCompletions'
 import { useGetMyEvaluations } from '../hooks/useGetMyEvaluations'
 import { useGetMyParticipation } from '../hooks/useGetMyParticipation'
+import { getTutorLabel } from '../hooks/useTutorLabel'
 import { EvaluationInfoHeader } from './components/EvaluationInfoHeader'
 import { EvaluationSection } from './components/EvaluationSection'
+import { MyTutorResultsCard } from './components/MyTutorResultsCard'
 
 export const EvaluationOverviewPage = () => {
   const { isStudentOfCourse } = useCourseStore()
@@ -105,12 +107,19 @@ export const EvaluationOverviewPage = () => {
 
   return (
     <div className='px-4 py-6'>
-      <ManagementPageHeader>Assessment Results & Evaluation</ManagementPageHeader>
+      <ManagementPageHeader>
+        {(coursePhaseConfig?.assessmentEnabled ?? true)
+          ? 'Assessment Results & Evaluation'
+          : 'Evaluations'}
+      </ManagementPageHeader>
 
       <div className='space-y-4'>
+        {!isStudent && <MyTutorResultsCard resultsLink={`${path}/tutor-results`} />}
+
         <EvaluationInfoHeader
           allEvaluationsCompleted={allEvaluationsCompleted}
           resultsLink={`${path}/results`}
+          isStudent={isStudent}
         />
 
         {selfEvaluationStarted && (
@@ -144,7 +153,12 @@ export const EvaluationOverviewPage = () => {
               const memberId = member.id ?? `${member.firstName}-${member.lastName}`
               return {
                 id: memberId,
-                name: `${member.firstName} ${member.lastName}`,
+                name: getStudentName(member),
+                person: {
+                  courseParticipationId: member.id,
+                  firstName: member.firstName,
+                  lastName: member.lastName,
+                },
                 navigationPath: `${path}/peer-evaluation/${memberId}`,
                 completed:
                   peerEvaluationCompletions.find((c) => c.courseParticipationID === member.id)
@@ -159,7 +173,7 @@ export const EvaluationOverviewPage = () => {
 
         {tutorEvaluationStarted && team && (
           <EvaluationSection
-            title='Tutor Evaluation'
+            title={`${getTutorLabel(coursePhaseConfig).title} Evaluation`}
             icon={<GraduationCap className='h-5 w-5 text-purple-600 dark:text-purple-400' />}
             assessmentType={AssessmentType.TUTOR}
             deadline={coursePhaseConfig?.tutorEvaluationDeadline}
@@ -169,7 +183,13 @@ export const EvaluationOverviewPage = () => {
               const tutorId = tutor.id ?? `${tutor.firstName}-${tutor.lastName}`
               return {
                 id: tutorId,
-                name: `${tutor.firstName} ${tutor.lastName}`,
+                name: getStudentName(tutor),
+                // Team allocation stores the student id as the tutor's id
+                person: {
+                  studentId: tutor.id,
+                  firstName: tutor.firstName,
+                  lastName: tutor.lastName,
+                },
                 navigationPath: `${path}/tutor-evaluation/${tutorId}`,
                 completed:
                   tutorEvaluationCompletions.find((c) => c.courseParticipationID === tutor.id)

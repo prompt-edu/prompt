@@ -12,16 +12,23 @@ import {
   SEEDED_COURSES,
   SELF_TEAM_ALLOCATION_PHASE_ID,
   FULL_COURSE_PHASES,
+  SEEDED_STUDENT,
+  SEEDED_ORG,
 } from './constants'
 
-// The five task roles (student2 is an extra journey user, not part of the matrix).
+// The task roles (student2 is an extra journey user, not part of the matrix). The
+// org roles hold nothing but their role in SEEDED_ORG.
 export const MATRIX_ROLES: Role[] = [
   'admin',
   'lecturer',
   'course-lecturer',
   'course-editor',
   'student',
+  'org-admin',
+  'org-member',
 ]
+
+const ORG_ROLES: Role[] = ['org-admin', 'org-member']
 
 // Course that holds every course-scoped role in the seed, so allowed cases resolve.
 export const PRIMARY_COURSE = SEEDED_COURSES.fullCourse
@@ -40,6 +47,8 @@ export interface Surface {
     // (e.g. a section header) so the surface still proves its own content rendered
     assertText?: string
     allowed: Role[]
+    // roles the browser case is not generated for, with the reason; the API case still runs
+    notProbed?: { roles: Role[]; reason: string }
   }
   api?: {
     method?: 'GET' | 'PUT' // default GET
@@ -54,14 +63,16 @@ export interface Surface {
 export const SURFACES: Surface[] = [
   {
     name: 'courses list',
+    // The management console loads the list for every user, so org roles open it too;
+    // it holds no course for them.
     browser: {
       path: () => '/management/courses',
       heading: 'Courses',
-      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor', 'student'],
+      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor', 'student', ...ORG_ROLES],
     },
     api: {
       path: () => '/api/courses/',
-      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor', 'student'],
+      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor', 'student', ...ORG_ROLES],
     },
   },
   {
@@ -74,6 +85,82 @@ export const SURFACES: Surface[] = [
     api: {
       path: () => '/api/students/',
       allowed: ['admin', 'lecturer'],
+    },
+  },
+  {
+    name: 'student detail',
+    browser: {
+      path: () => `/management/students/${SEEDED_STUDENT.id}`,
+      heading: `${SEEDED_STUDENT.firstName} ${SEEDED_STUDENT.lastName}`,
+      allowed: ['admin', 'lecturer'],
+    },
+    api: {
+      path: () => `/api/students/${SEEDED_STUDENT.id}`,
+      allowed: ['admin', 'lecturer'],
+    },
+  },
+  {
+    name: 'study programs',
+    browser: {
+      path: () => '/management/admin/study-programs',
+      heading: 'Study Programs',
+      allowed: ['admin'],
+    },
+    api: {
+      path: () => '/api/study-programs/student-counts',
+      allowed: ['admin'],
+    },
+  },
+  {
+    name: 'orgs',
+    browser: {
+      path: () => '/management/admin/orgs',
+      heading: 'Orgs',
+      allowed: ['admin'],
+    },
+    api: {
+      path: () => '/api/orgs/',
+      allowed: ['admin'],
+    },
+  },
+  {
+    // The admin console's page of one org, with its hierarchy and deletion.
+    name: 'org administration',
+    browser: {
+      path: () => `/management/admin/orgs/${SEEDED_ORG.id}`,
+      heading: SEEDED_ORG.name,
+      assertText: 'Danger Zone',
+      allowed: ['admin'],
+    },
+  },
+  {
+    // The org's own page behind the "My Org" sidebar entry. PROMPT admins hold no org
+    // role and use the admin console's page instead; nesting grants nothing.
+    name: 'own org',
+    browser: {
+      path: () => `/management/org/${SEEDED_ORG.id}`,
+      heading: SEEDED_ORG.name,
+      allowed: ORG_ROLES,
+    },
+    api: {
+      path: () => `/api/orgs/${SEEDED_ORG.id}`,
+      allowed: ['admin', ...ORG_ROLES],
+    },
+  },
+  {
+    name: 'org members',
+    api: {
+      path: () => `/api/orgs/${SEEDED_ORG.id}/members`,
+      allowed: ['admin', 'org-admin'],
+    },
+  },
+  {
+    // The picker that adds course staff and org members. Any course's Lecturer and any org's
+    // Admin may search, as the search has no course or org context.
+    name: 'keycloak user search',
+    api: {
+      path: () => '/api/keycloak/users/search?q=ad',
+      allowed: ['admin', 'lecturer', 'course-lecturer', 'org-admin'],
     },
   },
   {
@@ -98,11 +185,11 @@ export const SURFACES: Surface[] = [
     browser: {
       path: (courseId) => `/management/course/${courseId}/configurator`,
       heading: 'Course Configurator',
-      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor'],
+      allowed: ['admin', 'lecturer', 'course-lecturer'],
     },
     api: {
       path: (courseId) => `/api/courses/${courseId}/phase_graph`,
-      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor'],
+      allowed: ['admin', 'lecturer', 'course-lecturer'],
     },
   },
   {
@@ -114,6 +201,10 @@ export const SURFACES: Surface[] = [
       heading: 'Application Settings',
       assertText: 'E-Mail Settings',
       allowed: ['admin', 'lecturer', 'course-lecturer'],
+      notProbed: {
+        roles: ORG_ROLES,
+        reason: 'they see no course, so the phase route stops at "Phase not found" before its guard',
+      },
     },
     api: {
       // A malformed body proves auth passed (400 after BindJSON) without sending
@@ -151,7 +242,6 @@ export interface CrossCourseCase {
 }
 
 export const CROSS_COURSE: CrossCourseCase[] = [
-  { role: 'course-editor', course: SEEDED_COURSES.iPraktikum, surfaces: ['phase config'] },
-  { role: 'course-editor', course: SEEDED_COURSES.testCourse, surfaces: ['course detail', 'phase config'] },
-  { role: 'course-lecturer', course: SEEDED_COURSES.testCourse, surfaces: ['course settings', 'course detail'] },
+  { role: 'course-editor', course: SEEDED_COURSES.testCourse, surfaces: ['course detail'] },
+  { role: 'course-lecturer', course: SEEDED_COURSES.testCourse, surfaces: ['course settings', 'course detail', 'phase config'] },
 ]

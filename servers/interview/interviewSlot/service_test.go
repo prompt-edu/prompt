@@ -20,23 +20,21 @@ type InterviewSlotServiceTestSuite struct {
 	ctx           context.Context
 	testDB        *sdkTestUtils.TestDB[*db.Queries]
 	cleanup       func()
+	service       *InterviewSlotService
 	activePhaseID uuid.UUID
 	futurePhaseID uuid.UUID
 }
 
 func (suite *InterviewSlotServiceTestSuite) SetupSuite() {
 	suite.ctx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.ctx, "../database_dumps/base.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../database_dumps/base.sql")
 	require.NoError(suite.T(), err)
 	suite.testDB = testDB
 	suite.cleanup = cleanup
 	suite.activePhaseID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 	suite.futurePhaseID = uuid.MustParse("22222222-2222-2222-2222-222222222222")
 
-	InterviewSlotServiceSingleton = &InterviewSlotService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
+	suite.service = NewInterviewSlotService(*testDB.Queries, testDB.Conn)
 }
 
 func (suite *InterviewSlotServiceTestSuite) TearDownSuite() {
@@ -54,7 +52,7 @@ func (suite *InterviewSlotServiceTestSuite) TestCreateInterviewSlot() {
 		Capacity:  2,
 	}
 
-	slot, err := CreateInterviewSlot(suite.ctx, suite.activePhaseID, req)
+	slot, err := suite.service.CreateInterviewSlot(suite.ctx, suite.activePhaseID, req)
 
 	require.NoError(suite.T(), err)
 	require.Equal(suite.T(), suite.activePhaseID, slot.CoursePhaseID)
@@ -73,7 +71,75 @@ func (suite *InterviewSlotServiceTestSuite) TestCreateInterviewSlotInvalidTimes(
 		Capacity:  1,
 	}
 
-	_, err := CreateInterviewSlot(suite.ctx, suite.activePhaseID, req)
+	_, err := suite.service.CreateInterviewSlot(suite.ctx, suite.activePhaseID, req)
+
+	require.Error(suite.T(), err)
+	var serviceErr *ServiceError
+	require.ErrorAs(suite.T(), err, &serviceErr)
+	require.Equal(suite.T(), 400, serviceErr.StatusCode)
+}
+
+func (suite *InterviewSlotServiceTestSuite) TestCreateInterviewSlotsBatch() {
+	location := "Batch Room"
+	start := time.Now().Add(48 * time.Hour)
+	req := interviewSlotDTO.CreateInterviewSlotsBatchRequest{
+		Slots: []interviewSlotDTO.CreateInterviewSlotRequest{
+			{StartTime: start, EndTime: start.Add(30 * time.Minute), Location: &location, Capacity: 1},
+			{StartTime: start.Add(30 * time.Minute), EndTime: start.Add(60 * time.Minute), Location: &location, Capacity: 1},
+			{StartTime: start.Add(60 * time.Minute), EndTime: start.Add(90 * time.Minute), Location: &location, Capacity: 1},
+		},
+	}
+
+	slots, err := suite.service.CreateInterviewSlotsBatch(suite.ctx, suite.futurePhaseID, req)
+
+	require.NoError(suite.T(), err)
+	require.Len(suite.T(), slots, 3)
+	for _, slot := range slots {
+		require.Equal(suite.T(), suite.futurePhaseID, slot.CoursePhaseID)
+		dbSlot, err := suite.testDB.Queries.GetInterviewSlot(suite.ctx, slot.ID)
+		require.NoError(suite.T(), err)
+		require.Equal(suite.T(), slot.ID, dbSlot.ID)
+	}
+}
+
+func (suite *InterviewSlotServiceTestSuite) TestCreateInterviewSlotsBatchRejectsInvalidTimesWithoutCreating() {
+	before, err := suite.service.GetAllInterviewSlots(suite.ctx, suite.activePhaseID, "")
+	require.NoError(suite.T(), err)
+
+	start := time.Now().Add(72 * time.Hour)
+	req := interviewSlotDTO.CreateInterviewSlotsBatchRequest{
+		Slots: []interviewSlotDTO.CreateInterviewSlotRequest{
+			{StartTime: start, EndTime: start.Add(30 * time.Minute), Capacity: 1},
+			{StartTime: start.Add(60 * time.Minute), EndTime: start.Add(30 * time.Minute), Capacity: 1}, // end before start
+		},
+	}
+
+	_, err = suite.service.CreateInterviewSlotsBatch(suite.ctx, suite.activePhaseID, req)
+
+	require.Error(suite.T(), err)
+	var serviceErr *ServiceError
+	require.ErrorAs(suite.T(), err, &serviceErr)
+	require.Equal(suite.T(), 400, serviceErr.StatusCode)
+
+	// The valid slot preceding the rejected one must not have been created either.
+	after, err := suite.service.GetAllInterviewSlots(suite.ctx, suite.activePhaseID, "")
+	require.NoError(suite.T(), err)
+	require.Len(suite.T(), after, len(before))
+}
+
+func (suite *InterviewSlotServiceTestSuite) TestCreateInterviewSlotsBatchRejectsTooManySlots() {
+	start := time.Now().Add(96 * time.Hour)
+	slots := make([]interviewSlotDTO.CreateInterviewSlotRequest, interviewSlotDTO.MaxBatchInterviewSlots+1)
+	for i := range slots {
+		slotStart := start.Add(time.Duration(i) * time.Hour)
+		slots[i] = interviewSlotDTO.CreateInterviewSlotRequest{
+			StartTime: slotStart,
+			EndTime:   slotStart.Add(30 * time.Minute),
+			Capacity:  1,
+		}
+	}
+
+	_, err := suite.service.CreateInterviewSlotsBatch(suite.ctx, suite.activePhaseID, interviewSlotDTO.CreateInterviewSlotsBatchRequest{Slots: slots})
 
 	require.Error(suite.T(), err)
 	var serviceErr *ServiceError
@@ -82,7 +148,7 @@ func (suite *InterviewSlotServiceTestSuite) TestCreateInterviewSlotInvalidTimes(
 }
 
 func (suite *InterviewSlotServiceTestSuite) TestGetAllInterviewSlots() {
-	slots, err := GetAllInterviewSlots(suite.ctx, suite.activePhaseID, "")
+	slots, err := suite.service.GetAllInterviewSlots(suite.ctx, suite.activePhaseID, "")
 
 	require.NoError(suite.T(), err)
 	require.GreaterOrEqual(suite.T(), len(slots), 3)
@@ -101,7 +167,7 @@ func (suite *InterviewSlotServiceTestSuite) TestGetAllInterviewSlots() {
 func (suite *InterviewSlotServiceTestSuite) TestGetInterviewSlot() {
 	slotID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
-	slot, err := GetInterviewSlot(suite.ctx, suite.activePhaseID, slotID, "")
+	slot, err := suite.service.GetInterviewSlot(suite.ctx, suite.activePhaseID, slotID, "")
 
 	require.NoError(suite.T(), err)
 	require.Equal(suite.T(), slotID, slot.ID)
@@ -112,7 +178,7 @@ func (suite *InterviewSlotServiceTestSuite) TestGetInterviewSlot() {
 func (suite *InterviewSlotServiceTestSuite) TestGetInterviewSlotNotFound() {
 	nonExistentID := uuid.New()
 
-	_, err := GetInterviewSlot(suite.ctx, suite.activePhaseID, nonExistentID, "")
+	_, err := suite.service.GetInterviewSlot(suite.ctx, suite.activePhaseID, nonExistentID, "")
 
 	require.Error(suite.T(), err)
 	var serviceErr *ServiceError
@@ -128,7 +194,7 @@ func (suite *InterviewSlotServiceTestSuite) TestUpdateInterviewSlot() {
 		Location:  &location,
 		Capacity:  2,
 	}
-	slot, err := CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
+	slot, err := suite.service.CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
 	require.NoError(suite.T(), err)
 
 	newLocation := "Updated Room"
@@ -139,7 +205,7 @@ func (suite *InterviewSlotServiceTestSuite) TestUpdateInterviewSlot() {
 		Capacity:  3,
 	}
 
-	updated, err := UpdateInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID, updateReq)
+	updated, err := suite.service.UpdateInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID, updateReq)
 
 	require.NoError(suite.T(), err)
 	require.Equal(suite.T(), slot.ID, updated.ID)
@@ -155,7 +221,7 @@ func (suite *InterviewSlotServiceTestSuite) TestUpdateInterviewSlotReduceCapacit
 		Location:  &location,
 		Capacity:  2,
 	}
-	slot, err := CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
+	slot, err := suite.service.CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
 	require.NoError(suite.T(), err)
 
 	// Add 2 assignments
@@ -178,7 +244,7 @@ func (suite *InterviewSlotServiceTestSuite) TestUpdateInterviewSlotReduceCapacit
 		Capacity:  1,
 	}
 
-	_, err = UpdateInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID, updateReq)
+	_, err = suite.service.UpdateInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID, updateReq)
 
 	require.Error(suite.T(), err)
 	var serviceErr *ServiceError
@@ -194,10 +260,10 @@ func (suite *InterviewSlotServiceTestSuite) TestDeleteInterviewSlot() {
 		Location:  &location,
 		Capacity:  1,
 	}
-	slot, err := CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
+	slot, err := suite.service.CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
 	require.NoError(suite.T(), err)
 
-	err = DeleteInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID)
+	err = suite.service.DeleteInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID)
 
 	require.NoError(suite.T(), err)
 
@@ -214,12 +280,13 @@ func (suite *InterviewSlotServiceTestSuite) TestDeleteInterviewSlotCascadesAssig
 		Location:  &location,
 		Capacity:  5,
 	}
-	slot, err := CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
+	slot, err := suite.service.CreateInterviewSlot(suite.ctx, suite.activePhaseID, createReq)
 	require.NoError(suite.T(), err)
 
-	// Create some assignments for this slot
-	participationID1 := uuid.MustParse("aaaa1111-1111-1111-1111-111111111111")
-	participationID2 := uuid.MustParse("bbbb1111-1111-1111-1111-111111111111")
+	// Create some assignments for this slot. Fresh participations, since the seeded ones
+	// already hold a slot in this phase.
+	participationID1 := uuid.New()
+	participationID2 := uuid.New()
 
 	_, err = suite.testDB.Queries.CreateInterviewAssignment(suite.ctx, db.CreateInterviewAssignmentParams{
 		InterviewSlotID:       slot.ID,
@@ -239,7 +306,7 @@ func (suite *InterviewSlotServiceTestSuite) TestDeleteInterviewSlotCascadesAssig
 	require.Equal(suite.T(), 2, len(assignments))
 
 	// Delete the slot
-	err = DeleteInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID)
+	err = suite.service.DeleteInterviewSlot(suite.ctx, suite.activePhaseID, slot.ID)
 	require.NoError(suite.T(), err)
 
 	// Verify assignments were cascaded (deleted)

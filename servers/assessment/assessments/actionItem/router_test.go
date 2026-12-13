@@ -15,41 +15,33 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
+	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/actionItem/actionItemDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/assessmentCompletion"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/assessment/testutils"
 )
 
 type ActionItemRouterTestSuite struct {
 	suite.Suite
-	router   *gin.Engine
-	suiteCtx context.Context
-	cleanup  func()
-	service  ActionItemService
+	router                   *gin.Engine
+	suiteCtx                 context.Context
+	cleanup                  func()
+	service                  *ActionItemService
+	coursePhaseConfigService *coursePhaseConfig.CoursePhaseConfigService
 }
 
 func (suite *ActionItemRouterTestSuite) SetupSuite() {
 	suite.suiteCtx = context.Background()
-	testDB, cleanup, err := sdkTestUtils.SetupTestDB(suite.suiteCtx, "../../database_dumps/assessments.sql", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(suite.suiteCtx, "../../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) }, "../../database_dumps/assessments.sql")
 	if err != nil {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
 
-	suite.service = ActionItemService{
-		queries: *testDB.Queries,
-		conn:    testDB.Conn,
-	}
-	ActionItemServiceSingleton = &suite.service
-
-	// Initialize the assessment completion module with the test database
-	// This creates a dummy router group just to initialize the singleton
-	dummyRouter := gin.Default()
-	dummyGroup := dummyRouter.Group("/dummy")
-	assessmentCompletion.InitAssessmentCompletionModule(dummyGroup, *testDB.Queries, testDB.Conn)
-
-	coursePhaseConfig.CoursePhaseConfigSingleton = coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn)
+	suite.coursePhaseConfigService = coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn, assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn))
+	suite.service = NewActionItemService(*testDB.Queries, assessmentCompletion.NewAssessmentCompletionService(*testDB.Queries, testDB.Conn, suite.coursePhaseConfigService, testutils.CheckTestParticipant), suite.coursePhaseConfigService, testutils.CheckTestParticipant)
 
 	suite.router = gin.Default()
 	api := suite.router.Group("/api/course_phase/:coursePhaseID")
@@ -57,7 +49,7 @@ func (suite *ActionItemRouterTestSuite) SetupSuite() {
 		return sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "user@example.com", "1234", "id")
 	}
 	// attach routes
-	setupActionItemRouter(api, testMiddleware)
+	RegisterRoutes(api, suite.service, suite.coursePhaseConfigService, testMiddleware)
 }
 
 func (suite *ActionItemRouterTestSuite) TearDownSuite() {
@@ -81,10 +73,8 @@ func (suite *ActionItemRouterTestSuite) TestCreateActionItemValid() {
 	partID := uuid.MustParse("ca42e447-60f9-4fe0-b297-2dae3f924fd7")
 
 	payload := actionItemDTO.CreateActionItemRequest{
-		CoursePhaseID:         phaseID,
 		CourseParticipationID: partID,
 		Action:                "Test action item",
-		Author:                "tester",
 	}
 	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequest("POST", "/api/course_phase/"+phaseID.String()+"/student-assessment/action-item", bytes.NewBuffer(body))
@@ -93,6 +83,194 @@ func (suite *ActionItemRouterTestSuite) TestCreateActionItemValid() {
 
 	suite.router.ServeHTTP(resp, req)
 	assert.Equal(suite.T(), http.StatusCreated, resp.Code)
+}
+
+func (suite *ActionItemRouterTestSuite) postActionItem(pathPhaseID, courseParticipationID uuid.UUID) *httptest.ResponseRecorder {
+	body, _ := json.Marshal(actionItemDTO.CreateActionItemRequest{
+		CourseParticipationID: courseParticipationID,
+		Action:                "Test action item",
+	})
+	req, _ := http.NewRequest("POST", "/api/course_phase/"+pathPhaseID.String()+"/student-assessment/action-item", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	return resp
+}
+
+func (suite *ActionItemRouterTestSuite) TestCreateActionItemForParticipantOutsidePhase() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+
+	resp := suite.postActionItem(phaseID, testutils.OutsideParticipationID)
+	assert.Equal(suite.T(), http.StatusBadRequest, resp.Code)
+
+	items, err := suite.service.ListActionItemsForStudentInPhase(suite.suiteCtx, testutils.OutsideParticipationID, phaseID)
+	assert.NoError(suite.T(), err)
+	assert.Empty(suite.T(), items)
+}
+
+func (suite *ActionItemRouterTestSuite) TestCreateActionItemWhenParticipantLookupFails() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+
+	resp := suite.postActionItem(phaseID, testutils.UnverifiableParticipationID)
+	assert.Equal(suite.T(), http.StatusBadGateway, resp.Code)
+}
+
+func (suite *ActionItemRouterTestSuite) TestCreateActionItemIgnoresBodyCoursePhase() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	otherPhaseID := uuid.MustParse("3517a3e3-fe60-40e0-8a5e-8f39049c12c3")
+	partID := uuid.New()
+
+	body, _ := json.Marshal(map[string]string{
+		"coursePhaseID":         otherPhaseID.String(),
+		"courseParticipationID": partID.String(),
+		"action":                "Cross-phase action item",
+	})
+	req, _ := http.NewRequest("POST", "/api/course_phase/"+phaseID.String()+"/student-assessment/action-item", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusCreated, resp.Code)
+
+	inPathPhase, err := suite.service.ListActionItemsForStudentInPhase(suite.suiteCtx, partID, phaseID)
+	assert.NoError(suite.T(), err)
+	assert.Len(suite.T(), inPathPhase, 1)
+
+	inBodyPhase, err := suite.service.ListActionItemsForStudentInPhase(suite.suiteCtx, partID, otherPhaseID)
+	assert.NoError(suite.T(), err)
+	assert.Empty(suite.T(), inBodyPhase)
+}
+
+func (suite *ActionItemRouterTestSuite) TestCreateActionItemTakesAuthorFromToken() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	partID := uuid.New()
+
+	body, _ := json.Marshal(map[string]string{
+		"courseParticipationID": partID.String(),
+		"action":                "Spoofed author action item",
+		"author":                "Someone Else",
+	})
+	req, _ := http.NewRequest("POST", "/api/course_phase/"+phaseID.String()+"/student-assessment/action-item", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusCreated, resp.Code)
+
+	items, err := suite.service.ListActionItemsForStudentInPhase(suite.suiteCtx, partID, phaseID)
+	suite.Require().NoError(err)
+	suite.Require().Len(items, 1)
+	assert.Equal(suite.T(), "John Doe", items[0].Author)
+}
+
+func (suite *ActionItemRouterTestSuite) TestUpdateActionItemTakesAuthorFromToken() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	item := suite.createActionItemIn(phaseID)
+
+	body, _ := json.Marshal(map[string]string{
+		"id":                    item.ID.String(),
+		"courseParticipationID": item.CourseParticipationID.String(),
+		"action":                "Changed action",
+		"author":                "Someone Else",
+	})
+	req, _ := http.NewRequest("PUT", "/api/course_phase/"+phaseID.String()+"/student-assessment/action-item/"+item.ID.String(), bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	suite.router.ServeHTTP(resp, req)
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+
+	stored, err := suite.service.GetActionItem(suite.suiteCtx, phaseID, item.ID)
+	suite.Require().NoError(err)
+	assert.Equal(suite.T(), "Changed action", stored.Action)
+	assert.Equal(suite.T(), "John Doe", stored.Author)
+}
+
+func (suite *ActionItemRouterTestSuite) createActionItemIn(phaseID uuid.UUID) actionItemDTO.ActionItem {
+	partID := uuid.New()
+	err := suite.service.CreateActionItem(suite.suiteCtx, "", phaseID, actionItemDTO.CreateActionItemRequest{
+		CourseParticipationID: partID,
+		Action:                "Original action",
+		Author:                "tester",
+	})
+	suite.Require().NoError(err)
+
+	items, err := suite.service.ListActionItemsForStudentInPhase(suite.suiteCtx, partID, phaseID)
+	suite.Require().NoError(err)
+	suite.Require().Len(items, 1)
+	return items[0]
+}
+
+func (suite *ActionItemRouterTestSuite) putActionItem(pathPhaseID uuid.UUID, payload actionItemDTO.UpdateActionItemRequest) *httptest.ResponseRecorder {
+	body, _ := json.Marshal(payload)
+	req, _ := http.NewRequest("PUT", "/api/course_phase/"+pathPhaseID.String()+"/student-assessment/action-item/"+payload.ID.String(), bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	return resp
+}
+
+func (suite *ActionItemRouterTestSuite) deleteActionItem(pathPhaseID, actionItemID uuid.UUID) *httptest.ResponseRecorder {
+	req, _ := http.NewRequest("DELETE", "/api/course_phase/"+pathPhaseID.String()+"/student-assessment/action-item/"+actionItemID.String(), nil)
+	resp := httptest.NewRecorder()
+	suite.router.ServeHTTP(resp, req)
+	return resp
+}
+
+func (suite *ActionItemRouterTestSuite) TestUpdateActionItemFromOtherCoursePhase() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	otherPhaseID := uuid.MustParse("3517a3e3-fe60-40e0-8a5e-8f39049c12c3")
+	item := suite.createActionItemIn(otherPhaseID)
+
+	resp := suite.putActionItem(phaseID, actionItemDTO.UpdateActionItemRequest{
+		ID:                    item.ID,
+		CourseParticipationID: item.CourseParticipationID,
+		Action:                "Changed action",
+	})
+	assert.Equal(suite.T(), http.StatusNotFound, resp.Code)
+
+	stored, err := suite.service.GetActionItem(suite.suiteCtx, otherPhaseID, item.ID)
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), item, *stored)
+}
+
+func (suite *ActionItemRouterTestSuite) TestUpdateActionItemOfOtherParticipation() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	item := suite.createActionItemIn(phaseID)
+
+	resp := suite.putActionItem(phaseID, actionItemDTO.UpdateActionItemRequest{
+		ID:                    item.ID,
+		CourseParticipationID: uuid.New(),
+		Action:                "Changed action",
+	})
+	assert.Equal(suite.T(), http.StatusNotFound, resp.Code)
+
+	stored, err := suite.service.GetActionItem(suite.suiteCtx, phaseID, item.ID)
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), item, *stored)
+}
+
+func (suite *ActionItemRouterTestSuite) TestDeleteActionItem() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	item := suite.createActionItemIn(phaseID)
+
+	resp := suite.deleteActionItem(phaseID, item.ID)
+	assert.Equal(suite.T(), http.StatusOK, resp.Code)
+
+	_, err := suite.service.GetActionItem(suite.suiteCtx, phaseID, item.ID)
+	assert.ErrorIs(suite.T(), err, ErrActionItemNotFound)
+}
+
+func (suite *ActionItemRouterTestSuite) TestDeleteActionItemFromOtherCoursePhase() {
+	phaseID := uuid.MustParse("24461b6b-3c3a-4bc6-ba42-69eeb1514da9")
+	otherPhaseID := uuid.MustParse("3517a3e3-fe60-40e0-8a5e-8f39049c12c3")
+	item := suite.createActionItemIn(otherPhaseID)
+
+	resp := suite.deleteActionItem(phaseID, item.ID)
+	assert.Equal(suite.T(), http.StatusNotFound, resp.Code)
+
+	_, err := suite.service.GetActionItem(suite.suiteCtx, otherPhaseID, item.ID)
+	assert.NoError(suite.T(), err)
 }
 
 func (suite *ActionItemRouterTestSuite) TestGetActionItemsForStudentValid() {
@@ -222,7 +400,7 @@ func (suite *ActionItemRouterTestSuite) TestGetMyActionItemsWhenVisible() {
 			sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "user@example.com", "1234", "id")(c)
 		}
 	}
-	setupActionItemRouter(api, testMiddleware)
+	RegisterRoutes(api, suite.service, suite.coursePhaseConfigService, testMiddleware)
 
 	req, _ := http.NewRequest("GET", "/api/course_phase/"+phaseID.String()+"/student-assessment/action-item/my-action-items", nil)
 	resp := httptest.NewRecorder()
@@ -247,7 +425,7 @@ func (suite *ActionItemRouterTestSuite) TestGetMyActionItemsWhenNotVisible() {
 			sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "user@example.com", "1234", "id")(c)
 		}
 	}
-	setupActionItemRouter(api, testMiddleware)
+	RegisterRoutes(api, suite.service, suite.coursePhaseConfigService, testMiddleware)
 
 	req, _ := http.NewRequest("GET", "/api/course_phase/"+phaseID.String()+"/student-assessment/action-item/my-action-items", nil)
 	resp := httptest.NewRecorder()
@@ -272,7 +450,7 @@ func (suite *ActionItemRouterTestSuite) TestGetMyActionItemsBeforeDeadline() {
 			sdkTestUtils.MockAuthMiddlewareWithEmail(allowedRoles, "user@example.com", "1234", "id")(c)
 		}
 	}
-	setupActionItemRouter(api, testMiddleware)
+	RegisterRoutes(api, suite.service, suite.coursePhaseConfigService, testMiddleware)
 
 	req, _ := http.NewRequest("GET", "/api/course_phase/"+phaseID.String()+"/student-assessment/action-item/my-action-items", nil)
 	resp := httptest.NewRecorder()

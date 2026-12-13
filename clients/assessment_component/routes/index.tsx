@@ -1,6 +1,11 @@
-import '../src/loadStyles'
+import '../src/print.css'
 
-import { type ExtendedRouteObject, Role } from '@tumaet/prompt-shared-state'
+import {
+  EDITOR_ROLES,
+  type ExtendedRouteObject,
+  LECTURER_ROLES,
+  Role,
+} from '@tumaet/prompt-shared-state'
 import { AssessmentType } from '../src/assessment/interfaces/assessmentType'
 import { AssessmentDataShell } from '../src/assessment/pages/AssessmentDataShell'
 import { AssessmentPage } from '../src/assessment/pages/AssessmentPage/AssessmentPage'
@@ -14,6 +19,7 @@ import { SelfEvaluationPage } from '../src/assessment/pages/EvaluationPages/Self
 import { TutorEvaluationPage } from '../src/assessment/pages/EvaluationPages/TutorEvaluationPage'
 import { EvaluationParticipantResultsPage } from '../src/assessment/pages/EvaluationParticipantResultsPage/EvaluationParticipantResultsPage'
 import { EvaluationParticipantsOverviewPage } from '../src/assessment/pages/EvaluationParticipantResultsPage/EvaluationParticipantsOverviewPage'
+import { MyTutorEvaluationResultsPage } from '../src/assessment/pages/MyTutorEvaluationResultsPage/MyTutorEvaluationResultsPage'
 import { SchemaConfigurationPage } from '../src/assessment/pages/SchemaConfigurationPage/SchemaConfigurationPage'
 import { SettingsPage } from '../src/assessment/pages/SettingsPage/SettingsPage'
 import { TutorEvaluationResultsPage } from '../src/assessment/pages/TutorEvaluationResultsPage/TutorEvaluationResultsPage'
@@ -49,9 +55,14 @@ const routes: ExtendedRouteObject[] = [
     ],
   },
   {
+    path: '/tutor-results',
+    element: <MyTutorEvaluationResultsPage />,
+    requiredPermissions: EDITOR_ROLES,
+  },
+  {
     path: '/results',
     element: (
-      <EvaluationDataShell>
+      <EvaluationDataShell hideNonStudentAlert>
         <EvaluationResultsPage />
       </EvaluationDataShell>
     ),
@@ -97,7 +108,7 @@ const routes: ExtendedRouteObject[] = [
         <AssessmentParticipantsPage />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER, Role.COURSE_EDITOR],
+    requiredPermissions: EDITOR_ROLES,
   },
   {
     path: '/participants/:courseParticipationID',
@@ -106,7 +117,7 @@ const routes: ExtendedRouteObject[] = [
         <AssessmentPage />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER, Role.COURSE_EDITOR],
+    requiredPermissions: EDITOR_ROLES,
   },
   {
     path: '/statistics',
@@ -115,7 +126,7 @@ const routes: ExtendedRouteObject[] = [
         <AssessmentStatisticsPage />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/tutors',
@@ -124,7 +135,7 @@ const routes: ExtendedRouteObject[] = [
         <TutorOverviewPage />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/tutors/:tutorId',
@@ -133,7 +144,7 @@ const routes: ExtendedRouteObject[] = [
         <TutorEvaluationResultsPage />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/self-evaluations',
@@ -142,7 +153,7 @@ const routes: ExtendedRouteObject[] = [
         <EvaluationParticipantsOverviewPage assessmentType={AssessmentType.SELF} />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/self-evaluations/:courseParticipationID',
@@ -151,7 +162,7 @@ const routes: ExtendedRouteObject[] = [
         <EvaluationParticipantResultsPage assessmentType={AssessmentType.SELF} />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/peer-evaluations',
@@ -160,7 +171,7 @@ const routes: ExtendedRouteObject[] = [
         <EvaluationParticipantsOverviewPage assessmentType={AssessmentType.PEER} />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/peer-evaluations/:courseParticipationID',
@@ -169,7 +180,7 @@ const routes: ExtendedRouteObject[] = [
         <EvaluationParticipantResultsPage assessmentType={AssessmentType.PEER} />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/settings',
@@ -178,7 +189,7 @@ const routes: ExtendedRouteObject[] = [
         <SettingsPage />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
   {
     path: '/settings/schema/:schemaId',
@@ -187,7 +198,7 @@ const routes: ExtendedRouteObject[] = [
         <SchemaConfigurationPage />
       </AssessmentDataShell>
     ),
-    requiredPermissions: [Role.PROMPT_ADMIN, Role.COURSE_LECTURER],
+    requiredPermissions: LECTURER_ROLES,
   },
 ]
 

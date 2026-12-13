@@ -1,6 +1,6 @@
 services:
   reverse-proxy:
-    image: traefik:v2.11
+    image: traefik:v3.8.0
     command:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
@@ -13,8 +13,6 @@ services:
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
       - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
       - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
-      - "--experimental.plugins.jwt.moduleName=github.com/traefik-plugins/traefik-jwt-plugin"
-      - "--experimental.plugins.jwt.version=v0.7.1"
     restart: unless-stopped
     ports:
       - "80:80"
@@ -28,6 +26,7 @@ services:
   server:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-core:${SERVER_IMAGE_TAG}"
     container_name: prompt-server
+    restart: unless-stopped
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server.rule=Host(`${CORE_HOST}`) && PathPrefix(`/api`)"
@@ -70,8 +69,9 @@ services:
       - prompt-network
 
   db:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-db
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -88,8 +88,9 @@ services:
       - prompt-network
 
   keycloak-db:
-    image: "postgres:15.18-alpine"
+    image: "postgres:15.20-alpine"
     container_name: prompt-keycloak-db
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${KEYCLOAK_DB_USER}
       - POSTGRES_PASSWORD=${KEYCLOAK_DB_PASSWORD}
@@ -106,7 +107,7 @@ services:
       - prompt-network
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.6.3
+    image: quay.io/keycloak/keycloak:26.8.2
     container_name: prompt-keycloak
     labels:
       - "traefik.enable=true"
@@ -143,6 +144,7 @@ services:
   client-interview-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-interview-component:${INTERVIEW_IMAGE_TAG}"
     container_name: prompt-client-interview-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -160,9 +162,31 @@ services:
     networks:
       - prompt-network
 
+  client-presentation-component:
+    image: "ghcr.io/prompt-edu/prompt/prompt-clients-presentation-component:${PRESENTATION_IMAGE_TAG}"
+    container_name: prompt-client-presentation-component
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Berlin
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.presentation.rule=Host(`${CORE_HOST}`) && PathPrefix(`/presentation`)"
+      - "traefik.http.routers.presentation.entrypoints=websecure"
+      - "traefik.http.routers.presentation.tls.certresolver=letsencrypt"
+      - "traefik.http.middlewares.presentation-strip-prefix.stripPrefix.prefixes=/presentation"
+      - "traefik.http.routers.presentation.middlewares=presentation-strip-prefix,presentation-compress"
+      - "traefik.http.middlewares.presentation-compress.compress=true"
+    expose:
+      - "80"
+    depends_on:
+      - server
+    networks:
+      - prompt-network
+
   client-matching-component:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-matching-component:${MATCHING_IMAGE_TAG}"
     container_name: prompt-client-matching-component
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
     labels:
@@ -183,6 +207,7 @@ services:
   client-core:
     image: "ghcr.io/prompt-edu/prompt/prompt-clients-core:${CORE_IMAGE_TAG}"
     container_name: prompt-client-core
+    restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
       - ENVIRONMENT
@@ -202,6 +227,8 @@ services:
       - EXAMPLE_HOST
       - INTERVIEW_HOST
       - CERTIFICATE_HOST
+      - PRESENTATION_HOST
+      - INFRASTRUCTURE_SETUP_HOST
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.core.rule=Host(`${CORE_HOST}`)"

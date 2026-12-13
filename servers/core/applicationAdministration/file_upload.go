@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/storage/files"
 	log "github.com/sirupsen/logrus"
@@ -22,6 +23,8 @@ const maxUploadRequestBodyBytes = 1 << 20 // 1 MiB
 type applicationPresignUploadRequest struct {
 	Filename    string `json:"filename"`
 	ContentType string `json:"contentType"`
+	// SizeBytes is optional for now; when sent, the upload URL only accepts exactly that size.
+	SizeBytes   int64  `json:"sizeBytes"`
 	Description string `json:"description"`
 	Tags        string `json:"tags"`
 }
@@ -46,12 +49,12 @@ type applicationCompleteUploadRequest struct {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/{coursePhaseID}/files/presign [post]
-func presignApplicationUploadExternal(c *gin.Context) {
+func (s *ApplicationService) presignApplicationUploadExternal(c *gin.Context) {
 	coursePhaseID, ok := parseCoursePhaseID(c)
 	if !ok {
 		return
 	}
-	if !ensureOpenApplicationPhase(c, coursePhaseID) {
+	if !s.ensureOpenApplicationPhase(c, coursePhaseID, false) {
 		return
 	}
 
@@ -60,9 +63,10 @@ func presignApplicationUploadExternal(c *gin.Context) {
 		return
 	}
 
-	response, err := files.StorageServiceSingleton.PresignUpload(c.Request.Context(), files.PresignUploadRequest{
+	response, err := s.files.PresignUpload(c.Request.Context(), files.PresignUploadRequest{
 		Filename:      body.Filename,
 		ContentType:   body.ContentType,
+		SizeBytes:     body.SizeBytes,
 		CoursePhaseID: &coursePhaseID,
 		Description:   body.Description,
 		Tags:          parseTags(body.Tags),
@@ -87,12 +91,12 @@ func presignApplicationUploadExternal(c *gin.Context) {
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/{coursePhaseID}/files/complete [post]
-func completeApplicationUploadExternal(c *gin.Context) {
+func (s *ApplicationService) completeApplicationUploadExternal(c *gin.Context) {
 	coursePhaseID, ok := parseCoursePhaseID(c)
 	if !ok {
 		return
 	}
-	if !ensureOpenApplicationPhase(c, coursePhaseID) {
+	if !s.ensureOpenApplicationPhase(c, coursePhaseID, false) {
 		return
 	}
 
@@ -101,7 +105,7 @@ func completeApplicationUploadExternal(c *gin.Context) {
 		return
 	}
 
-	fileResponse, err := files.StorageServiceSingleton.CreateFileFromStorageKey(c.Request.Context(), files.CreateFileFromStorageKeyRequest{
+	fileResponse, err := s.files.CreateFileFromStorageKey(c.Request.Context(), files.CreateFileFromStorageKeyRequest{
 		StorageKey:       body.StorageKey,
 		OriginalFilename: body.OriginalFilename,
 		ContentType:      body.ContentType,
@@ -131,7 +135,7 @@ func completeApplicationUploadExternal(c *gin.Context) {
 // @Failure 401 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/authenticated/{coursePhaseID}/files/presign [post]
-func presignApplicationUploadAuthenticated(c *gin.Context) {
+func (s *ApplicationService) presignApplicationUploadAuthenticated(c *gin.Context) {
 	if _, ok := getUserID(c); !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
 		return
@@ -142,7 +146,7 @@ func presignApplicationUploadAuthenticated(c *gin.Context) {
 		return
 	}
 
-	if !ensureOpenApplicationPhase(c, coursePhaseID) {
+	if !s.ensureOpenApplicationPhase(c, coursePhaseID, true) {
 		return
 	}
 
@@ -151,9 +155,10 @@ func presignApplicationUploadAuthenticated(c *gin.Context) {
 		return
 	}
 
-	response, err := files.StorageServiceSingleton.PresignUpload(c.Request.Context(), files.PresignUploadRequest{
+	response, err := s.files.PresignUpload(c.Request.Context(), files.PresignUploadRequest{
 		Filename:      body.Filename,
 		ContentType:   body.ContentType,
+		SizeBytes:     body.SizeBytes,
 		CoursePhaseID: &coursePhaseID,
 		Description:   body.Description,
 		Tags:          parseTags(body.Tags),
@@ -180,7 +185,7 @@ func presignApplicationUploadAuthenticated(c *gin.Context) {
 // @Failure 401 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/authenticated/{coursePhaseID}/files/complete [post]
-func completeApplicationUploadAuthenticated(c *gin.Context) {
+func (s *ApplicationService) completeApplicationUploadAuthenticated(c *gin.Context) {
 	userID, ok := getUserID(c)
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
@@ -192,7 +197,7 @@ func completeApplicationUploadAuthenticated(c *gin.Context) {
 		return
 	}
 
-	if !ensureOpenApplicationPhase(c, coursePhaseID) {
+	if !s.ensureOpenApplicationPhase(c, coursePhaseID, true) {
 		return
 	}
 
@@ -208,7 +213,7 @@ func completeApplicationUploadAuthenticated(c *gin.Context) {
 		}
 	}
 
-	fileResponse, err := files.StorageServiceSingleton.CreateFileFromStorageKey(c.Request.Context(), files.CreateFileFromStorageKeyRequest{
+	fileResponse, err := s.files.CreateFileFromStorageKey(c.Request.Context(), files.CreateFileFromStorageKeyRequest{
 		StorageKey:       body.StorageKey,
 		OriginalFilename: body.OriginalFilename,
 		ContentType:      body.ContentType,
@@ -238,7 +243,7 @@ func completeApplicationUploadAuthenticated(c *gin.Context) {
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /apply/authenticated/{coursePhaseID}/files/{fileId} [delete]
-func deleteApplicationFileAuthenticated(c *gin.Context) {
+func (s *ApplicationService) deleteApplicationFileAuthenticated(c *gin.Context) {
 	userID, ok := getUserID(c)
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
@@ -250,13 +255,23 @@ func deleteApplicationFileAuthenticated(c *gin.Context) {
 		return
 	}
 
+	importMode, err := s.IsImportModePhase(c.Request.Context(), coursePhaseID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not resolve course phase"})
+		return
+	}
+	if importMode {
+		c.JSON(http.StatusNotFound, gin.H{"error": "application not available"})
+		return
+	}
+
 	fileID, err := uuid.Parse(c.Param("fileId"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file ID"})
 		return
 	}
 
-	fileResponse, err := files.StorageServiceSingleton.GetFileByID(c.Request.Context(), fileID)
+	fileResponse, err := s.files.GetFileByID(c.Request.Context(), fileID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
 		return
@@ -272,7 +287,7 @@ func deleteApplicationFileAuthenticated(c *gin.Context) {
 		return
 	}
 
-	if err := files.StorageServiceSingleton.DeleteFile(c.Request.Context(), fileID, true); err != nil {
+	if err := s.files.DeleteFile(c.Request.Context(), fileID, true); err != nil {
 		log.WithError(err).Error("Failed to delete application file")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete file"})
 		return
@@ -295,7 +310,7 @@ func deleteApplicationFileAuthenticated(c *gin.Context) {
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
 // @Router /applications/{coursePhaseID}/files/{fileId}/download-url [get]
-func getApplicationFileDownloadURL(c *gin.Context) {
+func (s *ApplicationService) getApplicationFileDownloadURL(c *gin.Context) {
 	coursePhaseID, ok := parseCoursePhaseID(c)
 	if !ok {
 		return
@@ -307,7 +322,7 @@ func getApplicationFileDownloadURL(c *gin.Context) {
 		return
 	}
 
-	fileResponse, err := files.StorageServiceSingleton.GetFileByID(c.Request.Context(), fileID)
+	fileResponse, err := s.files.GetFileByID(c.Request.Context(), fileID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
 		return
@@ -380,11 +395,15 @@ func parseTags(tags string) []string {
 	return result
 }
 
-func ensureOpenApplicationPhase(c *gin.Context, coursePhaseID uuid.UUID) bool {
+func (s *ApplicationService) ensureOpenApplicationPhase(c *gin.Context, coursePhaseID uuid.UUID, authenticatedRoute bool) bool {
 	ctxWithTimeout, cancel := db.GetTimeoutContext(c.Request.Context())
 	defer cancel()
 
-	applicationDetails, err := ApplicationServiceSingleton.queries.CheckIfCoursePhaseIsOpenApplicationPhase(ctxWithTimeout, coursePhaseID)
+	applicationDetails, err := s.queries.CheckIfCoursePhaseIsOpenApplicationPhase(ctxWithTimeout, coursePhaseID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "course phase is not open for applications"})
+		return false
+	}
 	if err != nil {
 		log.WithError(err).Error("Could not validate application phase")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not validate application phase"})
@@ -392,6 +411,12 @@ func ensureOpenApplicationPhase(c *gin.Context, coursePhaseID uuid.UUID) bool {
 	}
 	if !applicationDetails.IsApplication {
 		c.JSON(http.StatusForbidden, gin.H{"error": "course phase is not open for applications"})
+		return false
+	}
+	// Same rule as validateApplication: the unauthenticated upload routes are closed when
+	// everyone has to apply through the university login.
+	if !authenticatedRoute && !externalRouteAllowed(applicationDetails) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "this course phase does not accept external applications"})
 		return false
 	}
 	return true

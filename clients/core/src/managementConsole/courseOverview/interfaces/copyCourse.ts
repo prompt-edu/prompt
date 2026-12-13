@@ -3,9 +3,12 @@ export interface CopyCourse {
   semesterTag: string
   startDate: Date
   endDate: Date
+  courseType?: string
+  ects?: number
   template: boolean
   shortDescription?: string
   longDescription?: string
+  orgID?: string
 }
 
 // Helper function to format Date as YYYY-MM-DD

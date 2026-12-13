@@ -1,13 +1,16 @@
-import { getStudyDegreeString, mapNumberToScoreLevel } from '@tumaet/prompt-shared-state'
+import { getStudyDegreeString, type Student } from '@tumaet/prompt-shared-state'
+import { getStudentName } from '@tumaet/prompt-ui-components'
 
 import type { ActionItem } from '../../../interfaces/actionItem'
+import type { Assessment } from '../../../interfaces/assessment'
+import type { AssessmentCompletion } from '../../../interfaces/assessmentCompletion'
 import type { CategoryWithCompetencies } from '../../../interfaces/category'
+import type { CategoryAssessment } from '../../../interfaces/categoryAssessment'
 import type { FeedbackItem } from '../../../interfaces/feedbackItem'
+import type { StudentScore } from '../../../interfaces/studentScore'
 import { useStudentAssessmentStore } from '../../../zustand/useStudentAssessmentStore'
-import { getScoreLevelDescription } from '../../utils/getScoreLevelDescription'
-import { getWeightedScoreLevel } from '../../utils/getWeightedScoreLevel'
-import { FeedbackSection } from './FeedbackSection'
-import { ScoreChip } from './ScoreChip'
+import { PrintReport } from '../PrintReport/PrintReport'
+import { ScoreChip } from '../PrintReport/ScoreChip'
 
 interface AssessmentPrintReportProps {
   categories: CategoryWithCompetencies[]
@@ -15,11 +18,16 @@ interface AssessmentPrintReportProps {
   actionItems?: ActionItem[]
 }
 
-export const AssessmentPrintReport = ({
-  categories,
-  feedbackItems = [],
-  actionItems = [],
-}: AssessmentPrintReportProps) => {
+interface AssessmentReportProps extends AssessmentPrintReportProps {
+  student: Student
+  assessments: Assessment[]
+  categoryAssessments: CategoryAssessment[]
+  assessmentCompletion?: AssessmentCompletion
+  studentScore?: StudentScore
+  className?: string
+}
+
+export const AssessmentPrintReport = (props: AssessmentPrintReportProps) => {
   const {
     assessmentParticipation,
     assessments,
@@ -31,19 +39,43 @@ export const AssessmentPrintReport = ({
   const student = assessmentParticipation?.student
   if (!student) return null
 
-  const sortedCategories = [...categories].sort((a, b) => a.name.localeCompare(b.name))
+  return (
+    <AssessmentReport
+      {...props}
+      student={student}
+      assessments={assessments}
+      categoryAssessments={categoryAssessments}
+      assessmentCompletion={assessmentCompletion}
+      studentScore={studentScore}
+    />
+  )
+}
+
+export const AssessmentReport = ({
+  categories,
+  feedbackItems = [],
+  actionItems = [],
+  student,
+  assessments,
+  categoryAssessments,
+  assessmentCompletion,
+  studentScore,
+  className,
+}: AssessmentReportProps) => {
   const degree = student.studyDegree ? getStudyDegreeString(student.studyDegree) : 'N/A'
+  const categoryComments = Object.fromEntries(
+    categoryAssessments
+      .filter((categoryAssessment) => categoryAssessment.comment)
+      .map((categoryAssessment) => [categoryAssessment.categoryID, categoryAssessment.comment]),
+  )
 
   return (
-    <div className='print-report hidden text-black print:block'>
-      <header className='mb-6 break-inside-avoid border-b border-gray-300 pb-4'>
-        <h1 className='text-2xl font-bold'>
-          {student.firstName} {student.lastName}
-        </h1>
-        <p className='mt-1 text-sm text-gray-700'>
-          {student.studyProgram || 'N/A'} · {degree} · Semester {student.currentSemester || 'N/A'}
-        </p>
-        <div className='mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm'>
+    <PrintReport
+      className={className}
+      title={getStudentName(student)}
+      subtitle={`${student.studyProgram || 'N/A'} · ${degree} · Semester ${student.currentSemester || 'N/A'}`}
+      meta={
+        <>
           <span>
             <strong>Status:</strong> {assessmentCompletion?.completed ? 'Finalized' : 'In progress'}
           </span>
@@ -59,65 +91,13 @@ export const AssessmentPrintReport = ({
               <strong>Grade suggestion:</strong> {assessmentCompletion.gradeSuggestion.toFixed(1)}
             </span>
           ) : null}
-        </div>
-      </header>
-
-      {sortedCategories.map((category) => {
-        const categoryScores = assessments.filter((assessment) =>
-          category.competencies.some((competency) => competency.id === assessment.competencyID),
-        )
-        const categoryScore = getWeightedScoreLevel(categoryScores, [category])
-        const comment = categoryAssessments.find((ca) => ca.categoryID === category.id)?.comment
-        const sortedCompetencies = [...category.competencies].sort((a, b) =>
-          a.name.localeCompare(b.name),
-        )
-
-        return (
-          <section key={category.id} className='mb-6'>
-            <div className='mb-2 flex items-center justify-between gap-2 border-b border-gray-200 pb-1'>
-              <h2 className='text-lg font-semibold'>{category.name}</h2>
-              {categoryScores.length > 0 && (
-                <ScoreChip scoreLevel={mapNumberToScoreLevel(categoryScore)} />
-              )}
-            </div>
-
-            {comment && (
-              <p className='mb-3 whitespace-pre-wrap text-sm italic text-gray-700'>{comment}</p>
-            )}
-
-            <div className='space-y-3'>
-              {sortedCompetencies.map((competency) => {
-                const assessment = categoryScores.find(
-                  (item) => item.competencyID === competency.id,
-                )
-                return (
-                  <div
-                    key={competency.id}
-                    className='break-inside-avoid rounded-sm border border-gray-200 p-3'
-                  >
-                    <div className='flex items-center justify-between gap-2'>
-                      <h3 className='text-sm font-medium'>{competency.name}</h3>
-                      {assessment ? (
-                        <ScoreChip scoreLevel={assessment.scoreLevel} />
-                      ) : (
-                        <span className='text-xs text-gray-400'>Not assessed</span>
-                      )}
-                    </div>
-                    {assessment && (
-                      <p className='mt-1 text-sm text-gray-700'>
-                        {getScoreLevelDescription(assessment.scoreLevel, competency)}
-                      </p>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )
-      })}
-
-      <FeedbackSection feedbackItems={feedbackItems} />
-
+        </>
+      }
+      categories={categories}
+      scores={assessments}
+      categoryComments={categoryComments}
+      feedbackItems={feedbackItems}
+    >
       {(assessmentCompletion?.comment ||
         actionItems.length > 0 ||
         assessmentCompletion?.gradeSuggestion) && (
@@ -153,6 +133,6 @@ export const AssessmentPrintReport = ({
           )}
         </section>
       )}
-    </div>
+    </PrintReport>
   )
 }

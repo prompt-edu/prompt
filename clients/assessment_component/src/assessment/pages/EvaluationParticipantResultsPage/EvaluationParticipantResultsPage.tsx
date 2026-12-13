@@ -1,18 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
-import { Card, CardContent, ErrorPage, ManagementPageHeader } from '@tumaet/prompt-ui-components'
-import { Loader2 } from 'lucide-react'
+import {
+  Card,
+  CardContent,
+  ErrorPage,
+  getStudentName,
+  ParticipantNavigation,
+  QueryGate,
+  StickyHeader,
+} from '@tumaet/prompt-ui-components'
 import { type ReactNode, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
-
 import { AssessmentType } from '../../interfaces/assessmentType'
-import { getFeedbackItemsForStudent } from '../../network/queries/getFeedbackItemsForStudent'
-import { getPeerEvaluationsForParticipantInPhase } from '../../network/queries/getPeerEvaluationsForParticipantInPhase'
-import { getSelfEvaluationsForParticipantInPhase } from '../../network/queries/getSelfEvaluationsForParticipantInPhase'
+import { assessmentApi } from '../../network/api'
+import { assessmentKeys } from '../../network/cache'
+import { DownloadPdfButton } from '../components/DownloadPdfButton'
+import { ScoreBadges } from '../components/EvaluationScore'
 import { FeedbackItemDisplayPanel } from '../components/FeedbackItemDisplayPanel/FeedbackItemDisplayPanel'
+import { ParticipantProfile } from '../components/ParticipantProfile'
+import { PrintReport } from '../components/PrintReport/PrintReport'
+import { useGetAllTeams } from '../hooks/useGetAllTeams'
 import { useGetCoursePhaseConfig } from '../hooks/useGetCoursePhaseConfig'
 import { useGetCoursePhaseParticipations } from '../hooks/useGetCoursePhaseParticipations'
 import { useGetEvaluationCategoriesWithCompetencies } from '../hooks/useGetEvaluationCategoriesWithCompetencies'
+import { useParticipantNavigation } from '../hooks/useParticipantNavigation'
 import { CategoryEvaluation } from '../TutorEvaluationResultsPage/components/CategoryEvaluation'
+import { personFileBaseName } from '../utils/bulkExport/zipFiles'
+import { getScoreLevelsFromEvaluations } from '../utils/getScoreLevelsFromEvaluations'
+import { getTeamMemberName } from '../utils/getTeamMemberName'
 
 interface EvaluationParticipantResultsPageProps {
   assessmentType: AssessmentType.SELF | AssessmentType.PEER
@@ -28,6 +42,8 @@ export const EvaluationParticipantResultsPage = ({
 
   const { data: coursePhaseConfig } = useGetCoursePhaseConfig()
   const { data: participations } = useGetCoursePhaseParticipations()
+  const { orderedParticipations, navigateToParticipation } = useParticipantNavigation()
+  const { data: teams } = useGetAllTeams()
   const { data: selfEvaluationCategories } = useGetEvaluationCategoriesWithCompetencies(
     AssessmentType.SELF,
     coursePhaseConfig?.selfEvaluationEnabled ?? false,
@@ -37,30 +53,32 @@ export const EvaluationParticipantResultsPage = ({
     coursePhaseConfig?.peerEvaluationEnabled ?? false,
   )
 
-  const {
-    data: evaluations = [],
-    isPending: isEvaluationsPending,
-    isError: isEvaluationsError,
-    refetch: refetchEvaluations,
-  } = useQuery({
-    queryKey: [assessmentType, 'evaluations', phaseId, courseParticipationID],
+  const evaluationsQuery = useQuery({
+    queryKey: assessmentKeys.evaluations.ofParticipant(
+      assessmentType,
+      phaseId,
+      courseParticipationID,
+    ),
     queryFn: () =>
       assessmentType === AssessmentType.SELF
-        ? getSelfEvaluationsForParticipantInPhase(phaseId ?? '', courseParticipationID ?? '')
-        : getPeerEvaluationsForParticipantInPhase(phaseId ?? '', courseParticipationID ?? ''),
+        ? assessmentApi.evaluations.ofSelf(phaseId ?? '', courseParticipationID ?? '')
+        : assessmentApi.evaluations.ofPeers(phaseId ?? '', courseParticipationID ?? ''),
     enabled: !!phaseId && !!courseParticipationID,
   })
 
-  const {
-    data: feedbackItems = [],
-    isPending: isFeedbackItemsPending,
-    isError: isFeedbackItemsError,
-    refetch: refetchFeedbackItems,
-  } = useQuery({
-    queryKey: ['student-feedback-items', phaseId, courseParticipationID],
-    queryFn: () => getFeedbackItemsForStudent(phaseId ?? '', courseParticipationID ?? ''),
+  const feedbackItemsQuery = useQuery({
+    queryKey: assessmentKeys.feedbackItems.ofStudent(phaseId, courseParticipationID),
+    queryFn: () =>
+      assessmentApi.feedbackItems.ofStudent(phaseId ?? '', courseParticipationID ?? ''),
     enabled: !!phaseId && !!courseParticipationID,
   })
+
+  const evaluations = evaluationsQuery.data ?? []
+  const score = useMemo(
+    () => getScoreLevelsFromEvaluations(evaluations, assessmentType)[0],
+    [evaluations, assessmentType],
+  )
+  const feedbackItems = feedbackItemsQuery.data ?? []
 
   const participant = useMemo(
     () =>
@@ -72,8 +90,7 @@ export const EvaluationParticipantResultsPage = ({
 
   const categories =
     assessmentType === AssessmentType.SELF ? selfEvaluationCategories : peerEvaluationCategories
-  const pageTitle =
-    assessmentType === AssessmentType.SELF ? 'Self Evaluation Results' : 'Peer Evaluation Results'
+  const pageLabel = assessmentType === AssessmentType.SELF ? 'Self Evaluation' : 'Peer Evaluation'
 
   const evaluationsByCategory = useMemo(
     () =>
@@ -104,72 +121,122 @@ export const EvaluationParticipantResultsPage = ({
     [typedFeedbackItems],
   )
 
-  const isPending = isEvaluationsPending || isFeedbackItemsPending
-  const isError = isEvaluationsError || isFeedbackItemsError
-  const refetch = () => {
-    refetchEvaluations()
-    refetchFeedbackItems()
-  }
+  const reportScores = useMemo(
+    () =>
+      evaluations.map((evaluation) => ({
+        ...evaluation,
+        authorName: getTeamMemberName(teams, evaluation.authorCourseParticipationID),
+      })),
+    [evaluations, teams],
+  )
 
-  if (isError) {
-    return <ErrorPage onRetry={refetch} />
-  }
-
-  if (isPending) {
-    return (
-      <div className='flex justify-center items-center h-64'>
-        <Loader2 className='h-12 w-12 animate-spin text-primary' />
-      </div>
-    )
-  }
-
-  if (!participant) {
-    return <ErrorPage message='The requested participant could not be found.' />
-  }
-
-  const studentName = `${participant.student.firstName} ${participant.student.lastName}`
+  const evaluatorCount = useMemo(
+    () => new Set(evaluations.map((evaluation) => evaluation.authorCourseParticipationID)).size,
+    [evaluations],
+  )
 
   return (
-    <div className='space-y-4'>
-      <ManagementPageHeader>
-        {pageTitle} for {studentName}
-      </ManagementPageHeader>
+    <QueryGate queries={[evaluationsQuery, feedbackItemsQuery]}>
+      {() => {
+        if (!participant) {
+          return <ErrorPage message='The requested participant could not be found.' />
+        }
 
-      {categories.length === 0 ? (
-        <Card>
-          <CardContent className='p-6'>
-            <p className='text-center text-muted-foreground'>
-              No evaluation categories configured yet.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className='space-y-6'>
-          <div className='space-y-4'>
-            {categories.map((category) => (
-              <CategoryEvaluation
-                key={category.id}
-                category={category}
-                assessmentType={assessmentType}
-                evaluations={evaluationsByCategory.get(category.id) ?? []}
-              />
-            ))}
-          </div>
+        const studentName = getStudentName(participant.student)
+        const teamName = teams.find((team) =>
+          team.members.some((member) => member.id === courseParticipationID),
+        )?.name
 
-          <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
-            <FeedbackItemDisplayPanel
-              feedbackItems={negativeFeedbackItems}
-              feedbackType='negative'
-              studentName={participant.student.firstName}
+        return (
+          <>
+            <div className='space-y-4 print:hidden'>
+              <StickyHeader
+                floating
+                expandedContent={
+                  <ParticipantProfile
+                    courseParticipationId={participant.courseParticipationID}
+                    person={participant.student}
+                    studyDetails={participant.student}
+                    label={pageLabel}
+                  >
+                    <ScoreBadges score={score} />
+                  </ParticipantProfile>
+                }
+              >
+                {(docked) => (
+                  <ParticipantNavigation
+                    participants={orderedParticipations}
+                    currentId={courseParticipationID}
+                    onNavigate={navigateToParticipation}
+                    compact={docked}
+                  >
+                    <ScoreBadges score={score} />
+                  </ParticipantNavigation>
+                )}
+              </StickyHeader>
+
+              {categories.length === 0 ? (
+                <Card>
+                  <CardContent className='p-6'>
+                    <p className='text-center text-muted-foreground'>
+                      No evaluation categories configured yet.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className='space-y-6'>
+                  <div className='space-y-4'>
+                    {categories.map((category) => (
+                      <CategoryEvaluation
+                        key={category.id}
+                        category={category}
+                        assessmentType={assessmentType}
+                        evaluations={evaluationsByCategory.get(category.id) ?? []}
+                      />
+                    ))}
+                  </div>
+
+                  <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
+                    <FeedbackItemDisplayPanel
+                      feedbackItems={negativeFeedbackItems}
+                      feedbackType='negative'
+                      studentName={participant.student.firstName}
+                    />
+                    <FeedbackItemDisplayPanel
+                      feedbackItems={positiveFeedbackItems}
+                      feedbackType='positive'
+                      studentName={participant.student.firstName}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {categories.length > 0 && (
+                <div className='flex justify-end pt-4'>
+                  <DownloadPdfButton
+                    fileName={`${assessmentType}_evaluation_${personFileBaseName(participant.student)}.pdf`}
+                  />
+                </div>
+              )}
+            </div>
+
+            <PrintReport
+              title={`${pageLabel} Results for ${studentName}`}
+              subtitle={teamName}
+              meta={
+                evaluatorCount > 1 ? (
+                  <span>
+                    <strong>Evaluators:</strong> {evaluatorCount}
+                  </span>
+                ) : undefined
+              }
+              categories={categories}
+              scores={reportScores}
+              feedbackItems={typedFeedbackItems}
             />
-            <FeedbackItemDisplayPanel
-              feedbackItems={positiveFeedbackItems}
-              feedbackType='positive'
-              studentName={participant.student.firstName}
-            />
-          </div>
-        </div>
-      )}
-    </div>
+          </>
+        )
+      }}
+    </QueryGate>
   )
 }

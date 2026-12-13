@@ -13,6 +13,9 @@ import {
 import { PlusCircle } from 'lucide-react'
 import { useState } from 'react'
 
+// Matches MaxTeamNameLength in the self team allocation server.
+const MAX_TEAM_NAME_LENGTH = 100
+
 interface Props {
   disabled?: boolean
   teams: Team[]
@@ -35,8 +38,8 @@ export const TeamCreationDialog = ({ disabled, teams, onCreate }: Props) => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className='w-full max-w-lg mx-auto' disabled={disabled}>
-          <PlusCircle className='mr-2 h-4 w-4' />
+        <Button disabled={disabled}>
+          <PlusCircle className='h-4 w-4' />
           Create new team
         </Button>
       </DialogTrigger>
@@ -61,6 +64,7 @@ export const TeamCreationDialog = ({ disabled, teams, onCreate }: Props) => {
               nameExists ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''
             }`}
             value={name}
+            maxLength={MAX_TEAM_NAME_LENGTH}
             onChange={(e) => setName(e.target.value)}
             disabled={disabled}
           />

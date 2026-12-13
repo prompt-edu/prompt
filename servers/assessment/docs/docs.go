@@ -75,6 +75,149 @@ const docTemplate = `{
                 }
             }
         },
+        "/course_phase/{coursePhaseID}/ai/provider-key": {
+            "get": {
+                "description": "Returns whether the course phase has a Logos key, its last four characters, and who set it when. Never the key itself.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai_provider_key"
+                ],
+                "summary": "Get the AI provider key status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/aiProviderKeyDTO.ProviderKeyStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Stores the Logos key of the course phase encrypted, replacing a previous one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai_provider_key"
+                ],
+                "summary": "Set the AI provider key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The Logos key",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/aiProviderKeyDTO.SetProviderKeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/aiProviderKeyDTO.ProviderKeyStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Removes the Logos key of the course phase, which turns its AI features off.",
+                "tags": [
+                    "ai_provider_key"
+                ],
+                "summary": "Remove the AI provider key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/course_phase/{coursePhaseID}/assessment-schema": {
             "get": {
                 "description": "List all assessment schemas.",
@@ -595,6 +738,15 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -626,6 +778,71 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/categoryDTO.CategoryWithCompetencies"
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/category/order": {
+            "put": {
+                "description": "Set the order of the categories of a schema and of the competencies within them. A competency listed under another category moves there.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "summary": "Update schema order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Schema order payload",
+                        "name": "order",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/categoryDTO.UpdateSchemaOrderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/categoryDTO.UpdateSchemaOrderResponse"
                         }
                     },
                     "400": {
@@ -1413,7 +1630,7 @@ const docTemplate = `{
         },
         "/course_phase/{coursePhaseID}/config/release": {
             "post": {
-                "description": "Release assessment results for the course phase.",
+                "description": "Release assessment results for the course phase and mail the students who were not notified yet.",
                 "produces": [
                     "application/json"
                 ],
@@ -1434,10 +1651,54 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
+                            "$ref": "#/definitions/coursePhaseConfigDTO.ReleaseResultsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/config/reminders": {
+            "get": {
+                "description": "Returns when a reminder was last sent for each evaluation type.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "course_phase_config"
+                ],
+                "summary": "Get evaluation reminder status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/coursePhaseConfigDTO.EvaluationReminderStatus"
                         }
                     },
                     "400": {
@@ -1778,6 +2039,15 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2280,6 +2550,15 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -2522,6 +2801,24 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -2573,6 +2870,24 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2632,6 +2947,121 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/evaluation/my-results": {
+            "get": {
+                "description": "Get released evaluation results for the current student. Only served on phases where the assessment is disabled; assessment-enabled phases expose results through the assessment report instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "evaluations"
+                ],
+                "summary": "Get own evaluation results",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluationDTO.StudentEvaluationResults"
+                        }
+                    },
+                    "204": {
+                        "description": "No Content",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/evaluation/my-tutor-results": {
+            "get": {
+                "description": "Get the anonymized results of the tutor evaluations written about the caller: averages per competency rated by at least two students, the number of evaluators, and the positive or negative feedback texts without authors once at least two students wrote feedback of that type. Only served once the tutor evaluation is enabled, its deadline has passed, the results are released, and the phase providing the teams lists the caller as a tutor.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "evaluations"
+                ],
+                "summary": "Get own tutor evaluation results",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluationDTO.TutorEvaluationResults"
+                        }
+                    },
+                    "204": {
+                        "description": "No Content",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2861,6 +3291,24 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3012,8 +3460,26 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3026,7 +3492,7 @@ const docTemplate = `{
         },
         "/course_phase/{coursePhaseID}/student-assessment/action-item": {
             "post": {
-                "description": "Create a new action item.",
+                "description": "Create a new action item. The author is taken from the authenticated JWT.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3074,6 +3540,15 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
@@ -3085,6 +3560,15 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3326,7 +3810,7 @@ const docTemplate = `{
         },
         "/course_phase/{coursePhaseID}/student-assessment/action-item/{id}": {
             "put": {
-                "description": "Update an action item.",
+                "description": "Update an action item. The author is taken from the authenticated JWT.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3381,8 +3865,26 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3441,6 +3943,15 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3575,6 +4086,15 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             },
@@ -3638,6 +4158,15 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3986,6 +4515,83 @@ const docTemplate = `{
                 }
             }
         },
+        "/course_phase/{coursePhaseID}/student-assessment/completed/mark-complete/batch": {
+            "post": {
+                "description": "Mark several assessments as completed. Assessments that cannot be marked yet are skipped and reported with a reason.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assessment_completions"
+                ],
+                "summary": "Mark assessments as completed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Course participations to mark",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assessmentCompletionDTO.BatchCompletionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assessmentCompletionDTO.BatchMarkResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/course_phase/{coursePhaseID}/student-assessment/completed/my-grade-suggestion": {
             "get": {
                 "description": "Get grade suggestion for the current student.",
@@ -4016,6 +4622,74 @@ const docTemplate = `{
                         "description": "No Content",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/student-assessment/completed/unmark/batch": {
+            "put": {
+                "description": "Unmark several assessment completions. Assessments that are not completed are skipped and reported.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assessment_completions"
+                ],
+                "summary": "Unmark assessments as completed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Course participations to unmark",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assessmentCompletionDTO.BatchCompletionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assessmentCompletionDTO.BatchUnmarkResult"
                         }
                     },
                     "400": {
@@ -4086,6 +4760,170 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/student-assessment/independent": {
+            "post": {
+                "description": "Create or update the caller's own score for a student, kept apart from other assessors' scores and from the final assessment. The author identity is taken from the authenticated JWT and any client-sent author fields are ignored.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assessments"
+                ],
+                "summary": "Create or update independent assessment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Assessment payload",
+                        "name": "assessment",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assessmentDTO.CreateOrUpdateAssessmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/course_phase/{coursePhaseID}/student-assessment/independent/{independentAssessmentID}": {
+            "delete": {
+                "description": "Delete one of the caller's own independent scores. Scores of other assessors are reported as not found.",
+                "tags": [
+                    "assessments"
+                ],
+                "summary": "Delete own independent assessment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Independent assessment ID",
+                        "name": "independentAssessmentID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -4468,13 +5306,7 @@ const docTemplate = `{
                 "action": {
                     "type": "string"
                 },
-                "author": {
-                    "type": "string"
-                },
                 "courseParticipationID": {
-                    "type": "string"
-                },
-                "coursePhaseID": {
                     "type": "string"
                 }
             }
@@ -4485,16 +5317,38 @@ const docTemplate = `{
                 "action": {
                     "type": "string"
                 },
-                "author": {
-                    "type": "string"
-                },
                 "courseParticipationID": {
                     "type": "string"
                 },
-                "coursePhaseID": {
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "aiProviderKeyDTO.ProviderKeyStatus": {
+            "type": "object",
+            "properties": {
+                "configured": {
+                    "type": "boolean"
+                },
+                "keySuffix": {
                     "type": "string"
                 },
-                "id": {
+                "setAt": {
+                    "type": "string"
+                },
+                "setBy": {
+                    "type": "string"
+                }
+            }
+        },
+        "aiProviderKeyDTO.SetProviderKeyRequest": {
+            "type": "object",
+            "required": [
+                "key"
+            ],
+            "properties": {
+                "key": {
                     "type": "string"
                 }
             }
@@ -4525,6 +5379,56 @@ const docTemplate = `{
                 }
             }
         },
+        "assessmentCompletionDTO.BatchCompletionRequest": {
+            "type": "object",
+            "required": [
+                "courseParticipationIDs"
+            ],
+            "properties": {
+                "courseParticipationIDs": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "assessmentCompletionDTO.BatchMarkResult": {
+            "type": "object",
+            "properties": {
+                "marked": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "skipped": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/assessmentCompletionDTO.SkippedCompletion"
+                    }
+                }
+            }
+        },
+        "assessmentCompletionDTO.BatchUnmarkResult": {
+            "type": "object",
+            "properties": {
+                "skipped": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/assessmentCompletionDTO.SkippedCompletion"
+                    }
+                },
+                "unmarked": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "assessmentCompletionDTO.GradeWithParticipation": {
             "type": "object",
             "properties": {
@@ -4533,6 +5437,32 @@ const docTemplate = `{
                 },
                 "grade": {
                     "type": "number"
+                }
+            }
+        },
+        "assessmentCompletionDTO.SkipReason": {
+            "type": "string",
+            "enum": [
+                "no_completion",
+                "remaining_assessments",
+                "already_completed",
+                "not_completed"
+            ],
+            "x-enum-varnames": [
+                "SkipReasonNoCompletion",
+                "SkipReasonRemainingAssessments",
+                "SkipReasonAlreadyCompleted",
+                "SkipReasonNotCompleted"
+            ]
+        },
+        "assessmentCompletionDTO.SkippedCompletion": {
+            "type": "object",
+            "properties": {
+                "courseParticipationID": {
+                    "type": "string"
+                },
+                "reason": {
+                    "$ref": "#/definitions/assessmentCompletionDTO.SkipReason"
                 }
             }
         },
@@ -4644,6 +5574,18 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/evaluationDTO.Evaluation"
+                    }
+                },
+                "independentAssessments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/assessmentDTO.Assessment"
+                    }
+                },
+                "myIndependentAssessments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/assessmentDTO.Assessment"
                     }
                 },
                 "studentScore": {
@@ -4802,9 +5744,6 @@ const docTemplate = `{
                 },
                 "courseParticipationID": {
                     "type": "string"
-                },
-                "coursePhaseID": {
-                    "type": "string"
                 }
             }
         },
@@ -4828,6 +5767,20 @@ const docTemplate = `{
                 },
                 "weight": {
                     "type": "integer"
+                }
+            }
+        },
+        "categoryDTO.CategoryOrder": {
+            "type": "object",
+            "properties": {
+                "competencyIDs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
                 }
             }
         },
@@ -4895,6 +5848,25 @@ const docTemplate = `{
                 },
                 "weight": {
                     "type": "integer"
+                }
+            }
+        },
+        "categoryDTO.UpdateSchemaOrderRequest": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/categoryDTO.CategoryOrder"
+                    }
+                }
+            }
+        },
+        "categoryDTO.UpdateSchemaOrderResponse": {
+            "type": "object",
+            "properties": {
+                "assessmentSchemaID": {
+                    "type": "string"
                 }
             }
         },
@@ -4974,9 +5946,6 @@ const docTemplate = `{
         "competencyDTO.UpdateCompetencyRequest": {
             "type": "object",
             "properties": {
-                "categoryID": {
-                    "type": "string"
-                },
                 "description": {
                     "type": "string"
                 },
@@ -5064,6 +6033,17 @@ const docTemplate = `{
                 "actionItemsVisible": {
                     "type": "boolean"
                 },
+                "aiEnabled": {
+                    "description": "Set by the config endpoint, not stored: whether AI is switched on for this deployment.",
+                    "type": "boolean"
+                },
+                "aiProviderKeyConfigured": {
+                    "description": "Set by the config endpoint, not stored: whether the course phase has a Logos key.",
+                    "type": "boolean"
+                },
+                "assessmentEnabled": {
+                    "type": "boolean"
+                },
                 "assessmentSchemaID": {
                     "type": "string"
                 },
@@ -5080,6 +6060,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "gradingSheetVisible": {
+                    "type": "boolean"
+                },
+                "independentAssessmentEnabled": {
                     "type": "boolean"
                 },
                 "peerEvaluationDeadline": {
@@ -5112,6 +6095,9 @@ const docTemplate = `{
                 "start": {
                     "type": "string"
                 },
+                "tutorDisplayName": {
+                    "type": "string"
+                },
                 "tutorEvaluationDeadline": {
                     "type": "string"
                 },
@@ -5132,6 +6118,9 @@ const docTemplate = `{
                 "actionItemsVisible": {
                     "type": "boolean"
                 },
+                "assessmentEnabled": {
+                    "type": "boolean"
+                },
                 "assessmentSchemaId": {
                     "type": "string"
                 },
@@ -5148,6 +6137,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "gradingSheetVisible": {
+                    "type": "boolean"
+                },
+                "independentAssessmentEnabled": {
                     "type": "boolean"
                 },
                 "peerEvaluationDeadline": {
@@ -5176,6 +6168,10 @@ const docTemplate = `{
                 },
                 "start": {
                     "type": "string"
+                },
+                "tutorDisplayName": {
+                    "type": "string",
+                    "maxLength": 50
                 },
                 "tutorEvaluationDeadline": {
                     "type": "string"
@@ -5261,6 +6257,51 @@ const docTemplate = `{
                 }
             }
         },
+        "coursePhaseConfigDTO.EvaluationReminderStatus": {
+            "type": "object",
+            "properties": {
+                "lastSentAtByType": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "coursePhaseConfigDTO.ReleaseResultsResponse": {
+            "type": "object",
+            "properties": {
+                "mailError": {
+                    "type": "string"
+                },
+                "mailReport": {
+                    "$ref": "#/definitions/coursePhaseConfigDTO.ResultsReleasedMailReport"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "coursePhaseConfigDTO.ResultsReleasedMailReport": {
+            "type": "object",
+            "properties": {
+                "failedEmails": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "requestedRecipients": {
+                    "type": "integer"
+                },
+                "successfulEmails": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "coursePhaseConfigDTO.SendEvaluationReminderRequest": {
             "type": "object",
             "properties": {
@@ -5286,6 +6327,9 @@ const docTemplate = `{
                 },
                 "short_name": {
                     "$ref": "#/definitions/pgtype.Text"
+                },
+                "sort_order": {
+                    "type": "integer"
                 },
                 "weight": {
                     "type": "integer"
@@ -5326,6 +6370,28 @@ const docTemplate = `{
                 },
                 "type": {
                     "$ref": "#/definitions/assessmentType.AssessmentType"
+                }
+            }
+        },
+        "evaluationDTO.AggregatedEvaluationResult": {
+            "type": "object",
+            "properties": {
+                "averageScoreNumeric": {
+                    "type": "number"
+                },
+                "competencyID": {
+                    "type": "string"
+                }
+            }
+        },
+        "evaluationDTO.AnonymousFeedbackItem": {
+            "type": "object",
+            "properties": {
+                "feedbackText": {
+                    "type": "string"
+                },
+                "feedbackType": {
+                    "$ref": "#/definitions/db.FeedbackType"
                 }
             }
         },
@@ -5403,6 +6469,66 @@ const docTemplate = `{
                 },
                 "type": {
                     "$ref": "#/definitions/assessmentType.AssessmentType"
+                }
+            }
+        },
+        "evaluationDTO.SelfEvaluationResult": {
+            "type": "object",
+            "properties": {
+                "competencyID": {
+                    "type": "string"
+                },
+                "scoreLevel": {
+                    "$ref": "#/definitions/scoreLevelDTO.ScoreLevel"
+                }
+            }
+        },
+        "evaluationDTO.StudentEvaluationResults": {
+            "type": "object",
+            "properties": {
+                "courseParticipationID": {
+                    "type": "string"
+                },
+                "coursePhaseID": {
+                    "type": "string"
+                },
+                "peerResults": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluationDTO.AggregatedEvaluationResult"
+                    }
+                },
+                "selfResults": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluationDTO.SelfEvaluationResult"
+                    }
+                }
+            }
+        },
+        "evaluationDTO.TutorEvaluationResults": {
+            "type": "object",
+            "properties": {
+                "coursePhaseID": {
+                    "type": "string"
+                },
+                "evaluatorCount": {
+                    "type": "integer"
+                },
+                "feedbackItems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluationDTO.AnonymousFeedbackItem"
+                    }
+                },
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluationDTO.AggregatedEvaluationResult"
+                    }
+                },
+                "tutorID": {
+                    "type": "string"
                 }
             }
         },
@@ -5486,24 +6612,10 @@ const docTemplate = `{
         "feedbackItemDTO.UpdateFeedbackItemRequest": {
             "type": "object",
             "required": [
-                "authorCourseParticipationID",
-                "courseParticipationID",
-                "coursePhaseID",
                 "feedbackText",
-                "feedbackType",
-                "id",
-                "type"
+                "feedbackType"
             ],
             "properties": {
-                "authorCourseParticipationID": {
-                    "type": "string"
-                },
-                "courseParticipationID": {
-                    "type": "string"
-                },
-                "coursePhaseID": {
-                    "type": "string"
-                },
                 "feedbackText": {
                     "type": "string"
                 },
@@ -5515,22 +6627,6 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/db.FeedbackType"
-                        }
-                    ]
-                },
-                "id": {
-                    "type": "string"
-                },
-                "type": {
-                    "enum": [
-                        "self",
-                        "peer",
-                        "tutor",
-                        "assessment"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/assessmentType.AssessmentType"
                         }
                     ]
                 }
@@ -5658,7 +6754,7 @@ const docTemplate = `{
                     ]
                 },
                 "email": {
-                    "description": "Email is the student's contact email address, must be a valid email format.\nThis is used for notifications, communications, and account recovery.",
+                    "description": "Email is the person's contact email address. It is empty when the source does not provide it.",
                     "type": "string"
                 },
                 "firstName": {
@@ -5716,7 +6812,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "universityLogin": {
-                    "description": "UniversityLogin is the student's username for university systems and services.\nThis login is typically used for accessing library, computing resources, and other university platforms.",
+                    "description": "UniversityLogin is the person's username for university systems and services.\nIt is empty when the source does not provide it.",
                     "type": "string"
                 }
             }

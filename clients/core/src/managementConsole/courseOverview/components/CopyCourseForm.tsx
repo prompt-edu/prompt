@@ -1,4 +1,11 @@
+import {
+  OrgSelectField,
+  requireOrg,
+} from '@core/managementConsole/shared/components/OrgSelectField'
+import { useNewCourseOrg } from '@core/managementConsole/shared/hooks/useNewCourseOrg'
 import type { CopyCourseFormValues } from '@core/validations/copyCourse'
+import type { Course } from '@tumaet/prompt-shared-state'
+import { CourseType, CourseTypeDetails } from '@tumaet/prompt-shared-state'
 import {
   Button,
   DatePickerWithRange,
@@ -14,6 +21,11 @@ import {
   FormLabel,
   FormMessage,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Textarea,
 } from '@tumaet/prompt-ui-components'
 import type { UseFormReturn } from 'react-hook-form'
@@ -23,6 +35,8 @@ interface CopyCourseFormProps {
   courseName: string
   onSubmit: (data: CopyCourseFormValues) => void
   onClose: () => void
+  // The course to copy, which decides whether the copy needs an org
+  source?: Course
   useTemplateCopy?: boolean
 }
 
@@ -31,8 +45,10 @@ export const CopyCourseForm = ({
   courseName,
   onSubmit,
   onClose,
+  source,
   useTemplateCopy,
 }: CopyCourseFormProps) => {
+  const orgChoice = useNewCourseOrg(source)
   return (
     <>
       <DialogHeader>
@@ -46,7 +62,10 @@ export const CopyCourseForm = ({
         </DialogDescription>
       </DialogHeader>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className='space-y-6'>
+        <form
+          onSubmit={form.handleSubmit(requireOrg(form, orgChoice.required, onSubmit))}
+          className='space-y-6'
+        >
           <FormField
             control={form.control}
             name='name'
@@ -72,6 +91,30 @@ export const CopyCourseForm = ({
                 <FormDescription>
                   e.g. ios2425 or ws2425 (lowercase letters and numbers only)
                 </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name='courseType'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Course Type</FormLabel>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder='Select a course type' />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {Object.values(CourseType).map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {CourseTypeDetails[type].name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}
@@ -131,6 +174,7 @@ export const CopyCourseForm = ({
               </FormItem>
             )}
           />
+          <OrgSelectField form={form} {...orgChoice} />
           <DialogFooter>
             <Button type='button' variant='outline' onClick={onClose}>
               Cancel

@@ -1,13 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import type { Assessment } from '../../interfaces/assessment'
-import { getAllAssessmentsInPhase } from '../../network/queries/getAllAssessmentsInPhase'
+import { assessmentApi } from '../../network/api'
+import { assessmentKeys } from '../../network/cache'
 
-export const useGetAllAssessments = () => {
+const EMPTY_ASSESSMENTS: Assessment[] = []
+
+export const useGetAllAssessments = (options?: { enabled?: boolean }) => {
   const { phaseId } = useParams<{ phaseId: string }>()
+  const enabled = options?.enabled ?? true
 
-  return useQuery<Assessment[]>({
-    queryKey: ['assessments', phaseId],
-    queryFn: () => getAllAssessmentsInPhase(phaseId ?? ''),
+  const { data, ...queryInfo } = useQuery<Assessment[]>({
+    queryKey: assessmentKeys.assessments.inPhase(phaseId),
+    queryFn: () => assessmentApi.assessments.listInPhase(phaseId ?? ''),
+    enabled,
   })
+
+  return { ...queryInfo, data: enabled ? (data ?? EMPTY_ASSESSMENTS) : EMPTY_ASSESSMENTS }
 }

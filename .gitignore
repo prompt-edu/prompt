@@ -14,15 +14,7 @@
 # Local Development Data (Docker volumes)
 # =============================================================================
 postgres_data/
-postgres_certificate_data/
-postgres_team_allocation_data/
-postgres_assessment_data/
-postgres_self_team_allocation_data/
-postgres_example_server_data/
-# kept for checkouts that still have the pre-rename data dir
-postgres_template_server_data/
-postgres_interview_data/
-postgres_certificate_data/
+postgres_*_data/
 keycloak_postgres_data/
 postfix_config/
 seaweedfs_master_data/
@@ -37,12 +29,21 @@ node_modules/
 dist/
 build/
 .cache/
+TestResults-*.xml
 
 # =============================================================================
 # Go / Backend
 # =============================================================================
 **/.gocache/
 **/.cache/
+/servers/assessment/assessment
+/servers/certificate/certificate
+/servers/core/core
+/servers/example_server/example_server
+/servers/infrastructure_setup/infrastructure_setup
+/servers/interview/interview
+/servers/self_team_allocation/self_team_allocation
+/servers/team_allocation/team_allocation
 
 # =============================================================================
 # IDE & Editor
@@ -63,10 +64,10 @@ Thumbs.db
 # =============================================================================
 # AI Assistant Config
 # =============================================================================
-# Track shared Claude config (rules/, agents/, settings.json); ignore only
-# local overrides and derived paths. Only team-safe values belong in the tracked
-# settings.json — keep env secrets and any apiKeyHelper in the ignored
-# settings.local.json. Skill content is canonical in .agents/skills/
+# Track shared Claude config (rules/, agents/, and a settings.json if one is
+# ever added); ignore only local overrides and derived paths. Only team-safe
+# values belong in a tracked settings.json — keep env secrets and any
+# apiKeyHelper in the ignored settings.local.json. Skill content is canonical in .agents/skills/
 # and symlinked into .claude/skills/ (symlinks regenerated via `make setup-skills`).
 .claude/settings.local.json
 .claude/skills/
@@ -79,3 +80,6 @@ CLAUDE.local.md
 # Local Tooling (not shared)
 # =============================================================================
 justfile
+
+# Playwright MCP scratch output (screenshots, console logs) from `verify`.
+.playwright-mcp/

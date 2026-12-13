@@ -1,115 +1,59 @@
 import {
   type CoursePhaseParticipationWithStudent,
-  getGravatarUrl,
   getStatusColor,
   getStudyDegreeString,
   useCourseStore,
 } from '@tumaet/prompt-shared-state'
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
   Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  getStudentName,
+  ProfilePicture,
   Separator,
 } from '@tumaet/prompt-ui-components'
-import { format } from 'date-fns'
-import {
-  BookOpen,
-  Calendar,
-  Clock,
-  ExternalLink,
-  FileUserIcon,
-  GraduationCap,
-  MapPin,
-  Mic,
-} from 'lucide-react'
+import { BookOpen, ExternalLink, FileUserIcon, GraduationCap, Mic } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
-
-interface InterviewSlotData {
-  id: string
-  startTime: string
-  endTime: string
-  location: string | null
-}
+import { getApplicationParticipantPath } from '../utils/getApplicationParticipantPath'
+import { useParticipationStore } from '../zustand/useParticipationStore'
 
 interface StudentCardProps {
   participation: CoursePhaseParticipationWithStudent
-  interviewSlot?: InterviewSlotData
 }
 
-export function StudentCard({ participation, interviewSlot }: StudentCardProps) {
+export function StudentCard({ participation }: StudentCardProps) {
+  const { interviewReviews } = useParticipationStore()
   const navigate = useNavigate()
   const { courseId } = useParams<{ courseId: string }>()
   const { courses } = useCourseStore()
 
   const assessmentScore = participation.prevData?.score ?? 'N/A'
-  const interviewScore = participation.restrictedData?.score ?? 'N/A'
+  const interviewScore = interviewReviews[participation.courseParticipationID]?.score ?? 'N/A'
 
-  const applicationPhaseId = courses
-    .find((c) => c.id === courseId)
-    ?.coursePhases.find((p) => p.coursePhaseType === 'Application')?.id
-  const applicationLink =
-    courseId && applicationPhaseId && participation.courseParticipationID
-      ? `/management/course/${courseId}/${applicationPhaseId}/participants/${participation.courseParticipationID}`
-      : undefined
+  const applicationLink = getApplicationParticipantPath(
+    courses,
+    courseId,
+    participation.courseParticipationID,
+  )
 
   return (
     <Card className='h-full relative overflow-hidden'>
       <div className={`h-16 ${getStatusColor(participation.passStatus)}`} />
 
       <div className='mb-8'>
-        <Avatar className='absolute w-24 h-24 border-4 border-background rounded-full transform left-3 -translate-y-1/2'>
-          <AvatarImage
-            src={getGravatarUrl(participation.student.email)}
-            alt={participation.student.lastName}
-          />
-          <AvatarFallback className='rounded-full font-bold text-lg'>
-            {participation.student.firstName[0]}
-            {participation.student.lastName[0]}
-          </AvatarFallback>
-        </Avatar>
+        <ProfilePicture
+          studentId={participation.student.id}
+          firstName={participation.student.firstName}
+          lastName={participation.student.lastName}
+          size='lg'
+          className='absolute border-4 border-background rounded-full transform left-3 -translate-y-1/2'
+        />
       </div>
 
       <CardHeader>
-        <CardTitle className='text-left'>
-          {participation.student.firstName} {participation.student.lastName}
-        </CardTitle>
-        {interviewSlot && (
-          <div className='mt-2 space-y-1'>
-            <div className='flex items-center gap-2 text-sm text-muted-foreground'>
-              <Calendar className='h-3 w-3' />
-              <span>{format(new Date(interviewSlot.startTime), 'PPP')}</span>
-            </div>
-            <div className='flex items-center gap-2 text-sm text-muted-foreground'>
-              <Clock className='h-3 w-3' />
-              <span>
-                {format(new Date(interviewSlot.startTime), 'p')} -{' '}
-                {format(new Date(interviewSlot.endTime), 'p')}
-              </span>
-            </div>
-            {interviewSlot.location && (
-              <div className='flex items-center gap-2 text-sm text-muted-foreground'>
-                <MapPin className='h-3 w-3 shrink-0' />
-                {interviewSlot.location.match(/^https?:\/\//) ? (
-                  <a
-                    href={interviewSlot.location}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='text-blue-600 hover:underline truncate min-w-0'
-                  >
-                    {interviewSlot.location}
-                  </a>
-                ) : (
-                  <span className='truncate min-w-0'>{interviewSlot.location}</span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        <CardTitle className='text-left'>{getStudentName(participation.student)}</CardTitle>
       </CardHeader>
 
       <CardContent className='grid gap-2'>

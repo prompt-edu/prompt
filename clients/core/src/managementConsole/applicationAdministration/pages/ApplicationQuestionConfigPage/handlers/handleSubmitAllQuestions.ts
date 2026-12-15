@@ -51,44 +51,14 @@ export const handleSubmitAllQuestions = async ({
     const questionsMultiSelect = applicationQuestions
       .filter((q) => 'options' in q)
       .map((q) => q as ApplicationQuestionMultiSelect)
-      .map((q) => {
-        if (!q.accessibleForOtherPhases) {
-          return {
-            ...q,
-            accessKey: '', // Do not modify access key (is not shown if export switched off)
-          }
-        } else {
-          return q
-        }
-      })
 
     const questionsText = applicationQuestions
       .filter((q) => !('options' in q) && !('allowedFileTypes' in q))
       .map((q) => q as ApplicationQuestionText)
-      .map((q) => {
-        if (!q.accessibleForOtherPhases) {
-          return {
-            ...q,
-            accessKey: '', // Do not modify access key (is not shown if export switched off)
-          }
-        } else {
-          return q
-        }
-      })
 
     const questionsFileUpload = applicationQuestions
       .filter((q) => 'allowedFileTypes' in q)
       .map((q) => q as ApplicationQuestionFileUpload)
-      .map((q) => {
-        if (!q.accessibleForOtherPhases) {
-          return {
-            ...q,
-            accessKey: '', // Do not modify access key (is not shown if export switched off)
-          }
-        } else {
-          return q
-        }
-      })
 
     const updateForm: UpdateApplicationForm = {
       deleteQuestionsText: deletedTextQuestion ?? [],

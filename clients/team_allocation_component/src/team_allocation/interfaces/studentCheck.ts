@@ -7,7 +7,7 @@ export type StudentCheck = {
   missingMessage: string
   problemDescription: string
   details: string
-  category: 'previous' | 'devices' | 'comments' | 'score' | 'language' | 'survey'
+  category: 'previous' | 'devices' | 'comments' | 'score' | 'survey'
   highLevelCategory: 'previous' | 'survey'
   icon: React.ReactNode
 }

@@ -538,16 +538,14 @@ type ApplicationAssessment struct {
 }
 
 type ApplicationQuestionFileUpload struct {
-	ID                       uuid.UUID   `json:"id"`
-	CoursePhaseID            uuid.UUID   `json:"course_phase_id"`
-	Title                    string      `json:"title"`
-	Description              pgtype.Text `json:"description"`
-	IsRequired               bool        `json:"is_required"`
-	AllowedFileTypes         pgtype.Text `json:"allowed_file_types"`
-	MaxFileSizeMb            pgtype.Int4 `json:"max_file_size_mb"`
-	OrderNum                 int32       `json:"order_num"`
-	AccessibleForOtherPhases bool        `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
+	ID               uuid.UUID   `json:"id"`
+	CoursePhaseID    uuid.UUID   `json:"course_phase_id"`
+	Title            string      `json:"title"`
+	Description      pgtype.Text `json:"description"`
+	IsRequired       bool        `json:"is_required"`
+	AllowedFileTypes pgtype.Text `json:"allowed_file_types"`
+	MaxFileSizeMb    pgtype.Int4 `json:"max_file_size_mb"`
+	OrderNum         int32       `json:"order_num"`
 }
 
 type ApplicationQuestionMultiSelect struct {
@@ -563,7 +561,6 @@ type ApplicationQuestionMultiSelect struct {
 	Options                  []string    `json:"options"`
 	OrderNum                 pgtype.Int4 `json:"order_num"`
 	AccessibleForOtherPhases pgtype.Bool `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
 }
 
 type ApplicationQuestionText struct {
@@ -578,7 +575,6 @@ type ApplicationQuestionText struct {
 	AllowedLength            pgtype.Int4 `json:"allowed_length"`
 	OrderNum                 pgtype.Int4 `json:"order_num"`
 	AccessibleForOtherPhases pgtype.Bool `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
 }
 
 type AuditLog struct {

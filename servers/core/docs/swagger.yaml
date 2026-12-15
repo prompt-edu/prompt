@@ -212,10 +212,6 @@ definitions:
     type: object
   applicationDTO.CreateQuestionFileUpload:
     properties:
-      accessKey:
-        type: string
-      accessibleForOtherPhases:
-        type: boolean
       allowedFileTypes:
         type: string
       coursePhaseID:
@@ -233,8 +229,6 @@ definitions:
     type: object
   applicationDTO.CreateQuestionMultiSelect:
     properties:
-      accessKey:
-        type: string
       accessibleForOtherPhases:
         description: using pgtype as this allows for optional values
         type: boolean
@@ -263,8 +257,6 @@ definitions:
     type: object
   applicationDTO.CreateQuestionText:
     properties:
-      accessKey:
-        type: string
       accessibleForOtherPhases:
         description: using pgtype as this allows for optional values
         type: boolean
@@ -296,8 +288,6 @@ definitions:
     type: object
   applicationDTO.ExportedAnswerColumn:
     properties:
-      key:
-        type: string
       orderNum:
         type: integer
       questionID:
@@ -493,10 +483,6 @@ definitions:
     type: object
   applicationDTO.QuestionFileUpload:
     properties:
-      accessKey:
-        type: string
-      accessibleForOtherPhases:
-        type: boolean
       allowedFileTypes:
         type: string
       coursePhaseID:
@@ -516,8 +502,6 @@ definitions:
     type: object
   applicationDTO.QuestionMultiSelect:
     properties:
-      accessKey:
-        type: string
       accessibleForOtherPhases:
         description: using pgtype as this allows for optional values
         type: boolean
@@ -548,8 +532,6 @@ definitions:
     type: object
   applicationDTO.QuestionText:
     properties:
-      accessKey:
-        type: string
       accessibleForOtherPhases:
         description: using pgtype as this allows for optional values
         type: boolean

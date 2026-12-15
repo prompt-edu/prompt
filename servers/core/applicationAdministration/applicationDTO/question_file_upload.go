@@ -7,16 +7,14 @@ import (
 )
 
 type QuestionFileUpload struct {
-	ID                       uuid.UUID   `json:"id"`
-	CoursePhaseID            uuid.UUID   `json:"coursePhaseID"`
-	Title                    string      `json:"title"`
-	Description              string      `json:"description"`
-	IsRequired               bool        `json:"isRequired"`
-	AllowedFileTypes         string      `json:"allowedFileTypes"`
-	MaxFileSizeMB            int         `json:"maxFileSizeMB"`
-	OrderNum                 int         `json:"orderNum"`
-	AccessibleForOtherPhases pgtype.Bool `json:"accessibleForOtherPhases" swaggertype:"boolean"`
-	AccessKey                pgtype.Text `json:"accessKey" swaggertype:"string"`
+	ID               uuid.UUID `json:"id"`
+	CoursePhaseID    uuid.UUID `json:"coursePhaseID"`
+	Title            string    `json:"title"`
+	Description      string    `json:"description"`
+	IsRequired       bool      `json:"isRequired"`
+	AllowedFileTypes string    `json:"allowedFileTypes"`
+	MaxFileSizeMB    int       `json:"maxFileSizeMB"`
+	OrderNum         int       `json:"orderNum"`
 }
 
 func (a QuestionFileUpload) GetDBModel() db.UpdateApplicationQuestionFileUploadParams {
@@ -36,15 +34,13 @@ func (a QuestionFileUpload) GetDBModel() db.UpdateApplicationQuestionFileUploadP
 	}
 
 	return db.UpdateApplicationQuestionFileUploadParams{
-		ID:                       a.ID,
-		Title:                    a.Title,
-		Description:              description,
-		IsRequired:               a.IsRequired,
-		AllowedFileTypes:         allowedFileTypes,
-		MaxFileSizeMb:            maxFileSizeMB,
-		OrderNum:                 int32(a.OrderNum),
-		AccessibleForOtherPhases: a.AccessibleForOtherPhases.Bool,
-		AccessKey:                a.AccessKey,
+		ID:               a.ID,
+		Title:            a.Title,
+		Description:      description,
+		IsRequired:       a.IsRequired,
+		AllowedFileTypes: allowedFileTypes,
+		MaxFileSizeMb:    maxFileSizeMB,
+		OrderNum:         int32(a.OrderNum),
 	}
 }
 
@@ -65,15 +61,13 @@ func GetQuestionFileUploadDTOFromDBModel(question db.ApplicationQuestionFileUplo
 	}
 
 	return QuestionFileUpload{
-		ID:                       question.ID,
-		CoursePhaseID:            question.CoursePhaseID,
-		Title:                    question.Title,
-		Description:              description,
-		IsRequired:               question.IsRequired,
-		AllowedFileTypes:         allowedFileTypes,
-		MaxFileSizeMB:            maxFileSizeMB,
-		OrderNum:                 int(question.OrderNum),
-		AccessibleForOtherPhases: pgtype.Bool{Bool: question.AccessibleForOtherPhases, Valid: true},
-		AccessKey:                question.AccessKey,
+		ID:               question.ID,
+		CoursePhaseID:    question.CoursePhaseID,
+		Title:            question.Title,
+		Description:      description,
+		IsRequired:       question.IsRequired,
+		AllowedFileTypes: allowedFileTypes,
+		MaxFileSizeMB:    maxFileSizeMB,
+		OrderNum:         int(question.OrderNum),
 	}
 }

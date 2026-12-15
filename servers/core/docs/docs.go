@@ -7259,12 +7259,6 @@ const docTemplate = `{
         "applicationDTO.CreateQuestionFileUpload": {
             "type": "object",
             "properties": {
-                "accessKey": {
-                    "type": "string"
-                },
-                "accessibleForOtherPhases": {
-                    "type": "boolean"
-                },
                 "allowedFileTypes": {
                     "type": "string"
                 },
@@ -7291,9 +7285,6 @@ const docTemplate = `{
         "applicationDTO.CreateQuestionMultiSelect": {
             "type": "object",
             "properties": {
-                "accessKey": {
-                    "type": "string"
-                },
                 "accessibleForOtherPhases": {
                     "description": "using pgtype as this allows for optional values",
                     "type": "boolean"
@@ -7336,9 +7327,6 @@ const docTemplate = `{
         "applicationDTO.CreateQuestionText": {
             "type": "object",
             "properties": {
-                "accessKey": {
-                    "type": "string"
-                },
                 "accessibleForOtherPhases": {
                     "description": "using pgtype as this allows for optional values",
                     "type": "boolean"
@@ -7386,9 +7374,6 @@ const docTemplate = `{
         "applicationDTO.ExportedAnswerColumn": {
             "type": "object",
             "properties": {
-                "key": {
-                    "type": "string"
-                },
                 "orderNum": {
                     "type": "integer"
                 },
@@ -7686,12 +7671,6 @@ const docTemplate = `{
         "applicationDTO.QuestionFileUpload": {
             "type": "object",
             "properties": {
-                "accessKey": {
-                    "type": "string"
-                },
-                "accessibleForOtherPhases": {
-                    "type": "boolean"
-                },
                 "allowedFileTypes": {
                     "type": "string"
                 },
@@ -7721,9 +7700,6 @@ const docTemplate = `{
         "applicationDTO.QuestionMultiSelect": {
             "type": "object",
             "properties": {
-                "accessKey": {
-                    "type": "string"
-                },
                 "accessibleForOtherPhases": {
                     "description": "using pgtype as this allows for optional values",
                     "type": "boolean"
@@ -7769,9 +7745,6 @@ const docTemplate = `{
         "applicationDTO.QuestionText": {
             "type": "object",
             "properties": {
-                "accessKey": {
-                    "type": "string"
-                },
                 "accessibleForOtherPhases": {
                     "description": "using pgtype as this allows for optional values",
                     "type": "boolean"

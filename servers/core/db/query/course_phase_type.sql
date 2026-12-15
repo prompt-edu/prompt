@@ -170,10 +170,14 @@ VALUES (gen_random_uuid(),
               {
                 "type": "object",
                 "properties": {
-                  "answer": {
+                  "questionID": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
                     "type": "string"
                   },
-                  "key": {
+                  "answer": {
                     "type": "string"
                   },
                   "order_num": {
@@ -187,8 +191,9 @@ VALUES (gen_random_uuid(),
                   }
                 },
                 "required": [
+                  "questionID",
+                  "title",
                   "answer",
-                  "key",
                   "order_num",
                   "type"
                 ]
@@ -196,14 +201,18 @@ VALUES (gen_random_uuid(),
               {
                 "type": "object",
                 "properties": {
+                  "questionID": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
                   "answer": {
                     "type": "array",
                     "items": {
                       "type": "string"
                     }
-                  },
-                  "key": {
-                    "type": "string"
                   },
                   "order_num": {
                     "type": "integer"
@@ -216,8 +225,9 @@ VALUES (gen_random_uuid(),
                   }
                 },
                 "required": [
+                  "questionID",
+                  "title",
                   "answer",
-                  "key",
                   "order_num",
                   "type"
                 ]
@@ -251,9 +261,6 @@ VALUES (gen_random_uuid(),
                   "answer": {
                     "type": "string"
                   },
-                  "key": {
-                    "type": "string"
-                  },
                   "order_num": {
                     "type": "integer"
                   },
@@ -268,7 +275,6 @@ VALUES (gen_random_uuid(),
                   "questionID",
                   "title",
                   "answer",
-                  "key",
                   "order_num",
                   "type"
                 ]
@@ -289,9 +295,6 @@ VALUES (gen_random_uuid(),
                       "type": "string"
                     }
                   },
-                  "key": {
-                    "type": "string"
-                  },
                   "order_num": {
                     "type": "integer"
                   },
@@ -306,7 +309,6 @@ VALUES (gen_random_uuid(),
                   "questionID",
                   "title",
                   "answer",
-                  "key",
                   "order_num",
                   "type"
                 ]

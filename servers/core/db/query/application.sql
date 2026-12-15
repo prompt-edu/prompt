@@ -24,12 +24,12 @@ SELECT EXISTS (
 
 
 -- name: CreateApplicationQuestionText :exec
-INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases, access_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: CreateApplicationQuestionMultiSelect :exec
-INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases, access_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
+INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: UpdateApplicationQuestionMultiSelect :exec
 UPDATE application_question_multi_select
@@ -43,8 +43,7 @@ SET
     max_select = COALESCE($8, max_select),
     options = COALESCE($9, options),
     order_num = COALESCE($10, order_num),
-    accessible_for_other_phases = COALESCE($11, accessible_for_other_phases),
-    access_key = COALESCE($12, access_key)
+    accessible_for_other_phases = COALESCE($11, accessible_for_other_phases)
 WHERE id = $1;
 
 -- name: UpdateApplicationQuestionText :exec
@@ -58,8 +57,7 @@ SET
     is_required = COALESCE($7, is_required),
     allowed_length = COALESCE($8, allowed_length),
     order_num = COALESCE($9, order_num),
-    accessible_for_other_phases = COALESCE($10, accessible_for_other_phases),
-    access_key = COALESCE($11, access_key)
+    accessible_for_other_phases = COALESCE($10, accessible_for_other_phases)
 WHERE id = $1;
 
 
@@ -341,8 +339,8 @@ SELECT * FROM application_question_file_upload
 WHERE course_phase_id = $1;
 
 -- name: CreateApplicationQuestionFileUpload :exec
-INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num, accessible_for_other_phases, access_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: UpdateApplicationQuestionFileUpload :exec
 UPDATE application_question_file_upload
@@ -352,9 +350,7 @@ SET
     is_required = COALESCE($4, is_required),
     allowed_file_types = COALESCE($5, allowed_file_types),
     max_file_size_mb = COALESCE($6, max_file_size_mb),
-    order_num = COALESCE($7, order_num),
-    accessible_for_other_phases = COALESCE($8, accessible_for_other_phases),
-    access_key = COALESCE($9, access_key)
+    order_num = COALESCE($7, order_num)
 WHERE id = $1;
 
 -- name: DeleteApplicationQuestionFileUpload :exec
@@ -404,21 +400,17 @@ WHERE aams.course_participation_id = ANY($1::uuid[]);
 -- Questions of this phase that are exported to later phases, in display order. The
 -- exported predicate lives here so it stays in sync with the applicationAnswers
 -- projection in course_phase_participation.sql.
-SELECT aqt.id, aqt.access_key::text AS access_key, COALESCE(aqt.title, '')::text AS title,
+SELECT aqt.id, COALESCE(aqt.title, '')::text AS title,
        COALESCE(aqt.order_num, 0)::int AS order_num, 'text'::text AS question_type
 FROM application_question_text aqt
 WHERE aqt.course_phase_id = $1
   AND aqt.accessible_for_other_phases = true
-  AND aqt.access_key IS NOT NULL
-  AND aqt.access_key <> ''
 UNION ALL
-SELECT aqms.id, aqms.access_key::text AS access_key, COALESCE(aqms.title, '')::text AS title,
+SELECT aqms.id, COALESCE(aqms.title, '')::text AS title,
        COALESCE(aqms.order_num, 0)::int AS order_num, 'multiselect'::text AS question_type
 FROM application_question_multi_select aqms
 WHERE aqms.course_phase_id = $1
   AND aqms.accessible_for_other_phases = true
-  AND aqms.access_key IS NOT NULL
-  AND aqms.access_key <> ''
 ORDER BY order_num, question_type;
 
 -- name: GetExportedApplicationAnswersForCoursePhase :many
@@ -429,8 +421,6 @@ FROM application_answer_text aat
 JOIN application_question_text aqt ON aat.application_question_id = aqt.id
 WHERE aqt.course_phase_id = $1
   AND aqt.accessible_for_other_phases = true
-  AND aqt.access_key IS NOT NULL
-  AND aqt.access_key <> ''
   AND aat.answer IS NOT NULL
   AND aat.answer <> ''
 UNION ALL
@@ -440,8 +430,6 @@ FROM application_answer_multi_select aams
 JOIN application_question_multi_select aqms ON aams.application_question_id = aqms.id
 WHERE aqms.course_phase_id = $1
   AND aqms.accessible_for_other_phases = true
-  AND aqms.access_key IS NOT NULL
-  AND aqms.access_key <> ''
   AND aams.answer IS NOT NULL
   AND cardinality(aams.answer) > 0;
 

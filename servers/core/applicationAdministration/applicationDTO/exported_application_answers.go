@@ -4,7 +4,6 @@ import "github.com/google/uuid"
 
 type ExportedAnswerColumn struct {
 	QuestionID uuid.UUID `json:"questionID"`
-	Key        string    `json:"key"`
 	Title      string    `json:"title"`
 	OrderNum   int32     `json:"orderNum"`
 	Type       string    `json:"type"`

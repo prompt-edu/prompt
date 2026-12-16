@@ -8,6 +8,7 @@ import {
   type ProbeResult,
   phaseCardStatus,
   phaseServer,
+  serverProbeInterval,
   serverStatus,
 } from './phaseStatus'
 
@@ -95,6 +96,21 @@ describe('phaseServer', () => {
   it('has no server for an unknown phase type', () => {
     expect(phaseServer([matching, interview], 'Assessment')).toBeUndefined()
     expect(phaseServer([], '')).toBeUndefined()
+  })
+})
+
+describe('serverProbeInterval', () => {
+  it('stops probing a healthy server', () => {
+    expect(serverProbeInterval('success', serviceInfo(true))).toBe(false)
+  })
+
+  it('keeps probing a server that reports itself unhealthy', () => {
+    expect(serverProbeInterval('success', serviceInfo(false))).toBe(30_000)
+  })
+
+  it('keeps probing a server that failed, even with healthy data left from before', () => {
+    expect(serverProbeInterval('error', undefined)).toBe(30_000)
+    expect(serverProbeInterval('error', serviceInfo(true))).toBe(30_000)
   })
 })
 

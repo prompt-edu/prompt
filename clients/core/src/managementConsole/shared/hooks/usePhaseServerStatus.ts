@@ -5,6 +5,7 @@ import { useGetCoursePhaseTypes } from '../../pages/SystemStatusPage/hooks/useGe
 import {
   phaseServer,
   type ServiceStatus,
+  serverProbeInterval,
   serverStatus,
 } from '../../pages/SystemStatusPage/utils/phaseStatus'
 
@@ -21,6 +22,7 @@ export function usePhaseServerStatus(coursePhaseType: string): ServiceStatus | u
     queryFn: server ? () => coreApi.system.serviceInfo(server) : skipToken,
     retry: false,
     staleTime: 30_000,
+    refetchInterval: (query) => serverProbeInterval(query.state.status, query.state.data),
   })
   return server && !probe.isPending ? serverStatus(probe) : undefined
 }

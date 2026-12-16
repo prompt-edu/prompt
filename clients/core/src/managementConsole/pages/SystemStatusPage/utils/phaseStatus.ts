@@ -38,6 +38,18 @@ export function phaseServer(
   return phaseTypes.find((type) => type.name === typeName && isRealMicroservice(type.baseUrl))
 }
 
+/**
+ * How long to wait before probing a phase server again: never while it is healthy, and every 30 s
+ * while it is down or unhealthy, so a recovery clears the warning without a reload. A failed
+ * probe keeps the last healthy data, so the status has to be checked too.
+ */
+export function serverProbeInterval(
+  status: 'pending' | 'error' | 'success',
+  data: ServiceInfo | undefined,
+): number | false {
+  return status === 'success' && data?.healthy ? false : 30_000
+}
+
 export function serverStatus({ data, isError }: ProbeResult<ServiceInfo>): ServiceStatus {
   if (isError || data == null) {
     return 'Offline'

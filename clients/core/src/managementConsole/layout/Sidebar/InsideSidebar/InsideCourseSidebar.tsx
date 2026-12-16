@@ -4,6 +4,7 @@ import { CourseConfiguratorSidebar } from '@managementConsole/PhaseMapping/Exter
 import { CourseMailingSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseMailingSidebar'
 import { CourseSettingsSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseSettingsSidebar'
 import { CourseUserManagementSidebar } from '@managementConsole/PhaseMapping/ExternalSidebars/CourseUserManagementSidebar'
+import { PhaseSidebarMapping } from '@managementConsole/PhaseMapping/PhaseSidebarMapping'
 import { useCourseStore } from '@tumaet/prompt-shared-state'
 import {
   SidebarGroup,
@@ -12,10 +13,10 @@ import {
   SidebarMenu,
 } from '@tumaet/prompt-ui-components'
 import { Gauge } from 'lucide-react'
-import { useMemo } from 'react'
+import { Suspense, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
+import { DisabledSidebarMenuItem } from './components/DisabledSidebarMenuItem'
 import { InsideSidebarMenuItem } from './components/InsideSidebarMenuItem'
-import { PhaseSidebarItem } from './components/PhaseSidebarItem'
 
 export const InsideCourseSidebar = () => {
   const { courseId } = useParams<{ courseId: string }>()
@@ -50,15 +51,25 @@ export const InsideCourseSidebar = () => {
       <SidebarGroup className='pt-1'>
         <SidebarGroupLabel>Course Phases</SidebarGroupLabel>
         <SidebarGroupContent>
-          {sortedPhases.map((phase) => (
-            <PhaseSidebarItem
-              key={phase.id}
-              rootPath={`${rootPath}/${phase.id}`}
-              coursePhaseID={phase.id}
-              title={phase.name}
-              coursePhaseType={phase.coursePhaseType}
-            />
-          ))}
+          {sortedPhases.map((phase) => {
+            if (phase.coursePhaseType in PhaseSidebarMapping) {
+              const PhaseComponent = PhaseSidebarMapping[phase.coursePhaseType]
+              return (
+                <Suspense
+                  key={phase.id}
+                  fallback={<DisabledSidebarMenuItem key={phase.id} title={'Loading...'} />}
+                >
+                  <PhaseComponent
+                    rootPath={`${rootPath}/${phase.id}`}
+                    title={phase.name}
+                    coursePhaseID={phase.id}
+                  />
+                </Suspense>
+              )
+            } else {
+              return <DisabledSidebarMenuItem key={phase.id} title={`Unknown ${phase.name}`} />
+            }
+          })}
 
           {/*
             Empty state shown when no phase menu item is visible to the current user.

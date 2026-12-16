@@ -7,6 +7,7 @@ import {
   clientStatus,
   type ProbeResult,
   phaseCardStatus,
+  phaseServer,
   serverStatus,
 } from './phaseStatus'
 
@@ -76,6 +77,24 @@ describe('buildPhaseStatusEntries', () => {
 
     expect(entries.map((entry) => entry.phaseType.name)).toEqual(['Interview', 'Matching'])
     expect(entries.map((entry) => entry.remote?.name)).not.toContain('example_component')
+  })
+})
+
+describe('phaseServer', () => {
+  const interview = phaseType('Interview', 'http://localhost:8087/interview/api')
+  const matching = phaseType('Matching', 'core')
+
+  it('finds the phase type that runs its own server', () => {
+    expect(phaseServer([matching, interview], 'Interview')).toBe(interview)
+  })
+
+  it('has no server for a phase type that core handles', () => {
+    expect(phaseServer([matching, interview], 'Matching')).toBeUndefined()
+  })
+
+  it('has no server for an unknown phase type', () => {
+    expect(phaseServer([matching, interview], 'Assessment')).toBeUndefined()
+    expect(phaseServer([], '')).toBeUndefined()
   })
 })
 

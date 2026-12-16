@@ -31,6 +31,13 @@ export function buildPhaseStatusEntries(
     .sort((a, b) => a.phaseType.name.localeCompare(b.phaseType.name))
 }
 
+export function phaseServer(
+  phaseTypes: CoursePhaseType[],
+  typeName: string,
+): CoursePhaseType | undefined {
+  return phaseTypes.find((type) => type.name === typeName && isRealMicroservice(type.baseUrl))
+}
+
 export function serverStatus({ data, isError }: ProbeResult<ServiceInfo>): ServiceStatus {
   if (isError || data == null) {
     return 'Offline'

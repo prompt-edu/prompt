@@ -11,7 +11,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseParticipation/coursePhaseParticipationDTO"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts the course phase participation endpoints on the given router group.
@@ -123,21 +122,18 @@ func (s *CoursePhaseParticipationService) getParticipationsForCoursePhase(c *gin
 func (s *CoursePhaseParticipationService) getParticipation(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("uuid"))
 	if err != nil {
-		log.Error("Error parsing course phase ID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, err := uuid.Parse(c.Param("course_participation_id"))
 	if err != nil {
-		log.Error("Error parsing course participation ID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipation, err := s.GetCoursePhaseParticipation(c, coursePhaseID, courseParticipationID)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
+
+	"github.com/prompt-edu/prompt-sdk/tracing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -13,7 +14,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/privacy/privacyDTO"
 	"github.com/prompt-edu/prompt/servers/core/privacy/service"
-	log "github.com/sirupsen/logrus"
 )
 
 // @Summary Privacy Endpoints
@@ -51,7 +51,6 @@ func (h *privacyHandler) createNewSubjectDataDeletionRequest(c *gin.Context) {
 
 	record, err := h.service.CreateDeletionRequest(c)
 	if err != nil {
-		log.Error("data deletion request creation failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -72,7 +71,6 @@ func (h *privacyHandler) createNewSubjectDataDeletionRequest(c *gin.Context) {
 func (h *privacyHandler) getLatestDeletionRequest(c *gin.Context) {
 	request, err := h.service.GetLatestDeletionRequestForUser(c)
 	if err != nil {
-		log.Error("get latest deletion request failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -109,7 +107,6 @@ func (h *privacyHandler) getDeletionRequest(c *gin.Context) {
 
 	record, err := h.service.GetDeletionRequestWithSubrequests(c, requestID)
 	if err != nil {
-		log.Error("get deletion request failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -127,7 +124,6 @@ func (h *privacyHandler) getDeletionRequest(c *gin.Context) {
 func (h *privacyHandler) getAllDeletionRequests(c *gin.Context) {
 	records, err := h.service.GetAllDeletionRequests(c)
 	if err != nil {
-		log.Error("get all deletion requests failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -173,7 +169,6 @@ func (h *privacyHandler) decideDeletionRequest(c *gin.Context) {
 				sdkUtils.HandleError(c, http.StatusConflict, err)
 				return
 			}
-			log.Error("deletion request rejection failed: ", err)
 			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
@@ -186,13 +181,11 @@ func (h *privacyHandler) decideDeletionRequest(c *gin.Context) {
 				sdkUtils.HandleError(c, http.StatusConflict, err)
 				return
 			}
-			log.Error("deletion request approval failed: ", err)
 			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		state, err := h.service.PrepareDataDeletion(c, record)
 		if err != nil {
-			log.Error("deletion preparation failed: ", err)
 			h.service.MarkDeletionRequestFailed(c, requestID)
 			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
@@ -244,7 +237,6 @@ func (h *privacyHandler) adminInitiateDeletionRequests(c *gin.Context) {
 
 	records, err := h.service.CreateAdminInitiatedDeletionRequests(c, body.StudentIDs)
 	if err != nil {
-		log.Error("admin-initiated deletion creation failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -282,7 +274,6 @@ func (h *privacyHandler) adminInitiatedDeletionsStatus(c *gin.Context) {
 
 	records, err := h.service.GetDeletionRequestsByIDs(c, body.IDs)
 	if err != nil {
-		log.Error("deletion status fetch failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

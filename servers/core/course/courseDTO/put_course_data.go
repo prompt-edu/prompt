@@ -1,10 +1,10 @@
 package courseDTO
 
 import (
+	"fmt"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
-	log "github.com/sirupsen/logrus"
 )
 
 type UpdateCourseData struct {
@@ -21,14 +21,12 @@ type UpdateCourseData struct {
 func (c UpdateCourseData) GetDBModel() (db.UpdateCourseParams, error) {
 	restrictedData, err := c.RestrictedData.GetDBModel()
 	if err != nil {
-		log.Error("failed to create Course DTO from DB model")
-		return db.UpdateCourseParams{}, err
+		return db.UpdateCourseParams{}, fmt.Errorf("failed to create Course DTO from DB model: %w", err)
 	}
 
 	studentReadableData, err := c.StudentReadableData.GetDBModel()
 	if err != nil {
-		log.Error("failed to create Course DTO from DB model")
-		return db.UpdateCourseParams{}, err
+		return db.UpdateCourseParams{}, fmt.Errorf("failed to create Course DTO from DB model: %w", err)
 	}
 
 	var nullCourseType db.NullCourseType

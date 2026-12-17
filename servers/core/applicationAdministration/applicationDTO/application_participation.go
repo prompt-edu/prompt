@@ -1,13 +1,13 @@
 package applicationDTO
 
 import (
+	"fmt"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/prompt-edu/prompt/servers/core/coursePhase/coursePhaseParticipation/coursePhaseParticipationDTO"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 type ApplicationParticipation struct {
@@ -22,8 +22,7 @@ type ApplicationParticipation struct {
 func GetAllCPPsForCoursePhaseDTOFromDBModel(model db.GetAllApplicationParticipationsRow) (ApplicationParticipation, error) {
 	restrictedData, err := meta.GetMetaDataDTOFromDBModel(model.RestrictedData)
 	if err != nil {
-		log.Error("failed to create Application DTO from DB model")
-		return ApplicationParticipation{}, err
+		return ApplicationParticipation{}, fmt.Errorf("failed to create Application DTO from DB model: %w", err)
 	}
 
 	return ApplicationParticipation{

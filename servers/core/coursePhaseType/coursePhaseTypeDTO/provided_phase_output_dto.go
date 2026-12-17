@@ -1,10 +1,10 @@
 package coursePhaseTypeDTO
 
 import (
+	"fmt"
 	"github.com/google/uuid"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
-	log "github.com/sirupsen/logrus"
 )
 
 type PhaseOutputDTO struct {
@@ -22,8 +22,7 @@ func GetPhaseOutputDTOsFromDBModel(dbModel []db.CoursePhaseTypePhaseProvidedOutp
 	for _, dbModel := range dbModel {
 		dto, err := GetPhaseOutputDTOFromDBModel(dbModel)
 		if err != nil {
-			log.Error("Failed to get ProvidedOutputDTO from DB model")
-			return nil, err
+			return nil, fmt.Errorf("failed to get ProvidedOutputDTO from DB model: %w", err)
 		}
 		DTOs = append(DTOs, dto)
 	}

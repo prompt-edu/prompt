@@ -6,7 +6,6 @@ import (
 
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 func Validate(c studentDTO.CreateStudent) error {
@@ -20,20 +19,16 @@ func Validate(c studentDTO.CreateStudent) error {
 		return err
 	}
 	if c.Nationality == "" {
-		log.Error("nationality is missing")
 		return errors.New("nationality is missing")
 	}
 
 	if !c.CurrentSemester.Valid || c.CurrentSemester.Int32 < 1 {
-		log.Error("semester is invalid")
 		return errors.New("semester is invalid")
 	}
 	if c.StudyProgram == "" {
-		log.Error("study program is invalid")
 		return errors.New("study program is invalid")
 	}
 	if c.StudyDegree != db.StudyDegreeBachelor && c.StudyDegree != db.StudyDegreeMaster {
-		log.Error("study degree is invalid")
 		return errors.New("study degree is invalid")
 	}
 	return nil
@@ -76,11 +71,9 @@ func ValidateImport(c studentDTO.CreateStudent) error {
 
 func validateName(firstName, lastName string) error {
 	if firstName == "" {
-		log.Error("first name is required")
 		return errors.New("first name is required")
 	}
 	if lastName == "" {
-		log.Error("last name is required")
 		return errors.New("last name is required")
 	}
 	return nil

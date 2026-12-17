@@ -1,13 +1,13 @@
 package courseDTO
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
-	log "github.com/sirupsen/logrus"
 )
 
 type Course struct {
@@ -31,14 +31,12 @@ type Course struct {
 func GetCourseDTOFromDBModel(model db.Course) (Course, error) {
 	restrictedData, err := meta.GetMetaDataDTOFromDBModel(model.RestrictedData)
 	if err != nil {
-		log.Error("failed to create Course DTO from DB model")
-		return Course{}, err
+		return Course{}, fmt.Errorf("failed to create Course DTO from DB model: %w", err)
 	}
 
 	studentReadableData, err := meta.GetMetaDataDTOFromDBModel(model.StudentReadableData)
 	if err != nil {
-		log.Error("failed to create Course DTO from DB model")
-		return Course{}, err
+		return Course{}, fmt.Errorf("failed to create Course DTO from DB model: %w", err)
 	}
 
 	dto := Course{

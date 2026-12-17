@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration/applicationDTO"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 // copyApplicationForm copies the application form—including all questions—from
@@ -91,7 +90,6 @@ func copyApplicationForm(c *gin.Context, qtx *db.Queries, sourceCoursePhaseID, t
 func updateApplicationFormHelper(c *gin.Context, qtx *db.Queries, coursePhaseId uuid.UUID, form applicationDTO.UpdateForm) error {
 	isApplicationPhase, err := qtx.CheckIfCoursePhaseIsApplicationPhase(c, coursePhaseId)
 	if err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to check if course phase is application phase: %w", err)
 	}
 
@@ -101,19 +99,16 @@ func updateApplicationFormHelper(c *gin.Context, qtx *db.Queries, coursePhaseId 
 
 	for _, questionID := range form.DeleteQuestionsMultiSelect {
 		if err := qtx.DeleteApplicationQuestionMultiSelect(c, questionID); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not delete multi-select question: %w", err)
 		}
 	}
 	for _, questionID := range form.DeleteQuestionsText {
 		if err := qtx.DeleteApplicationQuestionText(c, questionID); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not delete text question: %w", err)
 		}
 	}
 	for _, questionID := range form.DeleteQuestionsFileUpload {
 		if err := qtx.DeleteApplicationQuestionFileUpload(c, questionID); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not delete file upload question: %w", err)
 		}
 	}
@@ -123,7 +118,6 @@ func updateApplicationFormHelper(c *gin.Context, qtx *db.Queries, coursePhaseId 
 		model.ID = uuid.New()
 		model.CoursePhaseID = coursePhaseId
 		if err := qtx.CreateApplicationQuestionText(c, model); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not create text question: %w", err)
 		}
 	}
@@ -132,7 +126,6 @@ func updateApplicationFormHelper(c *gin.Context, qtx *db.Queries, coursePhaseId 
 		model.ID = uuid.New()
 		model.CoursePhaseID = coursePhaseId
 		if err := qtx.CreateApplicationQuestionMultiSelect(c, model); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not create multi-select question: %w", err)
 		}
 	}
@@ -141,26 +134,22 @@ func updateApplicationFormHelper(c *gin.Context, qtx *db.Queries, coursePhaseId 
 		model.ID = uuid.New()
 		model.CoursePhaseID = coursePhaseId
 		if err := qtx.CreateApplicationQuestionFileUpload(c, model); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not create file upload question: %w", err)
 		}
 	}
 
 	for _, question := range form.UpdateQuestionsMultiSelect {
 		if err := qtx.UpdateApplicationQuestionMultiSelect(c, question.GetDBModel()); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not update multi-select question: %w", err)
 		}
 	}
 	for _, question := range form.UpdateQuestionsText {
 		if err := qtx.UpdateApplicationQuestionText(c, question.GetDBModel()); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not update text question: %w", err)
 		}
 	}
 	for _, question := range form.UpdateQuestionsFileUpload {
 		if err := qtx.UpdateApplicationQuestionFileUpload(c, question.GetDBModel()); err != nil {
-			log.Error(err)
 			return fmt.Errorf("could not update file upload question: %w", err)
 		}
 	}

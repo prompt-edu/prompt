@@ -172,7 +172,6 @@ func sendRequest(ctx context.Context, method, authHeader string, body io.Reader,
 
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
-		log.Error("Error creating request:", err)
 		return nil, fmt.Errorf("failed to create HTTP request: %w", err)
 	}
 
@@ -183,7 +182,6 @@ func sendRequest(ctx context.Context, method, authHeader string, body io.Reader,
 
 	resp, err := client.Do(req)
 	if err != nil {
-		log.Error("Error sending request:", err)
 		return nil, fmt.Errorf("failed to send HTTP request: %w", err)
 	}
 

@@ -13,7 +13,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/meta"
-	log "github.com/sirupsen/logrus"
 )
 
 // copyCourseInternal creates a deep copy of the given course.
@@ -150,7 +149,6 @@ func (s *CourseCopyService) copyCourseInternal(c *gin.Context, sourceCourseID uu
 	}
 
 	if err := course.ProvisionKeycloak(c, createdCourse, requesterID, s.createCourseGroupsAndRoles, s.cleanUpCourseGroupsAndRoles); err != nil {
-		log.Error("failed to create keycloak roles for course: ", err)
 		return courseDTO.Course{}, err
 	}
 

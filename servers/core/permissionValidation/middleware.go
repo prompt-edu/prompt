@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -40,7 +41,7 @@ func CheckAccessControlByID(checkPermission PermissionCheck, idParamName string,
 			return
 		}
 		if err != nil {
-			log.Error("Permission validation failed: ", err)
+			tracing.SetRequestError(c, err)
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Permission validation failed"})
 			return
 		}
@@ -69,6 +70,7 @@ func CheckAccessControlByRole(allowedRoles ...string) gin.HandlerFunc {
 		rolesVal, exists := c.Get("userRoles")
 		if !exists {
 			err := errors.New("user roles not found in context")
+			tracing.SetRequestError(c, err)
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
@@ -76,6 +78,7 @@ func CheckAccessControlByRole(allowedRoles ...string) gin.HandlerFunc {
 		userRoles, ok := rolesVal.(map[string]bool)
 		if !ok {
 			err := errors.New("invalid roles format in context")
+			tracing.SetRequestError(c, err)
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}

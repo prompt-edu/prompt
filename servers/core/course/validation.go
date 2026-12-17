@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -46,50 +45,41 @@ func ValidateCourseIdentifier(name, semesterTag string) error {
 func validateCreateCourse(c courseDTO.CreateCourse) error {
 	if c.Name == "" {
 		errorMessage := "course name is required"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 	if !c.StartDate.Valid {
 		errorMessage := "start date is required"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 	if !c.EndDate.Valid {
 		errorMessage := "end date is required"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 	if !c.Template {
 		if c.StartDate.Time.After(c.EndDate.Time) {
 			errorMessage := "start date must be before end date"
-			log.Error(errorMessage)
 			return errors.New(errorMessage)
 		}
 	}
 	if !c.SemesterTag.Valid || c.SemesterTag.String == "" {
 		errorMessage := "semester tag is required"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 	if err := ValidateCourseIdentifier(c.Name, c.SemesterTag.String); err != nil {
-		log.Error(err)
 		return err
 	}
 	if c.CourseType == "" {
 		errorMessage := "course type is required"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 
 	if c.ShortDescription.Valid && utf8.RuneCountInString(c.ShortDescription.String) > maxShortDescriptionLength {
 		errorMessage := "short description must be 255 characters or fewer"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 
 	if c.LongDescription.Valid && utf8.RuneCountInString(c.LongDescription.String) > maxLongDescriptionLength {
 		errorMessage := "long description must be 5000 characters or fewer"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 
@@ -124,7 +114,6 @@ func (s *CourseService) validateMetaDataGraph(ctx context.Context, courseID uuid
 
 	if !valid {
 		errorMessage := "not all course phases belong to this course"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 
@@ -136,26 +125,22 @@ func validateUpdateCourseData(c courseDTO.UpdateCourseData) error {
 		// either update both or none
 		if !c.StartDate.Valid || !c.EndDate.Valid {
 			errorMessage := "both start and end date must be updated"
-			log.Error(errorMessage)
 			return errors.New(errorMessage)
 		}
 
 		if c.StartDate.Time.After(c.EndDate.Time) {
 			errorMessage := "start date must be before end date"
-			log.Error(errorMessage)
 			return errors.New(errorMessage)
 		}
 	}
 
 	if c.ShortDescription.Valid && utf8.RuneCountInString(c.ShortDescription.String) > maxShortDescriptionLength {
 		errorMessage := "short description must be 255 characters or fewer"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 
 	if c.LongDescription.Valid && utf8.RuneCountInString(c.LongDescription.String) > maxLongDescriptionLength {
 		errorMessage := "long description must be 5000 characters or fewer"
-		log.Error(errorMessage)
 		return errors.New(errorMessage)
 	}
 	return nil

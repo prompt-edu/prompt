@@ -1,11 +1,10 @@
 package applicationAdministration
 
 import (
-	"errors"
+	"fmt"
 
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration/applicationDTO"
 	"github.com/prompt-edu/prompt/servers/core/meta"
-	log "github.com/sirupsen/logrus"
 )
 
 func metaToScoresArray(metaData meta.MetaData) ([]applicationDTO.AdditionalScore, error) {
@@ -16,40 +15,34 @@ func metaToScoresArray(metaData meta.MetaData) ([]applicationDTO.AdditionalScore
 		// Assert that oldScores is a slice of interface{}
 		oldScoresArray, ok := oldScores.([]interface{})
 		if !ok {
-			log.Error("expected []interface{}, got: ", oldScores)
-			return nil, errors.New("could not update additional scores")
+			return nil, fmt.Errorf("could not update additional scores: expected []interface{}, got: %v", oldScores)
 		}
 
 		// For each element in oldScoresArray, we expect a map with "key" and "name" fields
 		for _, scoreItem := range oldScoresArray {
 			scoreMap, ok := scoreItem.(map[string]interface{})
 			if !ok {
-				log.Error("expected map[string]interface{}, got: ", scoreItem)
-				return nil, errors.New("could not update additional scores")
+				return nil, fmt.Errorf("could not update additional scores: expected map[string]interface{}, got: %v", scoreItem)
 			}
 
 			// Get "key" field
 			keyVal, keyFound := scoreMap["key"]
 			if !keyFound {
-				log.Error("missing 'key' in score map: ", scoreMap)
-				return nil, errors.New("could not update additional scores")
+				return nil, fmt.Errorf("could not update additional scores: missing 'key' in score map: %v", scoreMap)
 			}
 			keyStr, ok := keyVal.(string)
 			if !ok {
-				log.Error("expected string for 'key', got: ", keyVal)
-				return nil, errors.New("could not update additional scores")
+				return nil, fmt.Errorf("could not update additional scores: expected string for 'key', got: %v", keyVal)
 			}
 
 			// Get "name" field
 			nameVal, nameFound := scoreMap["name"]
 			if !nameFound {
-				log.Error("missing 'name' in score map: ", scoreMap)
-				return nil, errors.New("could not update additional scores")
+				return nil, fmt.Errorf("could not update additional scores: missing 'name' in score map: %v", scoreMap)
 			}
 			nameStr, ok := nameVal.(string)
 			if !ok {
-				log.Error("expected string for 'name', got: ", nameVal)
-				return nil, errors.New("could not update additional scores")
+				return nil, fmt.Errorf("could not update additional scores: expected string for 'name', got: %v", nameVal)
 			}
 
 			// Append to our scores slice
@@ -94,8 +87,7 @@ func addScoreName(oldMetaData meta.MetaData, newName, newKey string) ([]byte, er
 
 	byteArray, err := metaDataUpdate.GetDBModel()
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("could not update additional scores")
+		return nil, fmt.Errorf("could not update additional scores: %w", err)
 	}
 
 	return byteArray, nil

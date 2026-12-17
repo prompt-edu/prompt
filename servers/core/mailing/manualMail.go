@@ -63,7 +63,7 @@ func (s *MailingService) SendManualMailToParticipants(
 				failedIdentifier = "missing-email"
 			}
 			log.WithField("coursePhaseID", coursePhaseID).
-				WithField("participantIdentifier", failedIdentifier).
+				WithField("courseParticipationID", participant.CourseParticipationID).
 				Warn("Skipping manual mail recipient with missing email address")
 			report.FailedEmails = append(report.FailedEmails, failedIdentifier)
 			continue
@@ -87,7 +87,7 @@ func (s *MailingService) SendManualMailToParticipants(
 
 		recipientEmail := participant.Email.String
 		if err := s.sendMail(courseMailingSettings, recipientEmail, finalSubject, finalContent); err != nil {
-			log.WithError(err).WithField("email", recipientEmail).Warn("Failed to send manual mail to participant")
+			log.WithError(err).WithField("courseParticipationID", participant.CourseParticipationID).Warn("Failed to send manual mail to participant")
 			report.FailedEmails = append(report.FailedEmails, recipientEmail)
 			continue
 		}

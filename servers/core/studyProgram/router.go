@@ -6,10 +6,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/studyProgram/studyProgramDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *StudyProgramService, authMiddleware func() gin.HandlerFunc) {
@@ -38,8 +38,8 @@ func setupStudyProgramRouter(router *gin.RouterGroup, s *StudyProgramService, au
 func (s *StudyProgramService) getAllStudyPrograms(c *gin.Context) {
 	studyPrograms, err := s.ListStudyPrograms(c)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get study programs"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, studyPrograms)
@@ -56,8 +56,8 @@ func (s *StudyProgramService) getAllStudyPrograms(c *gin.Context) {
 func (s *StudyProgramService) getStudentCounts(c *gin.Context) {
 	counts, err := s.GetStudentCounts(c)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to count students per study program"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, counts)
@@ -164,7 +164,7 @@ func handleServiceError(c *gin.Context, err error, fallbackMessage string) {
 	case errors.Is(err, ErrDuplicateStudyProgram), errors.Is(err, ErrDuplicateStudyProgramLabel):
 		sdkUtils.HandleError(c, http.StatusConflict, err)
 	default:
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New(fallbackMessage))
+		tracing.SetRequestError(c, err)
 	}
 }

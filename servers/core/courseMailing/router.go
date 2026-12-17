@@ -7,12 +7,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/core/courseMailing/courseMailingDTO"
 	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts the course-level mail campaign endpoints.
@@ -350,7 +350,7 @@ func handleServiceError(c *gin.Context, err error) {
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 	default:
 		// Do not leak wrapped database/internal error text to the client.
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("internal server error"))
+		tracing.SetRequestError(c, err)
 	}
 }

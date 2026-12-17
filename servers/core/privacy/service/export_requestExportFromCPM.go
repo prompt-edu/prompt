@@ -37,7 +37,7 @@ func RequestExportFromCPM(ctx context.Context, exportDoc ServiceExportRequest, a
 	client := tracing.NewHTTPClient(cpmExportRequestTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
-		log.WithError(err).Error("failed to call CPM export endpoint")
+		log.WithError(err).WithField("target", exportDoc.APIURL).Error("failed to call CPM export endpoint")
 		return Failed
 	}
 	defer func() {
@@ -53,7 +53,7 @@ func RequestExportFromCPM(ctx context.Context, exportDoc ServiceExportRequest, a
 		return SuccessfulNoData
 	default:
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		log.Errorf("CPM export endpoint returned unexpected status %d: %s", resp.StatusCode, string(body))
+		log.WithField("target", exportDoc.APIURL).Errorf("CPM export endpoint returned unexpected status %d: %s", resp.StatusCode, string(body))
 		return Failed
 	}
 }

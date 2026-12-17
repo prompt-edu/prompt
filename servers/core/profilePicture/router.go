@@ -6,10 +6,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/prompt-edu/prompt-sdk/audit"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/profilePicture/profilePictureDTO"
 	"github.com/prompt-edu/prompt/servers/core/utils"
-	log "github.com/sirupsen/logrus"
 )
 
 var errInternal = errors.New("internal server error")
@@ -172,7 +172,7 @@ func handleServiceError(c *gin.Context, err error) {
 	case errors.Is(err, ErrNotFound):
 		sdkUtils.HandleError(c, http.StatusNotFound, err)
 	default:
-		log.Error("profile picture request failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errInternal)
+		tracing.SetRequestError(c, err)
 	}
 }

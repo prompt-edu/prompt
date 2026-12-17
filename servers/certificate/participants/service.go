@@ -116,33 +116,30 @@ func (s *ParticipantsService) GetParticipationsForCoursePhase(ctx context.Contex
 	return result, nil
 }
 
-func (s *ParticipantsService) GetCoursePhaseWithCourse(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (*CoursePhaseWithCourse, error) {
-	url := fmt.Sprintf("%s/api/course_phases/%s", s.coreURL, coursePhaseID.String())
-	log.WithField("url", url).Debug("Fetching course phase info from core service")
+func (s *ParticipantsService) GetCourseName(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (string, error) {
+	coursePhase, err := promptSDK.FetchCoursePhase(ctx, s.coreURL, authHeader, coursePhaseID)
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch course phase: %w", err)
+	}
 
+	url := fmt.Sprintf("%s/api/courses/%s", s.coreURL, coursePhase.CourseID)
 	resp, err := s.makeAuthenticatedRequest(ctx, "GET", url, authHeader)
 	if err != nil {
-		log.WithError(err).Error("Failed to fetch course phase info from core service")
-		return nil, err
+		return "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		log.WithFields(log.Fields{
-			"status": resp.Status,
-			"body":   string(body),
-		}).Error("Failed to fetch course phase info from core service")
-		return nil, fmt.Errorf("failed to fetch course phase info: %s", resp.Status)
+		return "", fmt.Errorf("failed to fetch course %s: %s", coursePhase.CourseID, resp.Status)
 	}
 
-	var coursePhase CoursePhaseWithCourse
-	if err := json.NewDecoder(resp.Body).Decode(&coursePhase); err != nil {
-		log.WithError(err).Error("Failed to decode course phase response")
-		return nil, fmt.Errorf("failed to decode course phase response: %w", err)
+	var course struct {
+		Name string `json:"name"`
 	}
-
-	return &coursePhase, nil
+	if err := json.NewDecoder(resp.Body).Decode(&course); err != nil {
+		return "", fmt.Errorf("failed to decode course response: %w", err)
+	}
+	return course.Name, nil
 }
 
 func (s *ParticipantsService) GetStudentInfo(ctx context.Context, authHeader string, coursePhaseID, studentID uuid.UUID) (*promptTypes.Student, error) {

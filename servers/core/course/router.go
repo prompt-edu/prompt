@@ -13,6 +13,7 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/coursePhase"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
+	"github.com/prompt-edu/prompt/servers/core/meta"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/utils"
 	log "github.com/sirupsen/logrus"
@@ -40,7 +41,7 @@ func setupCourseRouter(router *gin.RouterGroup, s *CourseService, authMiddleware
 	course := router.Group("/courses", authMiddleware())
 	// The management console loads the list for every user; an Org Admin finds the org's courses in it.
 	course.GET("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent, permissionValidation.OrgAdmin, permissionValidation.OrgMember), s.getAllCourses)
-	course.GET("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor), s.getCourseByID)
+	course.GET("/:uuid", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer, permissionValidation.CourseEditor, permissionValidation.CourseStudent), s.getCourseByID)
 	// Org Admins and Members create courses in their org; the handler checks the org.
 	course.POST("/", permissionRoleMiddleware(permissionValidation.PromptAdmin, permissionValidation.PromptLecturer, permissionValidation.OrgAdmin, permissionValidation.OrgMember), s.createCourse)
 	course.PUT("/:uuid/phase_graph", permissionIDMiddleware(permissionValidation.PromptAdmin, permissionValidation.CourseLecturer), s.updateCoursePhaseOrder)
@@ -143,6 +144,10 @@ func (s *CourseService) getCourseByID(c *gin.Context) {
 		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get course"))
 		return
+	}
+
+	if !permissionValidation.HasRestrictedDataAccess(c) {
+		course.RestrictedData = meta.MetaData{}
 	}
 
 	c.IndentedJSON(http.StatusOK, course)

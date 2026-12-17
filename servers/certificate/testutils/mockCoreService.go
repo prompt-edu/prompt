@@ -29,12 +29,33 @@ func SetupMockCoreService() (*httptest.Server, func()) {
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"id":       phaseID,
-			"courseId": courseID.String(),
-			"course": gin.H{
-				"id":   courseID.String(),
-				"name": "Test Course",
-			},
+			"id":                  phaseID,
+			"courseID":            courseID.String(),
+			"name":                "Certificate",
+			"isInitialPhase":      false,
+			"restrictedData":      gin.H{},
+			"studentReadableData": gin.H{},
+			"coursePhaseTypeID":   "70000000-0000-0000-0000-000000000001",
+			"coursePhaseTypeName": "Certificate",
+		})
+	})
+
+	courseNames := map[string]string{
+		"20000000-0000-0000-0000-000000000001": "Test Course",
+		"90000000-0000-0000-0000-000000000001": "Other Course",
+	}
+	router.GET("/api/courses/:id", func(c *gin.Context) {
+		name, ok := courseNames[c.Param("id")]
+		if !ok {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"id":             c.Param("id"),
+			"name":           name,
+			"semesterTag":    "ws26",
+			"restrictedData": gin.H{},
+			"coursePhases":   []gin.H{},
 		})
 	})
 

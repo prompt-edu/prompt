@@ -21,17 +21,6 @@ type ParticipantWithDownloadStatus struct {
 	DownloadCount int32      `json:"downloadCount"`
 }
 
-type Course struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-}
-
-type CoursePhaseWithCourse struct {
-	ID       uuid.UUID `json:"id"`
-	CourseID uuid.UUID `json:"courseId"`
-	Course   Course    `json:"course"`
-}
-
 // CoursePhaseParticipationSelf is the response from core's /participations/self endpoint
 type CoursePhaseParticipationSelf struct {
 	CoursePhaseID         uuid.UUID           `json:"coursePhaseID"`

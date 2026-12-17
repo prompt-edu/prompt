@@ -31,6 +31,8 @@ type CourseRouterTestSuite struct {
 	ctx           context.Context
 	cleanup       func()
 	courseService *CourseService
+	queries       db.Queries
+	conn          *pgxpool.Pool
 }
 
 func (suite *CourseRouterTestSuite) SetupSuite() {
@@ -54,6 +56,8 @@ func (suite *CourseRouterTestSuite) SetupSuite() {
 	}
 
 	suite.cleanup = cleanup
+	suite.queries = *testDB.Queries
+	suite.conn = testDB.Conn
 	coursePhaseService := coursePhase.NewCoursePhaseService(*testDB.Queries, testDB.Conn, resolution.NewResolutionService("localhost:8080"))
 	suite.courseService = NewCourseService(*testDB.Queries, testDB.Conn, coursePhaseService, mockCreateGroupsAndRoles, mockCleanUpGroupsAndRoles, mockDeleteGroupsAndRoles)
 
@@ -346,6 +350,48 @@ func (suite *CourseRouterTestSuite) TestCheckCourseTemplateStatusFalse() {
 	err := json.Unmarshal(resp.Body.Bytes(), &status)
 	assert.NoError(suite.T(), err)
 	assert.False(suite.T(), status.IsTemplate, "Course should not be a template")
+}
+
+func (suite *CourseRouterTestSuite) TestGetCourseByIDHidesRestrictedDataFromStudents() {
+	courseID := uuid.New()
+	_, err := suite.conn.Exec(suite.ctx, `INSERT INTO course (id, name, start_date, end_date, semester_tag, course_type, ects, restricted_data, student_readable_data)
+		VALUES ($1, 'Restricted Test', '2026-10-01', '2027-02-28', 'ws26', 'practical course', 10, '{"secret": "staff only"}', '{"icon": "school"}')`, courseID)
+	suite.Require().NoError(err)
+
+	cases := []struct {
+		role           string
+		wantStatus     int
+		wantRestricted bool
+	}{
+		{"ws26-Restricted Test-Student", http.StatusOK, false},
+		{"ws26-Restricted Test-Lecturer", http.StatusOK, true},
+		{"ws26-Restricted Test-Editor", http.StatusOK, true},
+		{"ws26-Other Course-Student", http.StatusForbidden, false},
+	}
+	for _, tc := range cases {
+		router := gin.Default()
+		setupCourseRouter(router.Group("/api"), suite.courseService, func() gin.HandlerFunc {
+			return sdkTestUtils.MockAuthMiddleware([]string{tc.role})
+		}, permissionValidation.CheckAccessControlByRole, checkAccessControlByIDWrapper(permissionValidation.NewValidationService(suite.queries).CheckCoursePermission))
+		req, _ := http.NewRequest("GET", "/api/courses/"+courseID.String(), nil)
+		resp := httptest.NewRecorder()
+
+		router.ServeHTTP(resp, req)
+
+		suite.Require().Equal(tc.wantStatus, resp.Code, tc.role)
+		if tc.wantStatus != http.StatusOK {
+			continue
+		}
+		var course courseDTO.CourseWithPhases
+		suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &course), tc.role)
+		suite.Equal("Restricted Test", course.Name, tc.role)
+		suite.Equal("school", course.StudentReadableData["icon"], tc.role)
+		if tc.wantRestricted {
+			suite.Equal("staff only", course.RestrictedData["secret"], tc.role)
+		} else {
+			suite.Empty(course.RestrictedData, tc.role)
+		}
+	}
 }
 
 func TestCourseRouterTestSuite(t *testing.T) {

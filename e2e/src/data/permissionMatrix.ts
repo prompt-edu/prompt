@@ -174,10 +174,11 @@ export const SURFACES: Surface[] = [
   {
     // API read of course data - editors may read it even though they cannot open
     // the Settings page (page guard is Admin+Lecturer, API read also allows Editor).
+    // Students read it without restrictedData, e.g. for the course name on a certificate.
     name: 'course detail',
     api: {
       path: (courseId) => `/api/courses/${courseId}`,
-      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor'],
+      allowed: ['admin', 'lecturer', 'course-lecturer', 'course-editor', 'student'],
     },
   },
   {
@@ -243,5 +244,6 @@ export interface CrossCourseCase {
 
 export const CROSS_COURSE: CrossCourseCase[] = [
   { role: 'course-editor', course: SEEDED_COURSES.testCourse, surfaces: ['course detail'] },
+  { role: 'student', course: SEEDED_COURSES.testCourse, surfaces: ['course detail'] },
   { role: 'course-lecturer', course: SEEDED_COURSES.testCourse, surfaces: ['course settings', 'course detail', 'phase config'] },
 ]

@@ -1,19 +1,15 @@
-import type { Team } from '@tumaet/prompt-shared-state'
+import { mapNumberToScoreLevel } from '@tumaet/prompt-shared-state'
 import { getStudentName } from '@tumaet/prompt-ui-components'
 import type { CategoryWithCompetencies } from '../../../interfaces/category'
-import type { Evaluation } from '../../../interfaces/evaluation'
-import type { FeedbackItem } from '../../../interfaces/feedbackItem'
+import type { TutorEvaluationResults } from '../../../interfaces/evaluationResults'
 import { PrintReport } from '../../components/PrintReport/PrintReport'
-import { getTeamMemberName } from '../../utils/getTeamMemberName'
 
 interface TutorEvaluationReportProps {
   tutor: { firstName: string; lastName: string }
   subtitle: string
   tutorTitle: string
   categories: CategoryWithCompetencies[]
-  evaluations: Evaluation[]
-  feedbackItems: FeedbackItem[]
-  teams: Team[]
+  results: TutorEvaluationResults
   className?: string
 }
 
@@ -22,18 +18,16 @@ export const TutorEvaluationReport = ({
   subtitle,
   tutorTitle,
   categories,
-  evaluations,
-  feedbackItems,
-  teams,
+  results,
   className,
 }: TutorEvaluationReportProps) => {
-  const scores = evaluations.map((evaluation) => ({
-    ...evaluation,
-    authorName: getTeamMemberName(teams, evaluation.authorCourseParticipationID),
+  const scores = results.results.map((result) => ({
+    id: result.competencyID,
+    courseParticipationID: results.tutorID,
+    coursePhaseID: results.coursePhaseID,
+    competencyID: result.competencyID,
+    scoreLevel: mapNumberToScoreLevel(result.averageScoreNumeric),
   }))
-  const evaluatorCount = new Set(
-    evaluations.map((evaluation) => evaluation.authorCourseParticipationID),
-  ).size
 
   return (
     <PrintReport
@@ -41,15 +35,19 @@ export const TutorEvaluationReport = ({
       title={`${tutorTitle} Evaluation Results for ${getStudentName(tutor)}`}
       subtitle={subtitle}
       meta={
-        evaluatorCount > 1 ? (
+        <>
           <span>
-            <strong>Evaluators:</strong> {evaluatorCount}
+            <strong>Evaluators:</strong> {results.evaluatorCount}
           </span>
-        ) : undefined
+          <span>
+            Anonymized: scores are averages of competencies rated by at least two students, and
+            feedback is shown without authors once at least two students wrote some.
+          </span>
+        </>
       }
       categories={categories}
       scores={scores}
-      feedbackItems={feedbackItems}
+      feedbackItems={results.feedbackItems}
     />
   )
 }

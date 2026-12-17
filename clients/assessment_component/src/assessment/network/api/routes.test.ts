@@ -344,6 +344,12 @@ const ROUTES: Route[] = [
     url: `${ASSESSMENT_BASE}/evaluation/tutor/${PARTICIPATION}`,
   },
   {
+    name: 'evaluations.anonymousTutorResults',
+    run: () => assessmentApi.evaluations.anonymousTutorResults(PHASE, PARTICIPATION),
+    method: 'get',
+    url: `${ASSESSMENT_BASE}/evaluation/tutor/${PARTICIPATION}/results`,
+  },
+  {
     name: 'evaluations.myResults',
     run: () => assessmentApi.evaluations.myResults(PHASE),
     method: 'get',

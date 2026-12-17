@@ -60,6 +60,8 @@ export const assessmentKeys = {
     myAssessment: (phaseId: Id) => ['myAssessmentResults', phaseId] as const,
     myEvaluation: (phaseId: Id) => ['myEvaluationResults', phaseId] as const,
     myTutorEvaluation: (phaseId: Id) => ['myTutorEvaluationResults', phaseId] as const,
+    tutorEvaluation: (phaseId: Id, tutorParticipationId: Id) =>
+      ['tutorEvaluationResults', phaseId, tutorParticipationId] as const,
     myGradeSuggestion: (phaseId: Id) => ['myGradeSuggestion', phaseId] as const,
   },
   myParticipation: (phaseId: Id) => ['course_phase_participation', phaseId] as const,

@@ -1,6 +1,6 @@
-import type { FeedbackItem } from '../../../interfaces/feedbackItem'
+import type { AnonymousFeedbackItem } from '../../../interfaces/evaluationResults'
 
-export const FeedbackSection = ({ feedbackItems }: { feedbackItems: FeedbackItem[] }) => {
+export const FeedbackSection = ({ feedbackItems }: { feedbackItems: AnonymousFeedbackItem[] }) => {
   const positiveFeedback = feedbackItems.filter((item) => item.feedbackType === 'positive')
   const negativeFeedback = feedbackItems.filter((item) => item.feedbackType === 'negative')
 
@@ -13,8 +13,8 @@ export const FeedbackSection = ({ feedbackItems }: { feedbackItems: FeedbackItem
         <div className='mb-3'>
           <h3 className='text-sm font-medium'>What went well</h3>
           <ul className='ml-5 list-disc text-sm text-gray-700'>
-            {positiveFeedback.map((item) => (
-              <li key={item.id}>{item.feedbackText}</li>
+            {positiveFeedback.map((item, index) => (
+              <li key={`${index}-${item.feedbackText}`}>{item.feedbackText}</li>
             ))}
           </ul>
         </div>
@@ -23,8 +23,8 @@ export const FeedbackSection = ({ feedbackItems }: { feedbackItems: FeedbackItem
         <div>
           <h3 className='text-sm font-medium'>Where to improve</h3>
           <ul className='ml-5 list-disc text-sm text-gray-700'>
-            {negativeFeedback.map((item) => (
-              <li key={item.id}>{item.feedbackText}</li>
+            {negativeFeedback.map((item, index) => (
+              <li key={`${index}-${item.feedbackText}`}>{item.feedbackText}</li>
             ))}
           </ul>
         </div>

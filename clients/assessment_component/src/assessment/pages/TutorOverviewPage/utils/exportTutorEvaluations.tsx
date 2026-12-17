@@ -14,14 +14,11 @@ import { getTeamNamesOfTutor, type TutorRow } from '../../utils/getTutorRows'
 // A tutor leading several teams has one row per team but gets one file with all their teams.
 const fetchTutorEvaluations = (phaseId: string, rows: TutorRow[], teams: Team[]) =>
   Promise.all(
-    [...new Map(rows.map((row) => [row.tutorId, row])).values()].map(async (tutor) => {
-      const [evaluations, feedbackItems] = await Promise.all([
-        assessmentApi.evaluations.ofTutor(phaseId, tutor.tutorId),
-        assessmentApi.feedbackItems.ofTutor(phaseId, tutor.tutorId),
-      ])
-      const teamNames = getTeamNamesOfTutor(teams, tutor.tutorId)
-      return { tutor, teamNames, evaluations, feedbackItems }
-    }),
+    [...new Map(rows.map((row) => [row.tutorId, row])).values()].map(async (tutor) => ({
+      tutor,
+      teamNames: getTeamNamesOfTutor(teams, tutor.tutorId),
+      results: await assessmentApi.evaluations.anonymousTutorResults(phaseId, tutor.tutorId),
+    })),
   )
 
 export const exportTutorEvaluationsAsJson = async (
@@ -31,7 +28,7 @@ export const exportTutorEvaluationsAsJson = async (
 ) => {
   const exportedAt = new Date().toISOString()
   const files = (await fetchTutorEvaluations(phaseId, tutors, teams)).map(
-    ({ tutor, teamNames, evaluations, feedbackItems }) => ({
+    ({ tutor, teamNames, results }) => ({
       baseName: personFileBaseName(tutor),
       extension: 'json',
       content: JSON.stringify(
@@ -44,8 +41,9 @@ export const exportTutorEvaluationsAsJson = async (
             lastName: tutor.lastName,
             teamNames,
           },
-          evaluations,
-          feedbackItems,
+          evaluatorCount: results.evaluatorCount,
+          results: results.results,
+          feedbackItems: results.feedbackItems,
         },
         null,
         2,
@@ -66,7 +64,7 @@ export const exportTutorEvaluationsAsPdf = async (
     fetchTutorEvaluations(phaseId, tutors, teams),
   ])
   const files: ExportFile[] = []
-  for (const { tutor, teamNames, evaluations, feedbackItems } of tutorEvaluations) {
+  for (const { tutor, teamNames, results } of tutorEvaluations) {
     const pdf = await renderReportToPdf(
       <TutorEvaluationReport
         className='block'
@@ -74,9 +72,7 @@ export const exportTutorEvaluationsAsPdf = async (
         subtitle={teamNames.join(', ')}
         tutorTitle={tutorTitle}
         categories={categories}
-        evaluations={evaluations}
-        feedbackItems={feedbackItems}
-        teams={teams}
+        results={results}
       />,
     )
     files.push({ baseName: personFileBaseName(tutor), extension: 'pdf', content: pdf })

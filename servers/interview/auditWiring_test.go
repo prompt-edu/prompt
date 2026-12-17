@@ -151,6 +151,13 @@ func TestAuditMiddlewareUsesDerivedLabels(t *testing.T) {
 	})
 }
 
+func TestAuditMiddlewareRecordsPhaseDeletionRoute(t *testing.T) {
+	requireDeniedEvent(t, http.MethodDelete,
+		auditCoursePhaseRoute,
+		"Deleted the interview phase data",
+		"DELETE "+auditCoursePhaseTemplate)
+}
+
 func TestAuditMiddlewareIgnoresReads(t *testing.T) {
 	sink := &recordingSink{}
 	router, _, _ := newServiceRouter(t, sink)

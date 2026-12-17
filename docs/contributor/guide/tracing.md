@@ -33,11 +33,15 @@ Tracing is on in local development. You need no account and no extra setup.
 3. **Open Jaeger** at [http://127.0.0.1:16686](http://127.0.0.1:16686). In a worktree, `make stack`
    prints the Jaeger address of its stack.
 
-Servers that run in Docker (`docker compose up`) send their traces to the same Jaeger.
+Servers that run in Docker (`docker compose up`) send their traces to the same Jaeger. In a
+worktree, run the servers with `make servers` instead: a plain `docker compose up` there uses
+another Compose project, and its servers do not reach the Jaeger of the worktree's stack.
 
 ### Find the trace of one request
 
-You rarely browse traces. You start from a request and want its trace. There are three ways:
+You rarely browse traces. You start from a request and want its trace. Locally every request is
+recorded, so each of these three ways works. A deployment that records only a share of the
+requests (see the [admin guide](../../admin/tracing.md)) has a trace only for that share.
 
 - **From the browser.** Every response to a traced request carries its trace ID in the
   `X-Trace-Id` header. Copy it from the network tab into the search field at the top of Jaeger.
@@ -73,7 +77,8 @@ Each service has its own color. A request that crosses services shows as one tra
 the outgoing call in the first service is the parent of the request span in the second.
 
 A red span failed. Click it: the tags and the **Logs** section show the error that the handler
-passed to `sdkUtils.HandleError`. The span of the call that received a 4xx or 5xx is red as well,
+passed to `sdkUtils.HandleError`. A handler that answers a 5xx with `c.JSON` leaves a red span
+without the error text; its cause is then in the server log under the same `trace_id`. The span of the call that received a 4xx or 5xx is red as well,
 so you can follow the red spans down to the service where the error started.
 
 ### What traces are good for
@@ -99,8 +104,10 @@ so you can follow the red spans down to the service where the error started.
 
 ### Turn it off
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env.dev` and restart the servers. Tests do not
-need Jaeger.
+Set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env.dev` and restart the servers. This covers the
+servers that `make` starts on the host. Servers in Docker get `http://jaeger:4318` from
+`docker-compose.yml`; without the `jaeger` container they export to nowhere, which is harmless.
+Tests do not need Jaeger.
 
 ## Three rules that keep a trace in one piece
 
@@ -113,6 +120,9 @@ func (s *Service) list(c *gin.Context) {
     teams, err := s.queries.GetTeams(context.Background(), coursePhaseID) // NOT in the trace
 }
 ```
+
+Both forms land in the trace. Only `c.Request.Context()` also stops the query when the client
+leaves; `c` itself is never canceled.
 
 **2. Call other services with the traced client and the request's context.**
 

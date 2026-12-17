@@ -320,7 +320,7 @@ jobs:
             # TRACING_ENABLED is the one switch for tracing: it selects the compose profile with
             # Jaeger and points every server at it.
             PROFILES="${{ vars.AI_ENABLED == 'true' && 'ai' || '' }}"
-            if [ "${{ vars.TRACING_ENABLED }}" = "true" ]; then
+            if [ "${{ vars.TRACING_ENABLED == 'true' }}" = "true" ]; then
               PROFILES="${PROFILES:+$PROFILES,}tracing"
             fi
             echo "COMPOSE_PROFILES=$PROFILES" >> .env.prod
@@ -366,8 +366,8 @@ jobs:
             if [ "${{ vars.AI_ENABLED }}" != "true" ]; then
               docker compose -f docker-compose.prod.yml --env-file=.env.prod stop server-ai db-ai client-ai-component || true
             fi
-            # Switching tracing off must stop Jaeger too. Its traces stay on the volume until they expire.
-            if [ "${{ vars.TRACING_ENABLED }}" != "true" ]; then
+            # Switching tracing off must stop Jaeger too. Its traces stay on the volume: a stopped Jaeger deletes nothing.
+            if [ "${{ vars.TRACING_ENABLED == 'true' }}" != "true" ]; then
               docker compose -f docker-compose.prod.yml --env-file=.env.prod stop jaeger || true
             fi
             # Clean up old/unused images after successful deployment

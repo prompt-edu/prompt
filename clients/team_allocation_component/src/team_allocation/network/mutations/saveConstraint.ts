@@ -10,17 +10,12 @@ export const saveConstraint = async (
   constraint: ConstraintInput,
   constraintID?: string,
 ): Promise<Constraint> => {
-  try {
-    return (
-      constraintID
-        ? await teamAllocationAxiosInstance.put(
-            `${constraintsURL(coursePhaseID)}/${constraintID}`,
-            constraint,
-          )
-        : await teamAllocationAxiosInstance.post(constraintsURL(coursePhaseID), constraint)
-    ).data
-  } catch (err) {
-    console.error(err)
-    throw err
-  }
+  return (
+    constraintID
+      ? await teamAllocationAxiosInstance.put(
+          `${constraintsURL(coursePhaseID)}/${constraintID}`,
+          constraint,
+        )
+      : await teamAllocationAxiosInstance.post(constraintsURL(coursePhaseID), constraint)
+  ).data
 }

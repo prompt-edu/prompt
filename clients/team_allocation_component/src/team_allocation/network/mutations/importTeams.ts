@@ -19,7 +19,6 @@ export const importTeams = async (
     // Row errors are a result, whatever status they come with
     const data = isAxiosError<TeamImportResult>(err) ? err.response?.data : undefined
     if (data && Array.isArray(data.errors)) return data
-    console.error(err)
     throw err
   }
 }

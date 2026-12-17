@@ -6,15 +6,10 @@ export const applyMatchingRun = async (
   runId: string,
   force: boolean,
 ): Promise<ApplyResult> => {
-  try {
-    return (
-      await teamAllocationAxiosInstance.post(
-        `/team-allocation/api/course_phase/${coursePhaseID}/matching/run/apply`,
-        { runId, force },
-      )
-    ).data
-  } catch (err) {
-    console.error(err)
-    throw err
-  }
+  return (
+    await teamAllocationAxiosInstance.post(
+      `/team-allocation/api/course_phase/${coursePhaseID}/matching/run/apply`,
+      { runId, force },
+    )
+  ).data
 }

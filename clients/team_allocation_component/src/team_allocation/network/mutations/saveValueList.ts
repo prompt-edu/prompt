@@ -10,29 +10,19 @@ export const saveValueList = async (
   list: ValueListInput,
   valueListID?: string,
 ): Promise<ValueList> => {
-  try {
-    return (
-      valueListID
-        ? await teamAllocationAxiosInstance.put(
-            `${valueListsURL(coursePhaseID)}/${valueListID}`,
-            list,
-          )
-        : await teamAllocationAxiosInstance.post(valueListsURL(coursePhaseID), list)
-    ).data
-  } catch (err) {
-    console.error(err)
-    throw err
-  }
+  return (
+    valueListID
+      ? await teamAllocationAxiosInstance.put(
+          `${valueListsURL(coursePhaseID)}/${valueListID}`,
+          list,
+        )
+      : await teamAllocationAxiosInstance.post(valueListsURL(coursePhaseID), list)
+  ).data
 }
 
 export const deleteValueList = async (
   coursePhaseID: string,
   valueListID: string,
 ): Promise<void> => {
-  try {
-    await teamAllocationAxiosInstance.delete(`${valueListsURL(coursePhaseID)}/${valueListID}`)
-  } catch (err) {
-    console.error(err)
-    throw err
-  }
+  await teamAllocationAxiosInstance.delete(`${valueListsURL(coursePhaseID)}/${valueListID}`)
 }

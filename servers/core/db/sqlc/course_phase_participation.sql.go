@@ -362,7 +362,6 @@ SELECT
                                SELECT jsonb_build_object(
                                   'questionID', qt.id,
                                   'title', COALESCE(qt.title, ''),
-                                  'key', qt.access_key,
                                   'answer', to_jsonb(aat.answer),
                                   'order_num', qt.order_num, 
                                   'type', 'text'
@@ -373,14 +372,11 @@ SELECT
                                 AND aat.course_participation_id = pcpp.course_participation_id
                                WHERE qt.course_phase_id = dpm.from_course_phase_id
                                  AND qt.accessible_for_other_phases = true
-                                 AND qt.access_key IS NOT NULL
-                                 AND qt.access_key <> ''
                                UNION ALL
                                -- Multi-select answers
                                SELECT jsonb_build_object(
                                   'questionID', qm.id,
                                   'title', COALESCE(qm.title, ''),
-                                  'key', qm.access_key,
                                   'answer', to_jsonb(aams.answer),
                                   'order_num', qm.order_num, 
                                   'type', 'multiselect'
@@ -391,8 +387,6 @@ SELECT
                                 AND aams.course_participation_id = pcpp.course_participation_id
                                WHERE qm.course_phase_id = dpm.from_course_phase_id
                                  AND qm.accessible_for_other_phases = true
-                                 AND qm.access_key IS NOT NULL
-                                 AND qm.access_key <> ''
                             ) answer_union)
                          ELSE NULL 
                      END

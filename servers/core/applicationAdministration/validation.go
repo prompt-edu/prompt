@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration/applicationDTO"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/student"
@@ -87,7 +86,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 		if question.CoursePhaseID != coursePhaseID {
 			return errors.New("course phase id is not correct")
 		}
-		err := validateQuestionText(question.Title, question.ValidationRegex, question.AllowedLength, question.AccessibleForOtherPhases, question.AccessKey)
+		err := validateQuestionText(question.Title, question.ValidationRegex, question.AllowedLength)
 		if err != nil {
 			return err
 		}
@@ -96,7 +95,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 		if question.CoursePhaseID != coursePhaseID {
 			return errors.New("course phase id is not correct")
 		}
-		err := validateQuestionMultiSelect(question.Title, question.MinSelect, question.MaxSelect, question.Options, question.AccessibleForOtherPhases, question.AccessKey)
+		err := validateQuestionMultiSelect(question.Title, question.MinSelect, question.MaxSelect, question.Options)
 		if err != nil {
 			return err
 		}
@@ -106,7 +105,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 		if question.CoursePhaseID != coursePhaseID {
 			return errors.New("course phase id is not correct")
 		}
-		err := validateQuestionFileUpload(question.Title, question.AllowedFileTypes, question.MaxFileSizeMB, question.AccessibleForOtherPhases, question.AccessKey)
+		err := validateQuestionFileUpload(question.Title, question.AllowedFileTypes, question.MaxFileSizeMB)
 		if err != nil {
 			return err
 		}
@@ -117,7 +116,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 		if question.CoursePhaseID != coursePhaseID || !textQuestionsMap[question.ID] {
 			return errors.New("course phase id is not correct")
 		}
-		err := validateQuestionText(question.Title, question.ValidationRegex, question.AllowedLength, question.AccessibleForOtherPhases, question.AccessKey)
+		err := validateQuestionText(question.Title, question.ValidationRegex, question.AllowedLength)
 		if err != nil {
 			return err
 		}
@@ -127,7 +126,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 		if question.CoursePhaseID != coursePhaseID || !multiSelectQuestionsMap[question.ID] {
 			return errors.New("course phase id is not correct")
 		}
-		err := validateQuestionMultiSelect(question.Title, question.MinSelect, question.MaxSelect, question.Options, question.AccessibleForOtherPhases, question.AccessKey)
+		err := validateQuestionMultiSelect(question.Title, question.MinSelect, question.MaxSelect, question.Options)
 		if err != nil {
 			return err
 		}
@@ -137,7 +136,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 		if question.CoursePhaseID != coursePhaseID || !fileUploadQuestionsMap[question.ID] {
 			return errors.New("course phase id is not correct")
 		}
-		err := validateQuestionFileUpload(question.Title, question.AllowedFileTypes, question.MaxFileSizeMB, question.AccessibleForOtherPhases, question.AccessKey)
+		err := validateQuestionFileUpload(question.Title, question.AllowedFileTypes, question.MaxFileSizeMB)
 		if err != nil {
 			return err
 		}
@@ -146,7 +145,7 @@ func (s *ApplicationService) validateUpdateForm(ctx context.Context, coursePhase
 	return nil
 }
 
-func validateQuestionText(title, validationRegex string, allowedLength int, accessibleForOtherPhases pgtype.Bool, accessKey pgtype.Text) error {
+func validateQuestionText(title, validationRegex string, allowedLength int) error {
 	// Check that the title is not empty
 	if len(title) == 0 {
 		return errors.New("title is required")
@@ -165,16 +164,11 @@ func validateQuestionText(title, validationRegex string, allowedLength int, acce
 		}
 	}
 
-	err := validateExportSettings(accessibleForOtherPhases, accessKey)
-	if err != nil {
-		return err
-	}
-
 	// No issues, return nil
 	return nil
 }
 
-func validateQuestionMultiSelect(title string, minSelect, maxSelect int, options []string, accessibleForOtherPhases pgtype.Bool, accessKey pgtype.Text) error {
+func validateQuestionMultiSelect(title string, minSelect, maxSelect int, options []string) error {
 	// Check that the title is not empty
 	if len(title) == 0 {
 		return errors.New("title is required")
@@ -206,16 +200,11 @@ func validateQuestionMultiSelect(title string, minSelect, maxSelect int, options
 		}
 	}
 
-	err := validateExportSettings(accessibleForOtherPhases, accessKey)
-	if err != nil {
-		return err
-	}
-
 	// No issues, return nil
 	return nil
 }
 
-func validateQuestionFileUpload(title, allowedFileTypes string, maxFileSizeMB int, accessibleForOtherPhases pgtype.Bool, accessKey pgtype.Text) error {
+func validateQuestionFileUpload(title, allowedFileTypes string, maxFileSizeMB int) error {
 	// Check that the title is not empty
 	if len(title) == 0 {
 		return errors.New("title is required")
@@ -234,26 +223,7 @@ func validateQuestionFileUpload(title, allowedFileTypes string, maxFileSizeMB in
 		}
 	}
 
-	err := validateExportSettings(accessibleForOtherPhases, accessKey)
-	if err != nil {
-		return err
-	}
-
 	// No issues, return nil
-	return nil
-}
-
-func validateExportSettings(accessibleForOtherPhases pgtype.Bool, accessKey pgtype.Text) error {
-	if accessibleForOtherPhases.Valid && accessibleForOtherPhases.Bool {
-		if accessKey.String == "" {
-			return errors.New("access key is required when question is accessible for other phases")
-		}
-	}
-
-	if strings.Contains(accessKey.String, " ") {
-		return errors.New("access key cannot contain whitespaces")
-	}
-
 	return nil
 }
 

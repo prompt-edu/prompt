@@ -574,11 +574,11 @@ INSERT INTO course_phase_participation (course_participation_id, course_phase_id
 
 -- Required text question on the iPraktikumFull Application phase, so the
 -- application journey exercises the configurable form (answersText round-trip).
-INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases, access_key)
-    VALUES ('ab000001-0000-0000-0000-000000000001', 'd0000001-0000-0000-0000-000000000001', 'Motivation', 'Why do you want to join this course?', 'Your motivation', '', '', true, 500, 1, false, '');
+INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases)
+    VALUES ('ab000001-0000-0000-0000-000000000001', 'd0000001-0000-0000-0000-000000000001', 'Motivation', 'Why do you want to join this course?', 'Your motivation', '', '', true, 500, 1, false);
 
-INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num, accessible_for_other_phases, access_key)
-    VALUES ('bbbb0001-0000-0000-0000-0000000000b1', 'aaaa1111-0000-0000-0000-0000000000a1', 'Upload your CV', 'Attach your CV.', false, '.txt,.pdf', 50, 0, false, NULL);
+INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num)
+    VALUES ('bbbb0001-0000-0000-0000-0000000000b1', 'aaaa1111-0000-0000-0000-0000000000a1', 'Upload your CV', 'Attach your CV.', false, '.txt,.pdf', 50, 0);
 
 
 -- ─── Demo course: iPraktikumDemo ────────────────────────────────────────────
@@ -705,14 +705,14 @@ WHERE cp.course_id = 'c0000002-0000-0000-0000-000000000002'
 
 -- ─── Application form and answers ───────────────────────────────────────────
 
-INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases, access_key)
-    VALUES ('fa000001-0000-0000-0000-000000000001', 'f0000001-0000-0000-0000-000000000001', 'Motivation', 'Why do you want to join the iPraktikum?', 'Your motivation', '', '', true, 500, 1, true, 'motivation');
+INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases)
+    VALUES ('fa000001-0000-0000-0000-000000000001', 'f0000001-0000-0000-0000-000000000001', 'Motivation', 'Why do you want to join the iPraktikum?', 'Your motivation', '', '', true, 500, 1, true);
 
-INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases, access_key)
-    VALUES ('fa000002-0000-0000-0000-000000000002', 'f0000001-0000-0000-0000-000000000001', 'Prior experience', 'Which technologies have you already worked with?', 'Select all that apply', 'Select at least one', true, 1, 4, '{Swift,SwiftUI,Kotlin,Go}', 2, true, 'experience');
+INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases)
+    VALUES ('fa000002-0000-0000-0000-000000000002', 'f0000001-0000-0000-0000-000000000001', 'Prior experience', 'Which technologies have you already worked with?', 'Select all that apply', 'Select at least one', true, 1, 4, '{Swift,SwiftUI,Kotlin,Go}', 2, true);
 
-INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num, accessible_for_other_phases, access_key)
-    VALUES ('fa000003-0000-0000-0000-000000000003', 'f0000001-0000-0000-0000-000000000001', 'Curriculum vitae', 'Attach your CV as a PDF.', false, '.pdf', 10, 3, false, NULL);
+INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num)
+    VALUES ('fa000003-0000-0000-0000-000000000003', 'f0000001-0000-0000-0000-000000000001', 'Curriculum vitae', 'Attach your CV as a PDF.', false, '.pdf', 10, 3);
 
 -- Answers to the upload question are deliberately absent: they need a `files`
 -- row backed by a real object in SeaweedFS, which SQL alone cannot create.

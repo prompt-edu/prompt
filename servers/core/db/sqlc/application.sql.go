@@ -173,21 +173,19 @@ func (q *Queries) CreateApplicationAnswerText(ctx context.Context, arg CreateApp
 }
 
 const createApplicationQuestionFileUpload = `-- name: CreateApplicationQuestionFileUpload :exec
-INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num, accessible_for_other_phases, access_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO application_question_file_upload (id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateApplicationQuestionFileUploadParams struct {
-	ID                       uuid.UUID   `json:"id"`
-	CoursePhaseID            uuid.UUID   `json:"course_phase_id"`
-	Title                    string      `json:"title"`
-	Description              pgtype.Text `json:"description"`
-	IsRequired               bool        `json:"is_required"`
-	AllowedFileTypes         pgtype.Text `json:"allowed_file_types"`
-	MaxFileSizeMb            pgtype.Int4 `json:"max_file_size_mb"`
-	OrderNum                 int32       `json:"order_num"`
-	AccessibleForOtherPhases bool        `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
+	ID               uuid.UUID   `json:"id"`
+	CoursePhaseID    uuid.UUID   `json:"course_phase_id"`
+	Title            string      `json:"title"`
+	Description      pgtype.Text `json:"description"`
+	IsRequired       bool        `json:"is_required"`
+	AllowedFileTypes pgtype.Text `json:"allowed_file_types"`
+	MaxFileSizeMb    pgtype.Int4 `json:"max_file_size_mb"`
+	OrderNum         int32       `json:"order_num"`
 }
 
 func (q *Queries) CreateApplicationQuestionFileUpload(ctx context.Context, arg CreateApplicationQuestionFileUploadParams) error {
@@ -200,15 +198,13 @@ func (q *Queries) CreateApplicationQuestionFileUpload(ctx context.Context, arg C
 		arg.AllowedFileTypes,
 		arg.MaxFileSizeMb,
 		arg.OrderNum,
-		arg.AccessibleForOtherPhases,
-		arg.AccessKey,
 	)
 	return err
 }
 
 const createApplicationQuestionMultiSelect = `-- name: CreateApplicationQuestionMultiSelect :exec
-INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases, access_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type CreateApplicationQuestionMultiSelectParams struct {
@@ -224,7 +220,6 @@ type CreateApplicationQuestionMultiSelectParams struct {
 	Options                  []string    `json:"options"`
 	OrderNum                 pgtype.Int4 `json:"order_num"`
 	AccessibleForOtherPhases pgtype.Bool `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
 }
 
 func (q *Queries) CreateApplicationQuestionMultiSelect(ctx context.Context, arg CreateApplicationQuestionMultiSelectParams) error {
@@ -241,14 +236,13 @@ func (q *Queries) CreateApplicationQuestionMultiSelect(ctx context.Context, arg 
 		arg.Options,
 		arg.OrderNum,
 		arg.AccessibleForOtherPhases,
-		arg.AccessKey,
 	)
 	return err
 }
 
 const createApplicationQuestionText = `-- name: CreateApplicationQuestionText :exec
-INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases, access_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type CreateApplicationQuestionTextParams struct {
@@ -263,7 +257,6 @@ type CreateApplicationQuestionTextParams struct {
 	AllowedLength            pgtype.Int4 `json:"allowed_length"`
 	OrderNum                 pgtype.Int4 `json:"order_num"`
 	AccessibleForOtherPhases pgtype.Bool `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
 }
 
 func (q *Queries) CreateApplicationQuestionText(ctx context.Context, arg CreateApplicationQuestionTextParams) error {
@@ -279,7 +272,6 @@ func (q *Queries) CreateApplicationQuestionText(ctx context.Context, arg CreateA
 		arg.AllowedLength,
 		arg.OrderNum,
 		arg.AccessibleForOtherPhases,
-		arg.AccessKey,
 	)
 	return err
 }
@@ -1053,7 +1045,7 @@ func (q *Queries) GetApplicationPhaseIDForCourse(ctx context.Context, courseID u
 }
 
 const getApplicationQuestionsFileUploadForCoursePhase = `-- name: GetApplicationQuestionsFileUploadForCoursePhase :many
-SELECT id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num, accessible_for_other_phases, access_key FROM application_question_file_upload
+SELECT id, course_phase_id, title, description, is_required, allowed_file_types, max_file_size_mb, order_num FROM application_question_file_upload
 WHERE course_phase_id = $1
 `
 
@@ -1075,8 +1067,6 @@ func (q *Queries) GetApplicationQuestionsFileUploadForCoursePhase(ctx context.Co
 			&i.AllowedFileTypes,
 			&i.MaxFileSizeMb,
 			&i.OrderNum,
-			&i.AccessibleForOtherPhases,
-			&i.AccessKey,
 		); err != nil {
 			return nil, err
 		}
@@ -1089,7 +1079,7 @@ func (q *Queries) GetApplicationQuestionsFileUploadForCoursePhase(ctx context.Co
 }
 
 const getApplicationQuestionsMultiSelectForCoursePhase = `-- name: GetApplicationQuestionsMultiSelectForCoursePhase :many
-SELECT id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases, access_key FROM application_question_multi_select
+SELECT id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases FROM application_question_multi_select
 WHERE course_phase_id = $1
 `
 
@@ -1115,7 +1105,6 @@ func (q *Queries) GetApplicationQuestionsMultiSelectForCoursePhase(ctx context.C
 			&i.Options,
 			&i.OrderNum,
 			&i.AccessibleForOtherPhases,
-			&i.AccessKey,
 		); err != nil {
 			return nil, err
 		}
@@ -1128,7 +1117,7 @@ func (q *Queries) GetApplicationQuestionsMultiSelectForCoursePhase(ctx context.C
 }
 
 const getApplicationQuestionsTextForCoursePhase = `-- name: GetApplicationQuestionsTextForCoursePhase :many
-SELECT id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases, access_key FROM application_question_text
+SELECT id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases FROM application_question_text
 WHERE course_phase_id = $1
 `
 
@@ -1153,7 +1142,6 @@ func (q *Queries) GetApplicationQuestionsTextForCoursePhase(ctx context.Context,
 			&i.AllowedLength,
 			&i.OrderNum,
 			&i.AccessibleForOtherPhases,
-			&i.AccessKey,
 		); err != nil {
 			return nil, err
 		}
@@ -1187,8 +1175,6 @@ FROM application_answer_text aat
 JOIN application_question_text aqt ON aat.application_question_id = aqt.id
 WHERE aqt.course_phase_id = $1
   AND aqt.accessible_for_other_phases = true
-  AND aqt.access_key IS NOT NULL
-  AND aqt.access_key <> ''
   AND aat.answer IS NOT NULL
   AND aat.answer <> ''
 UNION ALL
@@ -1198,8 +1184,6 @@ FROM application_answer_multi_select aams
 JOIN application_question_multi_select aqms ON aams.application_question_id = aqms.id
 WHERE aqms.course_phase_id = $1
   AND aqms.accessible_for_other_phases = true
-  AND aqms.access_key IS NOT NULL
-  AND aqms.access_key <> ''
   AND aams.answer IS NOT NULL
   AND cardinality(aams.answer) > 0
 `
@@ -1233,27 +1217,22 @@ func (q *Queries) GetExportedApplicationAnswersForCoursePhase(ctx context.Contex
 }
 
 const getExportedApplicationQuestionsForCoursePhase = `-- name: GetExportedApplicationQuestionsForCoursePhase :many
-SELECT aqt.id, aqt.access_key::text AS access_key, COALESCE(aqt.title, '')::text AS title,
+SELECT aqt.id, COALESCE(aqt.title, '')::text AS title,
        COALESCE(aqt.order_num, 0)::int AS order_num, 'text'::text AS question_type
 FROM application_question_text aqt
 WHERE aqt.course_phase_id = $1
   AND aqt.accessible_for_other_phases = true
-  AND aqt.access_key IS NOT NULL
-  AND aqt.access_key <> ''
 UNION ALL
-SELECT aqms.id, aqms.access_key::text AS access_key, COALESCE(aqms.title, '')::text AS title,
+SELECT aqms.id, COALESCE(aqms.title, '')::text AS title,
        COALESCE(aqms.order_num, 0)::int AS order_num, 'multiselect'::text AS question_type
 FROM application_question_multi_select aqms
 WHERE aqms.course_phase_id = $1
   AND aqms.accessible_for_other_phases = true
-  AND aqms.access_key IS NOT NULL
-  AND aqms.access_key <> ''
 ORDER BY order_num, question_type
 `
 
 type GetExportedApplicationQuestionsForCoursePhaseRow struct {
 	ID           uuid.UUID `json:"id"`
-	AccessKey    string    `json:"access_key"`
 	Title        string    `json:"title"`
 	OrderNum     int32     `json:"order_num"`
 	QuestionType string    `json:"question_type"`
@@ -1273,7 +1252,6 @@ func (q *Queries) GetExportedApplicationQuestionsForCoursePhase(ctx context.Cont
 		var i GetExportedApplicationQuestionsForCoursePhaseRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.AccessKey,
 			&i.Title,
 			&i.OrderNum,
 			&i.QuestionType,
@@ -1453,22 +1431,18 @@ SET
     is_required = COALESCE($4, is_required),
     allowed_file_types = COALESCE($5, allowed_file_types),
     max_file_size_mb = COALESCE($6, max_file_size_mb),
-    order_num = COALESCE($7, order_num),
-    accessible_for_other_phases = COALESCE($8, accessible_for_other_phases),
-    access_key = COALESCE($9, access_key)
+    order_num = COALESCE($7, order_num)
 WHERE id = $1
 `
 
 type UpdateApplicationQuestionFileUploadParams struct {
-	ID                       uuid.UUID   `json:"id"`
-	Title                    string      `json:"title"`
-	Description              pgtype.Text `json:"description"`
-	IsRequired               bool        `json:"is_required"`
-	AllowedFileTypes         pgtype.Text `json:"allowed_file_types"`
-	MaxFileSizeMb            pgtype.Int4 `json:"max_file_size_mb"`
-	OrderNum                 int32       `json:"order_num"`
-	AccessibleForOtherPhases bool        `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
+	ID               uuid.UUID   `json:"id"`
+	Title            string      `json:"title"`
+	Description      pgtype.Text `json:"description"`
+	IsRequired       bool        `json:"is_required"`
+	AllowedFileTypes pgtype.Text `json:"allowed_file_types"`
+	MaxFileSizeMb    pgtype.Int4 `json:"max_file_size_mb"`
+	OrderNum         int32       `json:"order_num"`
 }
 
 func (q *Queries) UpdateApplicationQuestionFileUpload(ctx context.Context, arg UpdateApplicationQuestionFileUploadParams) error {
@@ -1480,8 +1454,6 @@ func (q *Queries) UpdateApplicationQuestionFileUpload(ctx context.Context, arg U
 		arg.AllowedFileTypes,
 		arg.MaxFileSizeMb,
 		arg.OrderNum,
-		arg.AccessibleForOtherPhases,
-		arg.AccessKey,
 	)
 	return err
 }
@@ -1498,8 +1470,7 @@ SET
     max_select = COALESCE($8, max_select),
     options = COALESCE($9, options),
     order_num = COALESCE($10, order_num),
-    accessible_for_other_phases = COALESCE($11, accessible_for_other_phases),
-    access_key = COALESCE($12, access_key)
+    accessible_for_other_phases = COALESCE($11, accessible_for_other_phases)
 WHERE id = $1
 `
 
@@ -1515,7 +1486,6 @@ type UpdateApplicationQuestionMultiSelectParams struct {
 	Options                  []string    `json:"options"`
 	OrderNum                 pgtype.Int4 `json:"order_num"`
 	AccessibleForOtherPhases pgtype.Bool `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
 }
 
 func (q *Queries) UpdateApplicationQuestionMultiSelect(ctx context.Context, arg UpdateApplicationQuestionMultiSelectParams) error {
@@ -1531,7 +1501,6 @@ func (q *Queries) UpdateApplicationQuestionMultiSelect(ctx context.Context, arg 
 		arg.Options,
 		arg.OrderNum,
 		arg.AccessibleForOtherPhases,
-		arg.AccessKey,
 	)
 	return err
 }
@@ -1547,8 +1516,7 @@ SET
     is_required = COALESCE($7, is_required),
     allowed_length = COALESCE($8, allowed_length),
     order_num = COALESCE($9, order_num),
-    accessible_for_other_phases = COALESCE($10, accessible_for_other_phases),
-    access_key = COALESCE($11, access_key)
+    accessible_for_other_phases = COALESCE($10, accessible_for_other_phases)
 WHERE id = $1
 `
 
@@ -1563,7 +1531,6 @@ type UpdateApplicationQuestionTextParams struct {
 	AllowedLength            pgtype.Int4 `json:"allowed_length"`
 	OrderNum                 pgtype.Int4 `json:"order_num"`
 	AccessibleForOtherPhases pgtype.Bool `json:"accessible_for_other_phases"`
-	AccessKey                pgtype.Text `json:"access_key"`
 }
 
 func (q *Queries) UpdateApplicationQuestionText(ctx context.Context, arg UpdateApplicationQuestionTextParams) error {
@@ -1578,7 +1545,6 @@ func (q *Queries) UpdateApplicationQuestionText(ctx context.Context, arg UpdateA
 		arg.AllowedLength,
 		arg.OrderNum,
 		arg.AccessibleForOtherPhases,
-		arg.AccessKey,
 	)
 	return err
 }

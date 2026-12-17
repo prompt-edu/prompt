@@ -1,4 +1,4 @@
-import { Languages, Laptop, Star } from 'lucide-react'
+import { Laptop, Star } from 'lucide-react'
 import type { StudentCheck } from '../interfaces/studentCheck'
 import { UNKNOWN_SKILL_PROFICIENCY } from '../interfaces/tease/skillProficiency'
 
@@ -45,31 +45,5 @@ export const checksConfig: StudentCheck[] = [
     category: 'score',
     highLevelCategory: 'previous',
     icon: <Star className='h-4 w-4' />,
-  },
-
-  // Language Proficiency
-  {
-    label: 'English Proficiency',
-    extractor: (s) => s.languages?.find((l) => l.language === 'en')?.proficiency,
-    isEmpty: (v) => !v,
-    missingMessage: 'English proficiency levels',
-    problemDescription: 'All students are missing English proficiency levels.',
-    details:
-      'Add application question with possible answers "A1/A2, B1/B2, C1/C2, Native" and export with access key "language_proficiency_english".',
-    category: 'language',
-    highLevelCategory: 'previous',
-    icon: <Languages className='h-4 w-4' />,
-  },
-  {
-    label: 'German Proficiency',
-    extractor: (s) => s.languages?.find((l) => l.language === 'de')?.proficiency,
-    isEmpty: (v) => !v,
-    missingMessage: 'German proficiency levels',
-    problemDescription: 'All students are missing German proficiency levels.',
-    details:
-      'Add application question with possible answers "A1/A2, B1/B2, C1/C2, Native" and export with access key "language_proficiency_german".',
-    category: 'language',
-    highLevelCategory: 'previous',
-    icon: <Languages className='h-4 w-4' />,
   },
 ]

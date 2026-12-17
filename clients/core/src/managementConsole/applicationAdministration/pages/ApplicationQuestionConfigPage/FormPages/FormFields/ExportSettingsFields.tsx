@@ -5,34 +5,26 @@ import {
   FormField,
   FormItem,
   FormLabel,
-  FormMessage,
-  Input,
   Switch,
 } from '@tumaet/prompt-ui-components'
-import { type UseFormReturn, useWatch } from 'react-hook-form'
+import type { UseFormReturn } from 'react-hook-form'
 
 interface ExportSettingsFieldsProps {
   form: UseFormReturn<QuestionConfigFormData>
   csvExportEnabled: boolean
   csvExportDisabled: boolean
   onCsvExportEnabledChange: (checked: boolean) => void
+  // File upload answers are not passed to later phases, so their questions have no toggle.
+  exportableToOtherPhases: boolean
 }
-
-const suggestAccessKey = (title: string): string =>
-  title
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 50)
 
 export const ExportSettingsFields = ({
   form,
   csvExportEnabled,
   csvExportDisabled,
   onCsvExportEnabledChange,
+  exportableToOtherPhases,
 }: ExportSettingsFieldsProps) => {
-  const accessible = useWatch({ control: form.control, name: 'accessibleForOtherPhases' })
   return (
     <div className='space-y-2'>
       <label className='text-sm font-medium leading-none'>Export Settings</label>
@@ -55,57 +47,25 @@ export const ExportSettingsFields = ({
           aria-label='Toggle CSV export for this question'
         />
       </div>
-      <FormField
-        control={form.control}
-        name='accessibleForOtherPhases'
-        render={({ field }) => (
-          <FormItem className='flex flex-row items-center justify-between rounded-lg border p-4 bg-white dark:bg-black'>
-            <div className='space-y-0.5'>
-              <FormLabel className='text-base'>Accessible for Other Phases</FormLabel>
-              <FormDescription>
-                Allow this question to be accessed in other application phases
-              </FormDescription>
-            </div>
-            <FormControl>
-              <Switch
-                checked={!!field.value}
-                onCheckedChange={(checked) => {
-                  field.onChange(checked)
-                  if (checked) {
-                    const currentKey = form.getValues('accessKey')
-                    if (!currentKey || currentKey.trim() === '') {
-                      const suggestion = suggestAccessKey(form.getValues('title') ?? '')
-                      if (suggestion) {
-                        form.setValue('accessKey', suggestion, {
-                          shouldValidate: true,
-                          shouldDirty: true,
-                        })
-                      }
-                    }
-                  } else {
-                    form.setValue('accessKey', '')
-                  }
-                }}
-                aria-label='Toggle accessibility for other phases'
-              />
-            </FormControl>
-          </FormItem>
-        )}
-      />
-      {accessible && (
+      {exportableToOtherPhases && (
         <FormField
           control={form.control}
-          name='accessKey'
+          name='accessibleForOtherPhases'
           render={({ field }) => (
-            <FormItem>
-              <FormLabel>Access Key</FormLabel>
+            <FormItem className='flex flex-row items-center justify-between rounded-lg border p-4 bg-white dark:bg-black'>
+              <div className='space-y-0.5'>
+                <FormLabel className='text-base'>Accessible for Other Phases</FormLabel>
+                <FormDescription>
+                  Make the answers available to later phases of this course
+                </FormDescription>
+              </div>
               <FormControl>
-                <Input {...field} placeholder='Enter access key' />
+                <Switch
+                  checked={!!field.value}
+                  onCheckedChange={field.onChange}
+                  aria-label='Toggle accessibility for other phases'
+                />
               </FormControl>
-              <FormDescription>
-                Provide a unique key to identify this question when accessing it from other phases
-              </FormDescription>
-              <FormMessage />
             </FormItem>
           )}
         />

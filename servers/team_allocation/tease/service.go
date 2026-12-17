@@ -134,12 +134,7 @@ func (s *TeaseService) GetTeaseStudentsForCoursePhase(ctx context.Context, authH
 			return nil, err
 		}
 
-		student, err := teaseDTO.ConvertCourseParticipationToTeaseStudent(cp, projectPreferences, skillResponses)
-		if err != nil {
-			log.Error("could not convert course participation to tease student: ", err)
-			return nil, err
-		}
-		mappedStudents = append(mappedStudents, student)
+		mappedStudents = append(mappedStudents, teaseDTO.ConvertCourseParticipationToTeaseStudent(cp, projectPreferences, skillResponses))
 	}
 
 	return mappedStudents, nil

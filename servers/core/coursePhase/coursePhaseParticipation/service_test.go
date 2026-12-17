@@ -96,7 +96,7 @@ func (suite *CoursePhaseParticipationTestSuite) TestApplicationAnswersCarryQuest
 		return
 	}
 	assert.Equal(suite.T(), "Expierenced7", experienceAnswer["title"])
-	assert.Equal(suite.T(), "experience", experienceAnswer["key"], "The key stays exported until every consumer reads the question id")
+	assert.NotContains(suite.T(), experienceAnswer, "key", "Answers are referenced by question id, the access key is gone")
 	assert.Equal(suite.T(), "text", experienceAnswer["type"])
 }
 

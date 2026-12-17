@@ -456,3 +456,22 @@ func (suite *EvaluationRouterTestSuite) TestMyTutorResultsBadGatewayWhenTeamPhas
 
 	assert.Equal(suite.T(), http.StatusBadGateway, w.Code)
 }
+
+func (suite *EvaluationRouterTestSuite) TestTutorResultsForLecturersAreAnonymousBeforeRelease() {
+	suite.withTutorEvaluations(false)
+
+	req, _ := http.NewRequest(http.MethodGet, "/assessment/api/course_phase/"+suite.testCoursePhaseID.String()+"/evaluation/tutor/"+evaluatedTutorID.String()+"/results", nil)
+	w := httptest.NewRecorder()
+	suite.router.ServeHTTP(w, req)
+
+	assert.Equal(suite.T(), http.StatusOK, w.Code)
+	var results evaluationDTO.TutorEvaluationResults
+	assert.NoError(suite.T(), json.Unmarshal(w.Body.Bytes(), &results))
+	assert.Equal(suite.T(), evaluatedTutorID, results.TutorID)
+	assert.Equal(suite.T(), 2, results.EvaluatorCount)
+	assert.Len(suite.T(), results.Results, 1)
+	assert.Len(suite.T(), results.FeedbackItems, 2)
+	for _, author := range []uuid.UUID{firstStudentID, secondStudentID} {
+		assert.NotContains(suite.T(), w.Body.String(), author.String(), "the response must not name an evaluator")
+	}
+}

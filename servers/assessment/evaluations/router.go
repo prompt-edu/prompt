@@ -31,6 +31,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *EvaluationService, au
 	evaluationRouter.GET("/self/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getSelfEvaluationsForParticipantInPhase)
 	evaluationRouter.GET("/peer/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getPeerEvaluationsForParticipantInPhase)
 	evaluationRouter.GET("/tutor/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getEvaluationsForTutorInPhase)
+	evaluationRouter.GET("/tutor/:courseParticipationID/results", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer), service.getTutorEvaluationResults)
 
 	// Student endpoints - access to own evaluations only
 	evaluationRouter.GET("/my-evaluations", authMiddleware(promptSDK.CourseStudent), service.getMyEvaluations)
@@ -99,6 +100,39 @@ func (s *EvaluationService) getEvaluationsForTutorInPhase(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, evaluations)
+}
+
+// getTutorEvaluationResults godoc
+// @Summary Get anonymized tutor evaluation results
+// @Description Get the same anonymized results of the tutor evaluations written about a tutor that the tutor sees about themselves: averages per competency rated by at least two students, the number of evaluators, and the positive or negative feedback texts without authors once at least two students wrote feedback of that type. Lecturers export these, so the files they pass on do not reveal who rated what.
+// @Tags evaluations
+// @Produce json
+// @Param coursePhaseID path string true "Course phase ID"
+// @Param courseParticipationID path string true "Tutor course participation ID"
+// @Success 200 {object} evaluationDTO.TutorEvaluationResults
+// @Failure 400 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /course_phase/{coursePhaseID}/evaluation/tutor/{courseParticipationID}/results [get]
+func (s *EvaluationService) getTutorEvaluationResults(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+	tutorID, err := uuid.Parse(c.Param("courseParticipationID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	results, err := s.GetTutorEvaluationResults(c, coursePhaseID, tutorID)
+	if err != nil {
+		log.WithError(err).Error("could not get tutor evaluation results")
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, results)
 }
 
 // getSelfEvaluationsForParticipantInPhase godoc

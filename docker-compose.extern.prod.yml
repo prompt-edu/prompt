@@ -1,6 +1,6 @@
 services:
   reverse-proxy:
-    image: traefik:v3.8.1
+    image: traefik:v3.8.2
     command:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"

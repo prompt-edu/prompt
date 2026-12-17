@@ -192,6 +192,28 @@ func (suite *MatchingServiceTestSuite) TestConstraintsRejectTeamsOfOtherPhasesAn
 	suite.ErrorIs(suite.service.DeleteConstraint(suite.ctx, p.id, created.ID), ErrNotFound)
 }
 
+func (suite *MatchingServiceTestSuite) TestCopiedAnswerKeysPairQuestionsByOrderTitleAndType() {
+	source, target := uuid.New(), uuid.New()
+	question := func(title, questionType string, order int32) exportedQuestion {
+		return exportedQuestion{QuestionID: uuid.New(), Title: title, Type: questionType, OrderNum: order, Options: []string{}}
+	}
+	city, german, dropped := question("City", "text", 1), question("German", "multiselect", 2), question("Hobby", "text", 3)
+	twinA, twinB := question("Comment", "text", 4), question("Comment", "text", 4)
+	copiedCity, copiedGerman := question("City", "text", 1), question("German", "multiselect", 2)
+	suite.core.setQuestions(source, city, german, dropped, twinA, twinB)
+	suite.core.setQuestions(target, copiedGerman, copiedCity, question("Hobby", "multiselect", 3), question("Comment", "text", 4), question("Comment", "text", 4))
+
+	keys, err := suite.service.CopiedAnswerKeys(testAuthHeader, source, target)
+	suite.Require().NoError(err)
+	suite.Equal(map[string]string{
+		AnswerKeyPrefix + city.QuestionID.String():   AnswerKeyPrefix + copiedCity.QuestionID.String(),
+		AnswerKeyPrefix + german.QuestionID.String(): AnswerKeyPrefix + copiedGerman.QuestionID.String(),
+	}, keys, "a question of another type and two that look the same have no counterpart")
+
+	_, err = suite.service.CopiedAnswerKeys(testAuthHeader, source, uuid.New())
+	suite.Error(err, "core lists no questions for an unknown phase")
+}
+
 func (suite *MatchingServiceTestSuite) TestConstraintOnAQuestionNobodyAnsweredYet() {
 	p := suite.newPhase(1, 0)
 	questionID := uuid.New()

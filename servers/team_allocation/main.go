@@ -68,7 +68,7 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	surveyService := survey.NewSurveyService(*query, conn, matchingService)
 	allocationService := allocation.NewAllocationService(*query, conn, matchingService)
 	configService := config.NewConfigService(*query, surveyService, matchingService)
-	copyService := copy.NewCopyService(*query, conn)
+	copyService := copy.NewCopyService(*query, conn, matchingService)
 	privacyService := privacy.NewTeamsPrivacyService(*query, conn, matchingService)
 	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn, matchingService)
 

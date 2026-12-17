@@ -140,6 +140,47 @@ func (s *MatchingService) moveAnswerKeys(ctx context.Context, coursePhaseID uuid
 	return nil
 }
 
+// CopiedAnswerKeys maps the answer keys of a phase to those of its copy. Core gives the questions of
+// a copied application new ids, so a question is paired with the one of the same order, title and
+// type. A question without exactly one such counterpart gets no entry.
+func (s *MatchingService) CopiedAnswerKeys(authHeader string, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID) (map[string]string, error) {
+	source, err := s.core.exportedQuestions(authHeader, sourceCoursePhaseID)
+	if err != nil {
+		return nil, fmt.Errorf("could not load the questions of the source phase: %w", err)
+	}
+	target, err := s.core.exportedQuestions(authHeader, targetCoursePhaseID)
+	if err != nil {
+		return nil, fmt.Errorf("could not load the questions of the target phase: %w", err)
+	}
+	return pairAnswerKeys(source, target), nil
+}
+
+func pairAnswerKeys(source, target []exportedQuestion) map[string]string {
+	type look struct {
+		order               int32
+		title, questionType string
+	}
+	lookOf := func(question exportedQuestion) look {
+		return look{question.OrderNum, question.Title, question.Type}
+	}
+	counterparts := make(map[look]uuid.UUID, len(target))
+	for _, question := range target {
+		if _, taken := counterparts[lookOf(question)]; taken {
+			// Two questions that look the same cannot be told apart, so neither is a counterpart
+			counterparts[lookOf(question)] = uuid.Nil
+			continue
+		}
+		counterparts[lookOf(question)] = question.QuestionID
+	}
+	keys := make(map[string]string, len(source))
+	for _, question := range source {
+		if id := counterparts[lookOf(question)]; id != uuid.Nil {
+			keys[AnswerKeyPrefix+question.QuestionID.String()] = AnswerKeyPrefix + id.String()
+		}
+	}
+	return keys
+}
+
 type attributeCollector struct {
 	defs   map[string]*matchingDTO.AttributeDef
 	counts map[string]map[string]int

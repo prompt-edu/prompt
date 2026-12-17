@@ -67,6 +67,7 @@ type exportedQuestion struct {
 	QuestionID uuid.UUID `json:"questionID"`
 	Title      string    `json:"title"`
 	Type       string    `json:"type"`
+	OrderNum   int32     `json:"orderNum"`
 	Options    []string  `json:"options"`
 }
 

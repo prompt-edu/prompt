@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -381,11 +382,19 @@ func auditCopyRouter(sink audit.Sink, copyService *copy.CopyService) *gin.Engine
 	return router
 }
 
+// unreachableQuestions stands in for the matching service when core does not answer. The copy must
+// go on without the question ids.
+type unreachableQuestions struct{}
+
+func (unreachableQuestions) CopiedAnswerKeys(string, uuid.UUID, uuid.UUID) (map[string]string, error) {
+	return nil, errors.New("core is unreachable")
+}
+
 // Core detects copy support by posting a copy of a phase onto itself, forwarding the
 // caller's token, so that probe must leave no trace in the audit log.
 func TestHandlePhaseCopyProbeRecordsNothing(t *testing.T) {
 	sink := &recordingSink{}
-	router := auditCopyRouter(sink, copy.NewCopyService(*db.New(nil), nil))
+	router := auditCopyRouter(sink, copy.NewCopyService(*db.New(nil), nil, nil))
 
 	phaseID := uuid.MustParse(auditCoursePhaseID)
 	require.Equal(t, http.StatusOK, postCopyRequest(t, router, phaseID, phaseID).Code)
@@ -401,7 +410,7 @@ func TestHandlePhaseCopyRecordsScopedEvent(t *testing.T) {
 	defer cleanup()
 
 	sink := &recordingSink{}
-	router := auditCopyRouter(sink, copy.NewCopyService(*testDB.Queries, testDB.Conn))
+	router := auditCopyRouter(sink, copy.NewCopyService(*testDB.Queries, testDB.Conn, unreachableQuestions{}))
 
 	source := uuid.MustParse(auditSourceCoursePhaseID)
 	target := uuid.MustParse(auditCoursePhaseID)

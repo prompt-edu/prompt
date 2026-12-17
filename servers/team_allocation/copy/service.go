@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -20,15 +22,22 @@ import (
 // auditCopyAction names both the copy route and the event its handler records.
 const auditCopyAction = "Copied course phase"
 
+// answerKeys pairs the application questions of a phase with those of its copy.
+type answerKeys interface {
+	CopiedAnswerKeys(authHeader string, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID) (map[string]string, error)
+}
+
 type CopyService struct {
 	queries db.Queries
 	conn    *pgxpool.Pool
+	answers answerKeys
 }
 
-func NewCopyService(queries db.Queries, conn *pgxpool.Pool) *CopyService {
+func NewCopyService(queries db.Queries, conn *pgxpool.Pool, answers answerKeys) *CopyService {
 	return &CopyService{
 		queries: queries,
 		conn:    conn,
+		answers: answers,
 	}
 }
 
@@ -42,7 +51,12 @@ func (s *CopyService) HandlePhaseCopy(c *gin.Context, req promptTypes.PhaseCopyR
 	}
 	recordCopyAudit(c, req)
 
-	return s.CopyPhase(c.Request.Context(), req.SourceCoursePhaseID, req.TargetCoursePhaseID)
+	answerKeys, err := s.answers.CopiedAnswerKeys(c.GetHeader("Authorization"), req.SourceCoursePhaseID, req.TargetCoursePhaseID)
+	if err != nil {
+		// The rest of the setup is worth more than the answers on the cards, so the copy goes on without them
+		log.WithError(err).Warn("could not pair the application questions, the copy drops them from the card attributes")
+	}
+	return s.CopyPhase(c.Request.Context(), req.SourceCoursePhaseID, req.TargetCoursePhaseID, answerKeys)
 }
 
 // recordCopyAudit scopes the event to the target phase: the route sits outside :coursePhaseID,
@@ -60,7 +74,9 @@ func recordCopyAudit(c *gin.Context, req promptTypes.PhaseCopyRequest) {
 	})
 }
 
-func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID) error {
+// CopyPhase copies the skills and the matching setup. answerKeys maps the answer keys of the source
+// phase to those of the target phase.
+func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID, answerKeys map[string]string) error {
 	if sourceCoursePhaseID == targetCoursePhaseID {
 		return nil
 	}
@@ -78,8 +94,11 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 		return err
 	}
 
+	// Every attribute key that gets a new name in the copy: the answer keys and the skill keys
+	copiedKeys := make(map[string]string, len(answerKeys)+len(skills))
+	maps.Copy(copiedKeys, answerKeys)
+
 	// Copy skills to the new course phase
-	skillKeys := make(map[string]string, len(skills))
 	for _, skill := range skills {
 		id := uuid.New()
 		err := qtx.CreateSkill(ctx, db.CreateSkillParams{
@@ -90,10 +109,10 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 		if err != nil {
 			return err
 		}
-		skillKeys[matching.SkillKeyPrefix+skill.ID.String()] = matching.SkillKeyPrefix + id.String()
+		copiedKeys[matching.SkillKeyPrefix+skill.ID.String()] = matching.SkillKeyPrefix + id.String()
 	}
 
-	if err := copyMatchingSetup(ctx, qtx, sourceCoursePhaseID, targetCoursePhaseID, skillKeys); err != nil {
+	if err := copyMatchingSetup(ctx, qtx, sourceCoursePhaseID, targetCoursePhaseID, copiedKeys); err != nil {
 		return err
 	}
 
@@ -106,9 +125,9 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 
 // copyMatchingSetup copies the general settings, which are the matching config with a new lot seed
 // and the value lists. Teams change with every run of a course, so teams, constraints, answers, the
-// draft and the publish state stay behind. Skill keys in the card attributes point at the copied
-// skills.
-func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID, skillKeys map[string]string) error {
+// draft and the publish state stay behind. Skill and answer keys in the card attributes point at the
+// copied skills and questions.
+func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID, targetCoursePhaseID uuid.UUID, copiedKeys map[string]string) error {
 	if err := qtx.CopyMatchingValueLists(ctx, db.CopyMatchingValueListsParams{
 		TargetCoursePhaseID: targetCoursePhaseID,
 		SourceCoursePhaseID: sourceCoursePhaseID,
@@ -123,8 +142,13 @@ func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID
 	default:
 		cardAttributes := make([]string, 0, len(config.CardAttributes))
 		for _, key := range config.CardAttributes {
-			if copied, ok := skillKeys[key]; ok {
+			copied, ok := copiedKeys[key]
+			switch {
+			case ok:
 				key = copied
+			case namesQuestionID(key):
+				// The copied course has no such question, and the id of the source course means nothing there
+				continue
 			}
 			cardAttributes = append(cardAttributes, key)
 		}
@@ -137,4 +161,11 @@ func copyMatchingSetup(ctx context.Context, qtx *db.Queries, sourceCoursePhaseID
 		}
 	}
 	return nil
+}
+
+// namesQuestionID tells an answer key by question id from the older ones by access key, which a
+// copy keeps.
+func namesQuestionID(key string) bool {
+	id, isAnswer := strings.CutPrefix(key, matching.AnswerKeyPrefix)
+	return isAnswer && uuid.Validate(id) == nil
 }

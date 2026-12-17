@@ -25,8 +25,11 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	skillID := uuid.New()
 	require.NoError(t, queries.CreateSkill(ctx, db.CreateSkillParams{ID: skillID, Name: "Swift", CoursePhaseID: source}))
 	skillKey := "skill:" + skillID.String()
+	// Core gives the questions of the copied application new ids. One question has a counterpart in
+	// the copy, one has none, and one is still named by its access key.
+	answerKey, copiedAnswerKey, lostAnswerKey := "answer:"+uuid.NewString(), "answer:"+uuid.NewString(), "answer:"+uuid.NewString()
 	_, err = testDB.Conn.Exec(ctx, `INSERT INTO matching_config (course_phase_id, preference_mode, top_k, lot_seed, card_attributes)
-		VALUES ($1, 'top_k', 2, 42, ARRAY['gender', $2])`, source, skillKey)
+		VALUES ($1, 'top_k', 2, 42, ARRAY['gender', $2, $3, $4, 'answer:motivation'])`, source, skillKey, answerKey, lostAnswerKey)
 	require.NoError(t, err)
 	require.NoError(t, queries.CreateTeam(ctx, db.CreateTeamParams{
 		ID: apollo, Name: "Apollo", CoursePhaseID: source,
@@ -50,7 +53,7 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, NewCopyService(*queries, testDB.Conn).CopyPhase(ctx, source, target))
+	require.NoError(t, NewCopyService(*queries, testDB.Conn, nil).CopyPhase(ctx, source, target, map[string]string{answerKey: copiedAnswerKey}))
 
 	config, err := queries.GetMatchingConfig(ctx, target)
 	require.NoError(t, err)
@@ -61,7 +64,8 @@ func TestCopyPhaseCopiesTheMatchingSetup(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, skills, 1)
 	copiedSkillKey := "skill:" + skills[0].ID.String()
-	assert.Equal(t, []string{"gender", copiedSkillKey}, config.CardAttributes, "skill keys point at the copied skill")
+	assert.Equal(t, []string{"gender", copiedSkillKey, copiedAnswerKey, "answer:motivation"}, config.CardAttributes,
+		"skill and answer keys point at the copies, the question without a counterpart is gone")
 
 	teams, err := queries.GetTeamsByCoursePhase(ctx, target)
 	require.NoError(t, err)

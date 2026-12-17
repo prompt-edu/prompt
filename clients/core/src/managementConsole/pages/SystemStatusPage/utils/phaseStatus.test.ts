@@ -7,6 +7,8 @@ import {
   clientStatus,
   type ProbeResult,
   phaseCardStatus,
+  phaseServer,
+  serverProbeInterval,
   serverStatus,
 } from './phaseStatus'
 
@@ -76,6 +78,39 @@ describe('buildPhaseStatusEntries', () => {
 
     expect(entries.map((entry) => entry.phaseType.name)).toEqual(['Interview', 'Matching'])
     expect(entries.map((entry) => entry.remote?.name)).not.toContain('example_component')
+  })
+})
+
+describe('phaseServer', () => {
+  const interview = phaseType('Interview', 'http://localhost:8087/interview/api')
+  const matching = phaseType('Matching', 'core')
+
+  it('finds the phase type that runs its own server', () => {
+    expect(phaseServer([matching, interview], 'Interview')).toBe(interview)
+  })
+
+  it('has no server for a phase type that core handles', () => {
+    expect(phaseServer([matching, interview], 'Matching')).toBeUndefined()
+  })
+
+  it('has no server for an unknown phase type', () => {
+    expect(phaseServer([matching, interview], 'Assessment')).toBeUndefined()
+    expect(phaseServer([], '')).toBeUndefined()
+  })
+})
+
+describe('serverProbeInterval', () => {
+  it('stops probing a healthy server', () => {
+    expect(serverProbeInterval('success', serviceInfo(true))).toBe(false)
+  })
+
+  it('keeps probing a server that reports itself unhealthy', () => {
+    expect(serverProbeInterval('success', serviceInfo(false))).toBe(30_000)
+  })
+
+  it('keeps probing a server that failed, even with healthy data left from before', () => {
+    expect(serverProbeInterval('error', undefined)).toBe(30_000)
+    expect(serverProbeInterval('error', serviceInfo(true))).toBe(30_000)
   })
 })
 

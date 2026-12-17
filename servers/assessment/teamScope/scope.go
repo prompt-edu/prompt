@@ -5,6 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -72,4 +74,11 @@ func Filter[T any](c *gin.Context, items []T, courseParticipationID func(T) uuid
 		}
 	}
 	return filtered
+}
+
+// LecturerOrAdmin reports whether the caller is a lecturer of the course or a PromptAdmin, the
+// callers the team scope never confines and the lecturer-only routes of other services answer.
+func LecturerOrAdmin(c *gin.Context) bool {
+	tokenUser, ok := keycloakTokenVerifier.GetTokenUser(c)
+	return ok && (tokenUser.IsLecturer || tokenUser.Roles[promptSDK.PromptAdmin])
 }

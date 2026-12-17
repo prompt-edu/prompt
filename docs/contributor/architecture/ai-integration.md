@@ -148,6 +148,22 @@ to `servers/ai/feature/registry.go`.
 | --- | --- | --- |
 | `assessment.*` | 730 days | yes |
 
+### Action Item Suggestions
+
+`assessment.action_item_suggestions` condenses the self and peer feedback items about one student
+into action item suggestions once the assessment is complete. Tutor feedback items rate the tutor,
+not the student, so they are left out. Before the prompt is built, the assessment server replaces
+every direct identifier in the feedback with `[the student]` or `[another person]`, from a
+directory it loads with the caller's token: the participants of the phase and of the phase that
+provides its teams, every team member and tutor with the tutors' logins, and the course's lecturers
+and editors. If any of these sources does not answer, the request fails with `502` and nothing
+reaches the AI server.
+
+The tutors' logins and the course staff come from routes only lecturers and admins may read, so a
+tutor's request could not build a complete directory. Until a service-only directory route lands
+(#2510), course editors get `403` from the suggestion route and `aiAvailable: false` from the
+assessment config, so the client hides the action from them.
+
 ## Audit Records
 
 | Table | Contents | Retention |
@@ -189,6 +205,8 @@ privacy request reports the AI part as failed.
 | `AI_ENCRYPTION_KEYS` | Keys for the stored content as `1:<key>,2:<key>`, each `openssl rand -base64 32`. New content uses the highest version |
 | `AI_AUDIT_METADATA_RETENTION_DAYS` | Call metadata retention in days |
 | `AI_SERVICE_KEYS` | Phase services allowed to call the model, `service1:key1,service2:key2` like `AUDIT_INGEST_KEYS` |
+| `AI_SERVICE_KEY_ASSESSMENT` | The assessment server's key in `AI_SERVICE_KEYS`, passed to it as `AI_SERVICE_KEY` |
+| `ASSESSMENT_AI_MODEL` | The model the assessment's AI features request, one of `AI_ALLOWED_MODELS` |
 | `ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS` | Keys the assessment server seals the Logos keys of its phases with, in the format of `AI_ENCRYPTION_KEYS`. Required with `AI_ENABLED=true`, which also adds the key routes and the settings card |
 | `AI_HOST` | Where the core client and the AI client reach the AI server; the core host in production |
 | `DB_HOST_AI`, `DB_PORT_AI` | The service's own database (local default port 5442) |
@@ -207,7 +225,10 @@ In production Traefik routes `/ai/api` to the AI server with the API rate limit 
 compress middleware, which would buffer streamed completions, and `/ai` to the AI client. Locally,
 set `AI_ENABLED=true`, `AI_ALLOWED_MODELS` and an `AI_SERVICE_KEYS` entry for every calling phase
 in `.env` (without one, every inference call answers `401`): `make db` then starts the AI database,
-`make server-ai` the server on port 8092 and `make client-ai` the AI client on port 3013. The e2e
+`make server-ai` the server on port 8092 and `make client-ai` the AI client on port 3013. For the
+assessment's AI features, also set `AI_SERVICE_KEY_ASSESSMENT` to the key its `assessment:<key>`
+entry names and `ASSESSMENT_AI_MODEL` to a model in `AI_ALLOWED_MODELS`, then enter the phase's Logos
+key in the phase's Settings. Logos answers only from the TUM network or through eduVPN. The e2e
 shard `ai` runs the stack with the AI server, the AI client and aimock as the provider.
 
 ## Open Items
@@ -218,5 +239,5 @@ shard `ai` runs the stack with the AI server, the AI client and aimock as the pr
   the AI Act's logging duties; restricting instead of deleting high-risk content during its
   retention; a pseudonymized study export, only if the aggregate is not enough.
 - Follow-ups: prompt-mcp (#2285), the AI chat (#2286), a shared key for configuration tasks
-  (#2289), the role model and per-request role lookups (#2288), and the assessment key pilot
-  (#2291).
+  (#2289), the role model and per-request role lookups (#2288), the assessment key pilot
+  (#2291), and action item suggestions for tutors (#2510).

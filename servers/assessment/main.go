@@ -9,6 +9,8 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt/servers/assessment/actionItemSuggestion"
+	"github.com/prompt-edu/prompt/servers/assessment/aiGateway"
 	"github.com/prompt-edu/prompt/servers/assessment/aiProviderKey"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments"
@@ -129,6 +131,13 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 			return fmt.Errorf("AI is enabled, but the provider key encryption is not configured: %w", err)
 		}
 		aiProviderKey.RegisterRoutes(coursePhaseApi, aiProviderKey.NewAIProviderKeyService(*query, box), promptSDK.AuthenticationMiddleware)
+
+		// Without a client (no SERVER_AI_HOST, AI_SERVICE_KEY or ASSESSMENT_AI_MODEL) the phase can
+		// still store its key, but reports AI as unavailable and offers no AI feature.
+		if gateway := aiGateway.NewFromEnv(*query, box); gateway != nil {
+			coursePhaseConfigService.SetAIAvailability(gateway.Available)
+			actionItemSuggestion.RegisterRoutes(coursePhaseApi, actionItemSuggestion.NewActionItemSuggestionService(*query, gateway, actionItemSuggestion.FetchPeople), promptSDK.AuthenticationMiddleware)
+		}
 	}
 
 	copyService := copy.NewCopyService(*query, conn)

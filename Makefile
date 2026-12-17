@@ -142,6 +142,8 @@ servers: ## Start all servers (core + all microservices)
 server-core: ## Start core server (port 8080)
 	$(call run-server,core,$(PROMPT_PORT_8080))
 
+# The assessment server reads its entry in AI_SERVICE_KEYS as AI_SERVICE_KEY, like in compose.
+server-assessment: export AI_SERVICE_KEY := $(AI_SERVICE_KEY_ASSESSMENT)
 server-assessment: ## Start assessment server (port 8085)
 	$(call run-server,assessment,$(PROMPT_PORT_8085))
 

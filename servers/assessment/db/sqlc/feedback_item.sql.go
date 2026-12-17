@@ -89,6 +89,53 @@ func (q *Queries) GetFeedbackItem(ctx context.Context, id uuid.UUID) (FeedbackIt
 	return i, err
 }
 
+const listFeedbackItemsAboutParticipantInPhase = `-- name: ListFeedbackItemsAboutParticipantInPhase :many
+SELECT id, feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, created_at, type
+FROM feedback_items
+WHERE course_participation_id = $1
+  AND course_phase_id = $2
+  AND type != 'tutor'
+ORDER BY CASE type WHEN 'self' THEN 0 ELSE 1 END, created_at, id
+`
+
+type ListFeedbackItemsAboutParticipantInPhaseParams struct {
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+}
+
+// The self and peer feedback items about the student in the phase, in the order the suggestions
+// cite them: self, then peer, each by creation time. Tutor items are left out: they are students'
+// ratings of their tutor, keyed by the tutor's course participation, so they never describe the
+// student.
+func (q *Queries) ListFeedbackItemsAboutParticipantInPhase(ctx context.Context, arg ListFeedbackItemsAboutParticipantInPhaseParams) ([]FeedbackItem, error) {
+	rows, err := q.db.Query(ctx, listFeedbackItemsAboutParticipantInPhase, arg.CourseParticipationID, arg.CoursePhaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FeedbackItem
+	for rows.Next() {
+		var i FeedbackItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.FeedbackType,
+			&i.FeedbackText,
+			&i.CourseParticipationID,
+			&i.CoursePhaseID,
+			&i.AuthorCourseParticipationID,
+			&i.CreatedAt,
+			&i.Type,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFeedbackItemsByAuthorInPhase = `-- name: ListFeedbackItemsByAuthorInPhase :many
 SELECT id, feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, created_at, type
 FROM feedback_items

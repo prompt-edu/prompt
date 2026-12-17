@@ -40,8 +40,8 @@ import sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 
 ## Data fetching (inter-service)
 
-- `FetchJSON(ctx, url, authHeader string) ([]byte, error)`
-- `sdkUtils.SendCoreRequest(ctx, method, authHeader string, body io.Reader, url string)` — raw
+- `FetchJSON(ctx context.Context, url, authHeader string) ([]byte, error)`
+- `sdkUtils.SendCoreRequest(ctx context.Context, method, authHeader string, body io.Reader, url string)` — raw
   request against core when `FetchJSON` is not enough; pair with `sdkUtils.GetCoreUrl()`
 - `FetchAndMergeParticipationsWithResolutions(ctx, coreURL, authHeader, coursePhaseID)`
 - `FetchAndMergeCourseParticipationWithResolution(ctx, coreURL, authHeader, coursePhaseID, courseParticipationID)`

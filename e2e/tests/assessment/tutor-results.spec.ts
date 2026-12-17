@@ -281,6 +281,49 @@ test.describe('assessment: tutors see their tutor evaluation results', () => {
     }
   })
 
+  test('exports the tutor evaluation to lecturers without revealing the evaluators', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ storageState: authFile('lecturer') })
+    try {
+      const page = await context.newPage()
+      const phase = new AssessmentPage(page)
+
+      await phase.goto(COURSE_ID, PHASE_ID, `/tutors/${TUTOR_SCOPE_TUTOR.id}`)
+      // The lecturer page itself still lists every feedback text.
+      await expect(page.getByText(CRITIQUE)).toBeVisible({ timeout: 15_000 })
+
+      const report = phase.printReport()
+      await expect(report).toContainText('Evaluators: 2')
+      await expect(report).toContainText(PRAISE)
+      await expect(report).toContainText(SECOND_PRAISE)
+      await expect(report).not.toContainText(CRITIQUE)
+      for (const { name } of STUDENTS) {
+        await expect(report).not.toContainText(name)
+      }
+
+      await phase.goto(COURSE_ID, PHASE_ID, '/tutors')
+      const tutorRow = `${TUTOR_SCOPE_TUTOR.name}.*Team Lovelace`
+      await expect(page.getByRole('row', { name: new RegExp(tutorRow) })).toBeVisible({
+        timeout: 15_000,
+      })
+      await phase.selectRow(tutorRow)
+
+      // The zip stores its entries uncompressed, so the JSON is readable bytes.
+      const json = await phase.downloadBulkAction('Export JSON')
+      expect(json.bytes.includes(PRAISE)).toBe(true)
+      expect(json.bytes.includes(CRITIQUE)).toBe(false)
+      for (const { courseParticipationId } of STUDENTS) {
+        expect(json.bytes.includes(courseParticipationId)).toBe(false)
+      }
+
+      const pdf = await phase.downloadBulkAction('Export PDF')
+      expect(pdf.bytes.includes('%PDF-')).toBe(true)
+    } finally {
+      await context.close()
+    }
+  })
+
   test('shows nothing to staff who tutor no team', async ({ browser }) => {
     const context = await browser.newContext({
       storageState: authFile('lecturer'),

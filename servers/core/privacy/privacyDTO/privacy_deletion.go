@@ -45,6 +45,9 @@ type AdminPrivacyDeletionRequest struct {
 	AuditorNote        string                          `json:"auditor_note"`
 	CompletedAt        *time.Time                      `json:"completed_at"`
 	Subrequests        []PrivacyDeletionSubrequest     `json:"subrequests"`
+	// Retryable is true when the request stored the subject identifiers a retry needs.
+	// Requests that failed before those were stored cannot be retried.
+	Retryable bool `json:"retryable"`
 }
 
 func GetAdminPrivacyDeletionRequestDTOFromDBModel(model db.GetAllDeletionRequestsRow) (AdminPrivacyDeletionRequest, error) {
@@ -69,6 +72,7 @@ func GetAdminPrivacyDeletionRequestDTOFromDBModel(model db.GetAllDeletionRequest
 		AuditorNote:        model.AuditorNote,
 		CompletedAt:        timePtr(model.CompletedAt),
 		Subrequests:        subrequests,
+		Retryable:          model.Retryable,
 	}, nil
 }
 

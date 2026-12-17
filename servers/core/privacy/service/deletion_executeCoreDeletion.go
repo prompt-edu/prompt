@@ -6,70 +6,68 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	sdk "github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	log "github.com/sirupsen/logrus"
 )
 
-func (s *PrivacyService) ExecuteCoreDeletion(ctx context.Context, subject sdk.SubjectIdentifiers) error {
+// ExecuteCoreDeletion deletes the subject's core data and files. pendingFileIDs are files an
+// earlier run failed to delete, deleted along with the ones still found through the subject.
+// It returns the files that are still not deleted, so a retry can find them again.
+func (s *PrivacyService) ExecuteCoreDeletion(ctx context.Context, subject sdk.SubjectIdentifiers, pendingFileIDs []uuid.UUID) ([]uuid.UUID, error) {
 
 	// collect application file IDs
 	// must happen before the student delete
 	fileIDs, err := s.collectApplicationFileIDs(ctx, subject.CourseParticipationIDs)
 	if err != nil {
-		return fmt.Errorf("collect application file IDs: %w", err)
+		return pendingFileIDs, fmt.Errorf("collect application file IDs: %w", err)
 	}
 
 	// profile pictures are matched through the student record, so collect them before it is deleted
 	profilePictureFileIDs, err := s.collectProfilePictureFileIDs(ctx, subject)
 	if err != nil {
-		return fmt.Errorf("collect profile picture file IDs: %w", err)
+		return pendingFileIDs, fmt.Errorf("collect profile picture file IDs: %w", err)
 	}
 
 	// begin transaction
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin deletion transaction: %w", err)
+		return pendingFileIDs, fmt.Errorf("begin deletion transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.queries.WithTx(tx)
 
 	// Student record related
 	if err := deleteStudentScopedData(ctx, q, subject.StudentID); err != nil {
-		return fmt.Errorf("delete student-scoped data: %w", err)
+		return pendingFileIDs, fmt.Errorf("delete student-scoped data: %w", err)
 	}
 
 	// user / keycloak record related
 	if err := deleteUserScopedData(ctx, q, subject.UserID); err != nil {
-		return fmt.Errorf("delete user-scoped data: %w", err)
+		return pendingFileIDs, fmt.Errorf("delete user-scoped data: %w", err)
 	}
 
 	// commit transaction
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit deletion transaction: %w", err)
+		return pendingFileIDs, fmt.Errorf("commit deletion transaction: %w", err)
 	}
 
-	// The student record is already gone, so each file cleanup runs even when the other fails;
-	// a retry could no longer find these files through the student.
-	var cleanupErrs []error
-	if err := s.deleteApplicationFiles(ctx, fileIDs); err != nil {
-		cleanupErrs = append(cleanupErrs, fmt.Errorf("delete application files: %w", err))
-	}
-	// deleting a picture's file cascades to its profile_picture row
-	if err := s.deleteProfilePictureFiles(ctx, profilePictureFileIDs); err != nil {
-		cleanupErrs = append(cleanupErrs, fmt.Errorf("delete profile pictures: %w", err))
-	}
-	if err := errors.Join(cleanupErrs...); err != nil {
-		return err
+	// The student record is already gone, so every file cleanup runs even when another fails,
+	// and the failed ones are returned: a retry could no longer find them through the student.
+	// Deleting a picture's file cascades to its profile_picture row.
+	remainingFileIDs, err := s.deleteFiles(ctx, fileIDs, profilePictureFileIDs, pendingFileIDs)
+	if err != nil {
+		return remainingFileIDs, err
 	}
 
 	// Privacy Exports
 	if err := s.archiveSubjectPrivacyExports(ctx, subject.UserID); err != nil {
-		return fmt.Errorf("archive privacy exports: %w", err)
+		return nil, fmt.Errorf("archive privacy exports: %w", err)
 	}
 
-	return nil
+	return nil, nil
 }
 
 func (s *PrivacyService) collectApplicationFileIDs(ctx context.Context, courseParticipationIDs []uuid.UUID) ([]uuid.UUID, error) {
@@ -111,32 +109,32 @@ func deleteUserScopedData(ctx context.Context, q *db.Queries, userID uuid.UUID) 
 	return nil
 }
 
-func (s *PrivacyService) deleteApplicationFiles(ctx context.Context, fileIDs []uuid.UUID) error {
+// deleteFiles deletes each given file once and returns the ones it could not delete. A file
+// that no longer exists counts as deleted.
+func (s *PrivacyService) deleteFiles(ctx context.Context, fileIDGroups ...[]uuid.UUID) ([]uuid.UUID, error) {
+	seen := map[uuid.UUID]bool{}
+	var failed []uuid.UUID
 	var errs []error
-	for _, fileID := range fileIDs {
-		if err := s.applicationFiles.DeleteFile(ctx, fileID, true); err != nil {
-			log.WithError(err).WithField("fileID", fileID).Warn("failed to delete application file during privacy deletion")
-			errs = append(errs, fmt.Errorf("file %s: %w", fileID, err))
-		}
-	}
-	if len(errs) > 0 {
-		return fmt.Errorf("failed to delete %d of %d application files: %w", len(errs), len(fileIDs), errors.Join(errs...))
-	}
-	return nil
-}
+	for _, fileIDs := range fileIDGroups {
+		for _, fileID := range fileIDs {
+			if seen[fileID] {
+				continue
+			}
+			seen[fileID] = true
 
-func (s *PrivacyService) deleteProfilePictureFiles(ctx context.Context, fileIDs []uuid.UUID) error {
-	var errs []error
-	for _, fileID := range fileIDs {
-		if err := s.applicationFiles.DeleteFile(ctx, fileID, true); err != nil {
-			log.WithError(err).WithField("fileID", fileID).Warn("failed to delete profile picture during privacy deletion")
+			err := s.applicationFiles.DeleteFile(ctx, fileID, true)
+			if err == nil || errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			log.WithError(err).WithField("fileID", fileID).Warn("failed to delete file during privacy deletion")
+			failed = append(failed, fileID)
 			errs = append(errs, fmt.Errorf("file %s: %w", fileID, err))
 		}
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("failed to delete %d of %d profile pictures: %w", len(errs), len(fileIDs), errors.Join(errs...))
+		return failed, fmt.Errorf("failed to delete %d of %d files: %w", len(errs), len(seen), errors.Join(errs...))
 	}
-	return nil
+	return nil, nil
 }
 
 func (s *PrivacyService) archiveSubjectPrivacyExports(ctx context.Context, userID uuid.UUID) error {

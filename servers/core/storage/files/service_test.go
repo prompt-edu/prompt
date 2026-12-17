@@ -254,7 +254,7 @@ func (suite *StorageServiceTestSuite) TestDeleteFile_HardDelete() {
 	assert.Nil(suite.T(), file)
 }
 
-func (suite *StorageServiceTestSuite) TestDeleteFile_HardDelete_StorageFailureReturnsError() {
+func (suite *StorageServiceTestSuite) TestDeleteFile_HardDelete_StorageFailureKeepsRecord() {
 	fileContent := []byte("content with failing blob delete")
 	fileHeader := suite.createMultipartFileHeader("orphan-blob.pdf", "application/pdf", fileContent)
 
@@ -265,11 +265,10 @@ func (suite *StorageServiceTestSuite) TestDeleteFile_HardDelete_StorageFailureRe
 	})
 	assert.NoError(suite.T(), err)
 
-	// Make the storage backend deletion fail; the DB record is removed first, so
-	// this leaves an orphaned blob. DeleteFile must surface that, not swallow it.
-	// The mock adapter is shared across the whole suite (SetupSuite, not
-	// SetupTest), so reset the override afterwards to avoid leaking the failure
-	// into later tests.
+	// Make the storage backend deletion fail. DeleteFile must surface that, not
+	// swallow it. The mock adapter is shared across the whole suite (SetupSuite,
+	// not SetupTest), so reset the override afterwards to avoid leaking the
+	// failure into later tests.
 	mock := suite.mockAdapter.(*storage.MockStorageAdapter)
 	mock.DeleteFunc = func(ctx context.Context, storageKey string) error {
 		return fmt.Errorf("simulated storage backend failure")
@@ -279,8 +278,14 @@ func (suite *StorageServiceTestSuite) TestDeleteFile_HardDelete_StorageFailureRe
 	err = suite.service.DeleteFile(suite.ctx, uploadResult.ID, true)
 	assert.Error(suite.T(), err)
 
-	// The record is gone even though the blob deletion failed (the orphan case).
+	// The blob is deleted first, so its failure keeps the record and a retry finds the file again.
 	file, err := suite.service.GetFileByID(suite.ctx, uploadResult.ID)
+	require.NoError(suite.T(), err)
+	assert.Equal(suite.T(), uploadResult.ID, file.ID)
+
+	mock.DeleteFunc = nil
+	require.NoError(suite.T(), suite.service.DeleteFile(suite.ctx, uploadResult.ID, true))
+	file, err = suite.service.GetFileByID(suite.ctx, uploadResult.ID)
 	assert.Error(suite.T(), err)
 	assert.Nil(suite.T(), file)
 }

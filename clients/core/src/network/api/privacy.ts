@@ -61,6 +61,9 @@ export const privacy = {
   ): Promise<PrivacyDeletionRequest> =>
     coreRequest.post(`${adminDeletionsPath}/${requestID}`, decision),
 
+  retryDeletion: (requestID: string): Promise<PrivacyDeletionRequest> =>
+    coreRequest.post(`${adminDeletionsPath}/${requestID}/retry`),
+
   initiateDeletions: (studentIDs: string[]): Promise<PrivacyDeletionRequest[]> =>
     coreRequest.post(adminDeletionsPath, { student_ids: studentIDs }),
 

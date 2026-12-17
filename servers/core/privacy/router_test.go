@@ -226,10 +226,14 @@ func (suite *RouterTestSuite) SetupSuite() {
 }
 
 func newPrivacyService(testDB *sdkTestUtils.TestDB[*db.Queries], exportStorage service.ExportStorageProvider, modules ...standaloneModule.Module) *service.PrivacyService {
+	return newPrivacyServiceWithFileStorage(testDB, exportStorage, &storage.MockStorageAdapter{}, modules...)
+}
+
+func newPrivacyServiceWithFileStorage(testDB *sdkTestUtils.TestDB[*db.Queries], exportStorage service.ExportStorageProvider, fileStorage storage.StorageAdapter, modules ...standaloneModule.Module) *service.PrivacyService {
 	resolutionService := resolution.NewResolutionService("localhost:8080")
 	studentService := student.NewStudentService(*testDB.Queries)
 	courseParticipationService := courseParticipation.NewCourseParticipationService(*testDB.Queries)
-	fileStorageService := files.NewStorageService(*testDB.Queries, testDB.Conn, &storage.MockStorageAdapter{}, 50, nil)
+	fileStorageService := files.NewStorageService(*testDB.Queries, testDB.Conn, fileStorage, 50, nil)
 	mailingService := mailing.NewMailingService(*testDB.Queries, "localhost", "25", "", "", "Test-Email-Sender", "test@test.de", "localhost")
 	return service.NewPrivacyService(
 		*testDB.Queries,

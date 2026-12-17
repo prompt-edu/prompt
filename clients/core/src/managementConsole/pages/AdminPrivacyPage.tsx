@@ -14,6 +14,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  useToast,
 } from '@tumaet/prompt-ui-components'
 import { Download, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -31,6 +32,7 @@ import {
 
 export function AdminPrivacyPage() {
   const queryClient = useQueryClient()
+  const { toast } = useToast()
   const [reviewing, setReviewing] = useState<AdminPrivacyDeletionRequest | null>(null)
 
   const allExportsQuery = useQuery({
@@ -65,7 +67,7 @@ export function AdminPrivacyPage() {
             <PromptTable<AdminPrivacyDeletionRequest>
               data={allDeletionsQuery.data}
               columns={adminDeletionColumns}
-              actions={getAdminDeletionActions({ onReview: setReviewing })}
+              actions={getAdminDeletionActions({ onReview: setReviewing, queryClient, toast })}
               onRowClick={(row) => {
                 if (row.status === DeletionRequestStatus.pending_approval) setReviewing(row)
               }}

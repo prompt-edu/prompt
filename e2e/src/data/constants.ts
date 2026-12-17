@@ -362,4 +362,14 @@ export const PRIVACY_SUBJECTS = {
     name: 'Ida Inactive',
     email: 'inactive_subject@example.com',
   },
+  // No Keycloak account. Seeded with a failed admin-initiated deletion whose core
+  // part failed, which the retry spec reruns, so it disappears.
+  retry: {
+    id: 'e0000011-0000-0000-0000-000000000011',
+    deletionRequestID: 'de000011-0000-0000-0000-000000000011',
+    firstName: 'Rita',
+    lastName: 'Retry',
+    name: 'Rita Retry',
+    email: 'retry_subject@example.com',
+  },
 }

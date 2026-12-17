@@ -131,10 +131,12 @@ func TestExecuteCoreDeletion_DeletesProfilePicture(t *testing.T) {
 			ctx := context.Background()
 			s, store := newProfilePicturePrivacyService(t)
 
-			require.NoError(t, s.ExecuteCoreDeletion(ctx, subject))
+			remainingFileIDs, err := s.ExecuteCoreDeletion(ctx, subject, nil)
+			require.NoError(t, err)
+			assert.Empty(t, remainingFileIDs)
 
 			assert.True(t, store.wasDeleted(adaPictureKey), "the picture must be removed from storage")
-			_, err := s.queries.GetProfilePictureByUserID(ctx, adaUserID)
+			_, err = s.queries.GetProfilePictureByUserID(ctx, adaUserID)
 			assert.ErrorIs(t, err, pgx.ErrNoRows, "the profile_picture row must be gone")
 			_, err = s.queries.GetFileByID(ctx, adaFileID)
 			assert.ErrorIs(t, err, pgx.ErrNoRows, "the file record must be gone")

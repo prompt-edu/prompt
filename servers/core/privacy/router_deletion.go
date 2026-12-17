@@ -26,6 +26,7 @@ func (h *privacyHandler) registerDeletionRoutes(privacyRouter *gin.RouterGroup, 
 
 	privacyRouter.GET("/admin/data-deletions", permissionRoleMiddleware(permissionValidation.PromptAdmin), h.getAllDeletionRequests)
 	privacyRouter.POST("/admin/data-deletions/:uuid", permissionRoleMiddleware(permissionValidation.PromptAdmin), h.decideDeletionRequest)
+	privacyRouter.POST("/admin/data-deletions/:uuid/retry", permissionRoleMiddleware(permissionValidation.PromptAdmin), h.retryDeletionRequest)
 
 	// Admin-initiated deletion
 	privacyRouter.POST("/admin/data-deletions", permissionRoleMiddleware(permissionValidation.PromptAdmin), h.adminInitiateDeletionRequests)
@@ -208,6 +209,44 @@ func (h *privacyHandler) decideDeletionRequest(c *gin.Context) {
 	default:
 		sdkUtils.HandleError(c, http.StatusBadRequest, fmt.Errorf("unknown decision: %q", decision.Decision))
 	}
+}
+
+// @Summary Retry a failed deletion request (admin only)
+// @Description Moves a failed request back to in_progress and reruns only its failed subrequests with the subject identifiers stored when it first ran. Returns immediately; the rerun happens in the background.
+// @Tags privacy
+// @Produce json
+// @Param uuid path string true "Deletion Request UUID"
+// @Success 200 {object} privacyDTO.PrivacyDeletionRequest
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 409 {object} utils.ErrorResponse "Request is not failed or predates retries"
+// @Failure 500 {object} utils.ErrorResponse
+// @Security BearerAuth
+// @Router /privacy/admin/data-deletions/{uuid}/retry [post]
+func (h *privacyHandler) retryDeletionRequest(c *gin.Context) {
+	requestID, err := uuid.Parse(c.Param("uuid"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	state, err := h.service.PrepareDeletionRetry(c, requestID)
+	if err != nil {
+		if errors.Is(err, service.ErrDeletionRequestNotRetryable) {
+			sdkUtils.HandleError(c, http.StatusConflict, err)
+			return
+		}
+		log.Error("deletion retry preparation failed: ", err)
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, state.Record)
+
+	authHeader := c.GetHeader("Authorization")
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), service.DeletionRunTimeout)
+		defer cancel()
+		h.service.RunDataDeletion(ctx, authHeader, state)
+	}()
 }
 
 // Admin-initiated deletion

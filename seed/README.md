@@ -58,7 +58,8 @@ across databases. `scripts/seed-check.sh` knows the core-owned prefixes.
 | `cd0000NN…` | demo course participations |
 | `e10000NN…` | demo students |
 | `e0000005…` / `a5000007…` | the Keycloak `student` / `student2` rows |
-| `e0000009…` / `e0000010…` | the privacy suite's deletion subjects |
+| `e0000009…` / `e0000010…` / `e0000011…` | the privacy suite's deletion subjects |
+| `de000011…` | the privacy retry spec's failed deletion request and its subrequests |
 | `fa…`, `fb…`, `fc…`, `fd…`, `fe…`, `ff…` | demo application questions, answers, assessments, mail campaign |
 | `1a…`, `1b…` | interview slots, assignments |
 | `2a…`, `2b…` | self team allocation teams, assignments |

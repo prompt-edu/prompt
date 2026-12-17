@@ -223,6 +223,16 @@ func TestResolveOwnTutorIDAsksTheTeamPhaseWithTheCallerToken(t *testing.T) {
 	assert.Equal(t, "Bearer caller", u.tutorAuthHeader)
 }
 
+func TestResolveOwnTutorIDStopsWithTheRequest(t *testing.T) {
+	startUpstream(t, &upstream{hasTeamsInput: true, tutorStatus: http.StatusOK})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, _, err := ResolveOwnTutorID(ctx, "Bearer caller", coursePhaseID)
+
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
 func TestResolveOwnTutorIDNotFound(t *testing.T) {
 	t.Run("no teams input", func(t *testing.T) {
 		u := &upstream{tutorStatus: http.StatusOK}

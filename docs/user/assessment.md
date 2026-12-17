@@ -33,7 +33,9 @@ Once the assessment phase is set up, students and instructors can begin evaluati
 5. **Export Reports**: Select students in the participants table and use **Export JSON** or
    **Export PDF** from the actions menu to download a zip with one file per student. The tutor
    overview offers the same actions for tutor evaluations, with one file per tutor listing every
-   team they lead. The **Self Evaluations** and **Peer Evaluations** overviews offer **Export PDF**;
+   team they lead. Tutor evaluation exports are anonymized the same way as the results tutors see
+   (see [Tutors Seeing Their Tutor Evaluation Results](#tutors-seeing-their-tutor-evaluation-results)),
+   so you can pass them on without revealing who rated what. The **Self Evaluations** and **Peer Evaluations** overviews offer **Export PDF**;
    selected participants without any evaluations are skipped.
 6. **Read Your Tutor Evaluation**: Once the tutor evaluation deadline has passed and the results
    are released, tutors find what their students wrote about them on the phase page (see

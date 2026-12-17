@@ -31,4 +31,6 @@ const localStorageStub = {
   clear: () => memoryStorage.clear(),
 }
 
-Object.assign(globalThis, { window: { env: TEST_ENV }, localStorage: localStorageStub })
+// The stub window needs a navigator so tests can load @tumaet/prompt-ui-components, which reads
+// window.navigator.platform as soon as a window exists
+Object.assign(globalThis, { window: { env: TEST_ENV, navigator }, localStorage: localStorageStub })

@@ -142,7 +142,7 @@ func (s *MailingService) SendStatusMailManualTrigger(ctx context.Context, course
 	// 2.) Check if mailing is configured -> return if not
 	if mailingInfo.MailSubject == "" || mailingInfo.MailContent == "" {
 		log.Error("mailing template is not correctly configured")
-		return response, fmt.Errorf("mailing template incomplete: subject ('%s') or content ('%s') is empty", mailingInfo.MailSubject, mailingInfo.MailContent)
+		return response, errors.New("mailing template incomplete: subject or content is empty")
 	}
 
 	// 3.) Claim the participants with the given status that have not been mailed for it yet, narrowed

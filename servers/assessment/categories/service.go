@@ -17,7 +17,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/schemaModification"
-	log "github.com/sirupsen/logrus"
 )
 
 type schemaProvider interface {
@@ -96,12 +95,10 @@ func (s *CategoryService) CreateCategory(ctx context.Context, coursePhaseID uuid
 		AssessmentSchemaID: result.TargetSchemaID,
 	})
 	if err != nil {
-		log.Error("could not create category: ", err)
-		return categoryDTO.Category{}, errors.New("could not create category")
+		return categoryDTO.Category{}, fmt.Errorf("could not create category: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return categoryDTO.Category{}, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -118,8 +115,7 @@ func (s *CategoryService) CreateCategory(ctx context.Context, coursePhaseID uuid
 func (s *CategoryService) GetCategory(ctx context.Context, id uuid.UUID) (db.Category, error) {
 	category, err := s.queries.GetCategory(ctx, id)
 	if err != nil {
-		log.Error("could not get category: ", err)
-		return db.Category{}, errors.New("could not get category")
+		return db.Category{}, fmt.Errorf("could not get category: %w", err)
 	}
 	return category, nil
 }
@@ -127,8 +123,7 @@ func (s *CategoryService) GetCategory(ctx context.Context, id uuid.UUID) (db.Cat
 func (s *CategoryService) ListCategories(ctx context.Context) ([]db.Category, error) {
 	categories, err := s.queries.ListCategories(ctx)
 	if err != nil {
-		log.Error("could not list categories: ", err)
-		return nil, errors.New("could not list categories")
+		return nil, fmt.Errorf("could not list categories: %w", err)
 	}
 	return categories, nil
 }
@@ -136,8 +131,7 @@ func (s *CategoryService) ListCategories(ctx context.Context) ([]db.Category, er
 func (s *CategoryService) ListCategoriesForCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]db.Category, error) {
 	categories, err := s.queries.ListCategories(ctx)
 	if err != nil {
-		log.Error("could not list categories: ", err)
-		return nil, errors.New("could not list categories")
+		return nil, fmt.Errorf("could not list categories: %w", err)
 	}
 
 	accessibleSchemas, err := s.schemas.ListAssessmentSchemasForCoursePhase(ctx, coursePhaseID)
@@ -166,8 +160,7 @@ func (s *CategoryService) UpdateCategory(ctx context.Context, id uuid.UUID, cour
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		log.WithError(err).Error("Failed to get current category")
-		return errors.New("failed to get current category")
+		return fmt.Errorf("failed to get current category: %w", err)
 	}
 	currentSchemaID := currentCategory.AssessmentSchemaID
 
@@ -187,7 +180,6 @@ func (s *CategoryService) UpdateCategory(ctx context.Context, id uuid.UUID, cour
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to begin transaction")
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
@@ -203,12 +195,10 @@ func (s *CategoryService) UpdateCategory(ctx context.Context, id uuid.UUID, cour
 		AssessmentSchemaID: result.TargetSchemaID,
 	})
 	if err != nil {
-		log.Error("could not update category: ", err)
-		return errors.New("could not update category")
+		return fmt.Errorf("could not update category: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.WithError(err).Error("Failed to commit transaction")
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -221,8 +211,7 @@ func (s *CategoryService) DeleteCategory(ctx context.Context, id uuid.UUID, cour
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		log.Error("could not get category: ", err)
-		return errors.New("could not get category")
+		return fmt.Errorf("could not get category: %w", err)
 	}
 	currentSchemaID := currentCategory.AssessmentSchemaID
 
@@ -242,7 +231,6 @@ func (s *CategoryService) DeleteCategory(ctx context.Context, id uuid.UUID, cour
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.WithError(err).Error("Failed to begin transaction")
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
@@ -251,12 +239,10 @@ func (s *CategoryService) DeleteCategory(ctx context.Context, id uuid.UUID, cour
 
 	err = qtx.DeleteCategory(ctx, result.TargetEntityID)
 	if err != nil {
-		log.Error("could not delete category: ", err)
-		return errors.New("could not delete category")
+		return fmt.Errorf("could not delete category: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.WithError(err).Error("Failed to commit transaction")
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -266,8 +252,7 @@ func (s *CategoryService) DeleteCategory(ctx context.Context, id uuid.UUID, cour
 func (s *CategoryService) GetCategoriesWithCompetencies(ctx context.Context, assessmentSchemaID uuid.UUID) ([]categoryDTO.CategoryWithCompetencies, error) {
 	dbRows, err := s.queries.GetCategoriesWithCompetencies(ctx, assessmentSchemaID)
 	if err != nil {
-		log.Error("could not get categories with competencies: ", err)
-		return nil, errors.New("could not get categories with competencies")
+		return nil, fmt.Errorf("could not get categories with competencies: %w", err)
 	}
 	return categoryDTO.MapToCategoryWithCompetenciesDTO(dbRows), nil
 }

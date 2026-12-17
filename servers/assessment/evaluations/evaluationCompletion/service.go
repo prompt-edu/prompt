@@ -75,8 +75,7 @@ func (s *EvaluationCompletionService) CheckEvaluationIsEditable(ctx context.Cont
 		return ErrInvalidEvaluationType
 	}
 	if err != nil {
-		log.Error("could not check if evaluation is open: ", err)
-		return errors.New("could not check if evaluation is open")
+		return fmt.Errorf("could not check if evaluation is open: %w", err)
 	}
 	if !open {
 		return coursePhaseConfig.ErrNotStarted
@@ -88,8 +87,7 @@ func (s *EvaluationCompletionService) CheckEvaluationIsEditable(ctx context.Cont
 		AuthorCourseParticipationID: authorCourseParticipationID,
 	})
 	if err != nil {
-		log.Error("could not check evaluation completion existence: ", err)
-		return errors.New("could not check evaluation completion existence")
+		return fmt.Errorf("could not check evaluation completion existence: %w", err)
 	}
 	if exists {
 		completion, err := qtx.GetEvaluationCompletion(ctx, db.GetEvaluationCompletionParams{
@@ -98,8 +96,7 @@ func (s *EvaluationCompletionService) CheckEvaluationIsEditable(ctx context.Cont
 			AuthorCourseParticipationID: authorCourseParticipationID,
 		})
 		if err != nil {
-			log.Error("could not get evaluation completion: ", err)
-			return errors.New("could not get evaluation completion")
+			return fmt.Errorf("could not get evaluation completion: %w", err)
 		}
 
 		if completion.Completed {
@@ -132,8 +129,7 @@ func (s *EvaluationCompletionService) checkEvaluationTarget(ctx context.Context,
 func (s *EvaluationCompletionService) checkTeamTarget(ctx context.Context, authHeader string, coursePhaseID, courseParticipationID, authorCourseParticipationID uuid.UUID, evaluationType assessmentType.AssessmentType) error {
 	teams, err := s.getTeamsForCoursePhase(ctx, authHeader, coursePhaseID)
 	if err != nil {
-		log.Error("could not fetch teams to validate the evaluation target: ", err)
-		return errors.New("could not fetch teams to validate the evaluation target")
+		return fmt.Errorf("could not fetch teams to validate the evaluation target: %w", err)
 	}
 
 	team, found := teamOfMember(teams, authorCourseParticipationID)
@@ -182,8 +178,7 @@ func (s *EvaluationCompletionService) CreateOrUpdateEvaluationCompletion(ctx con
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin evaluation completion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin evaluation completion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -197,12 +192,10 @@ func (s *EvaluationCompletionService) CreateOrUpdateEvaluationCompletion(ctx con
 		Completed:                   req.Completed,
 	})
 	if err != nil {
-		log.Error("could not create or update evaluation completion: ", err)
-		return errors.New("could not create or update evaluation completion")
+		return fmt.Errorf("could not create or update evaluation completion: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit evaluation completion: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -223,8 +216,7 @@ func (s *EvaluationCompletionService) MarkEvaluationAsCompleted(ctx context.Cont
 		Column4:                     assessmentType.MapDTOtoDBAssessmentType(req.Type),
 	})
 	if err != nil {
-		log.Error("could not check remaining evaluations: ", err)
-		return errors.New("could not check remaining evaluations")
+		return fmt.Errorf("could not check remaining evaluations: %w", err)
 	}
 
 	if remainingEvaluations > 0 {
@@ -234,8 +226,7 @@ func (s *EvaluationCompletionService) MarkEvaluationAsCompleted(ctx context.Cont
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin evaluation completion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin evaluation completion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -249,12 +240,10 @@ func (s *EvaluationCompletionService) MarkEvaluationAsCompleted(ctx context.Cont
 		Type:                        assessmentType.MapDTOtoDBAssessmentType(req.Type),
 	})
 	if err != nil {
-		log.Error("could not mark evaluation as finished: ", err)
-		return errors.New("could not mark evaluation as finished")
+		return fmt.Errorf("could not mark evaluation as finished: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit evaluation completion: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -269,8 +258,7 @@ func (s *EvaluationCompletionService) UnmarkEvaluationAsCompleted(ctx context.Co
 		AuthorCourseParticipationID: authorCourseParticipationID,
 	})
 	if err != nil {
-		log.Error("could not get evaluation completion: ", err)
-		return errors.New("could not get evaluation completion")
+		return fmt.Errorf("could not get evaluation completion: %w", err)
 	}
 
 	completion := evaluationCompletionDTO.MapDBEvaluationCompletionToEvaluationCompletionDTO(dbCompletion)
@@ -307,8 +295,7 @@ func (s *EvaluationCompletionService) UnmarkEvaluationAsCompleted(ctx context.Co
 		AuthorCourseParticipationID: authorCourseParticipationID,
 	})
 	if err != nil {
-		log.Error("could not unmark evaluation as finished: ", err)
-		return errors.New("could not unmark evaluation as finished")
+		return fmt.Errorf("could not unmark evaluation as finished: %w", err)
 	}
 	return nil
 }
@@ -320,8 +307,7 @@ func (s *EvaluationCompletionService) DeleteEvaluationCompletion(ctx context.Con
 		AuthorCourseParticipationID: authorCourseParticipationID,
 	})
 	if err != nil {
-		log.Error("could not delete evaluation completion: ", err)
-		return errors.New("could not delete evaluation completion")
+		return fmt.Errorf("could not delete evaluation completion: %w", err)
 	}
 	return nil
 }
@@ -329,8 +315,7 @@ func (s *EvaluationCompletionService) DeleteEvaluationCompletion(ctx context.Con
 func (s *EvaluationCompletionService) ListEvaluationCompletionsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]db.EvaluationCompletion, error) {
 	completions, err := s.queries.GetEvaluationCompletionsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get evaluation completions by course phase: ", err)
-		return nil, errors.New("could not get evaluation completions by course phase")
+		return nil, fmt.Errorf("could not get evaluation completions by course phase: %w", err)
 	}
 	return completions, nil
 }
@@ -341,8 +326,7 @@ func (s *EvaluationCompletionService) GetEvaluationCompletionForParticipantInPha
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get evaluation completions for participant in phase: ", err)
-		return nil, errors.New("could not get evaluation completions for participant in phase")
+		return nil, fmt.Errorf("could not get evaluation completions for participant in phase: %w", err)
 	}
 	return completions, nil
 }
@@ -353,8 +337,7 @@ func (s *EvaluationCompletionService) GetEvaluationCompletionsForAuthorInPhase(c
 		CoursePhaseID:               coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get evaluation completions for author in phase: ", err)
-		return nil, errors.New("could not get evaluation completions for author in phase")
+		return nil, fmt.Errorf("could not get evaluation completions for author in phase: %w", err)
 	}
 	return completions, nil
 }

@@ -14,7 +14,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 var ErrEvaluationNotFound = errors.New("evaluation not found")
@@ -54,8 +53,7 @@ func NewEvaluationService(queries db.Queries, conn *pgxpool.Pool, evaluationComp
 func (s *EvaluationService) CreateOrUpdateEvaluation(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, req evaluationDTO.CreateOrUpdateEvaluationRequest) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin evaluation creation/update transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin evaluation creation/update transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -79,12 +77,10 @@ func (s *EvaluationService) CreateOrUpdateEvaluation(ctx context.Context, authHe
 		Type:                        assessmentType.MapDTOtoDBAssessmentType(req.Type),
 	})
 	if err != nil {
-		log.Error("could not create or update evaluation: ", err)
-		return errors.New("could not create or update evaluation")
+		return fmt.Errorf("could not create or update evaluation: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -99,14 +95,12 @@ func checkCompetencyInEvaluationSchema(ctx context.Context, qtx *db.Queries, com
 		return ErrCompetencyNotInEvaluationSchema
 	}
 	if err != nil {
-		log.Error("could not get assessment schema of competency: ", err)
-		return errors.New("could not get assessment schema of competency")
+		return fmt.Errorf("could not get assessment schema of competency: %w", err)
 	}
 
 	config, err := qtx.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get course phase config: ", err)
-		return errors.New("could not get course phase config")
+		return fmt.Errorf("could not get course phase config: %w", err)
 	}
 	expected := map[assessmentType.AssessmentType]uuid.UUID{
 		assessmentType.Self:  config.SelfEvaluationSchema,
@@ -122,8 +116,7 @@ func checkCompetencyInEvaluationSchema(ctx context.Context, qtx *db.Queries, com
 func (s *EvaluationService) DeleteEvaluation(ctx context.Context, authHeader string, id, coursePhaseID, authorCourseParticipationID uuid.UUID) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin evaluation deletion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin evaluation deletion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -134,8 +127,7 @@ func (s *EvaluationService) DeleteEvaluation(ctx context.Context, authHeader str
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrEvaluationNotFound
 		}
-		log.Error("could not get evaluation by ID: ", err)
-		return errors.New("could not get evaluation by ID")
+		return fmt.Errorf("could not get evaluation by ID: %w", err)
 	}
 
 	if evaluation.CoursePhaseID != coursePhaseID {
@@ -156,15 +148,13 @@ func (s *EvaluationService) DeleteEvaluation(ctx context.Context, authHeader str
 		AuthorCourseParticipationID: authorCourseParticipationID,
 	})
 	if err != nil {
-		log.Error("could not delete evaluation: ", err)
-		return errors.New("could not delete evaluation")
+		return fmt.Errorf("could not delete evaluation: %w", err)
 	}
 	if rows == 0 {
 		return ErrEvaluationNotFound
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -174,8 +164,7 @@ func (s *EvaluationService) DeleteEvaluation(ctx context.Context, authHeader str
 func (s *EvaluationService) GetEvaluationsByPhase(ctx context.Context, coursePhaseID uuid.UUID) ([]evaluationDTO.Evaluation, error) {
 	evaluations, err := s.queries.GetEvaluationsByPhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get evaluations by phase: ", err)
-		return nil, errors.New("could not get evaluations by phase")
+		return nil, fmt.Errorf("could not get evaluations by phase: %w", err)
 	}
 	return evaluationDTO.MapToEvaluationDTOs(evaluations), nil
 }
@@ -186,8 +175,7 @@ func (s *EvaluationService) GetEvaluationsForParticipantInPhase(ctx context.Cont
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get evaluations for participant in phase: ", err)
-		return nil, errors.New("could not get evaluations for participant in phase")
+		return nil, fmt.Errorf("could not get evaluations for participant in phase: %w", err)
 	}
 	return evaluationDTO.MapToEvaluationDTOs(evaluations), nil
 }
@@ -199,8 +187,7 @@ func (s *EvaluationService) GetEvaluationsForParticipantInPhaseByType(ctx contex
 		Type:                  assessmentType.MapDTOtoDBAssessmentType(evalType),
 	})
 	if err != nil {
-		log.Error("could not get evaluations for participant in phase by type: ", err)
-		return nil, errors.New("could not get evaluations for participant in phase by type")
+		return nil, fmt.Errorf("could not get evaluations for participant in phase by type: %w", err)
 	}
 	return evaluationDTO.MapToEvaluationDTOs(evaluations), nil
 }
@@ -211,8 +198,7 @@ func (s *EvaluationService) GetEvaluationsForTutorInPhase(ctx context.Context, c
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get evaluations for tutor in phase: ", err)
-		return nil, errors.New("could not get evaluations for tutor in phase")
+		return nil, fmt.Errorf("could not get evaluations for tutor in phase: %w", err)
 	}
 	return evaluationDTO.MapToEvaluationDTOs(evaluations), nil
 }
@@ -223,8 +209,7 @@ func (s *EvaluationService) GetEvaluationsForAuthorInPhase(ctx context.Context, 
 		CoursePhaseID:               coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get evaluations for author in phase: ", err)
-		return nil, errors.New("could not get evaluations for author in phase")
+		return nil, fmt.Errorf("could not get evaluations for author in phase: %w", err)
 	}
 	return evaluationDTO.MapToEvaluationDTOs(evaluations), nil
 }
@@ -232,8 +217,7 @@ func (s *EvaluationService) GetEvaluationsForAuthorInPhase(ctx context.Context, 
 func (s *EvaluationService) GetEvaluationByID(ctx context.Context, id uuid.UUID) (evaluationDTO.Evaluation, error) {
 	evaluation, err := s.queries.GetEvaluationByID(ctx, id)
 	if err != nil {
-		log.Error("could not get evaluation by ID: ", err)
-		return evaluationDTO.Evaluation{}, errors.New("could not get evaluation by ID")
+		return evaluationDTO.Evaluation{}, fmt.Errorf("could not get evaluation by ID: %w", err)
 	}
 	return evaluationDTO.MapDBToEvaluationDTO(evaluation), nil
 }

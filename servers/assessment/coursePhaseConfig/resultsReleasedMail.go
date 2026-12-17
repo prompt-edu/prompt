@@ -50,6 +50,7 @@ func (s *CoursePhaseConfigService) SendResultsReleasedMail(
 		return report, nil
 	}
 
+	log.WithField("course_phase_id", coursePhaseID).Info("results released mail run started")
 	mailReport, err := sendManualMailFn(ctx, authHeader, coursePhaseID, coreManualMailRequest{
 		Subject:                         subject,
 		Content:                         content,
@@ -69,6 +70,7 @@ func (s *CoursePhaseConfigService) SendResultsReleasedMail(
 	report.SuccessfulEmails = mailReport.SuccessfulEmails
 	report.FailedEmails = mailReport.FailedEmails
 	report.RequestedRecipients = mailReport.RequestedRecipients
+	log.WithField("course_phase_id", coursePhaseID).Info("results released mail run finished")
 	return report, nil
 }
 

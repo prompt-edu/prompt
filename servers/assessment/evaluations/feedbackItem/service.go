@@ -12,7 +12,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/feedbackItem/feedbackItemDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 var ErrFeedbackItemNotFound = errors.New("feedback item not found")
@@ -39,8 +38,7 @@ func NewFeedbackItemService(queries db.Queries, conn *pgxpool.Pool, evaluationCo
 func (s *FeedbackItemService) GetFeedbackItem(ctx context.Context, feedbackItemID uuid.UUID) (feedbackItemDTO.FeedbackItem, error) {
 	feedbackItem, err := s.queries.GetFeedbackItem(ctx, feedbackItemID)
 	if err != nil {
-		log.Error("could not get feedback item: ", err)
-		return feedbackItemDTO.FeedbackItem{}, errors.New("could not get feedback item")
+		return feedbackItemDTO.FeedbackItem{}, fmt.Errorf("could not get feedback item: %w", err)
 	}
 	return feedbackItemDTO.MapDBFeedbackItemToFeedbackItemDTO(feedbackItem), nil
 }
@@ -48,8 +46,7 @@ func (s *FeedbackItemService) GetFeedbackItem(ctx context.Context, feedbackItemI
 func (s *FeedbackItemService) ListFeedbackItemsForCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]feedbackItemDTO.FeedbackItem, error) {
 	feedbackItems, err := s.queries.ListFeedbackItemsForCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not list feedback items for course phase: ", err)
-		return nil, errors.New("could not list feedback items for course phase")
+		return nil, fmt.Errorf("could not list feedback items for course phase: %w", err)
 	}
 	return feedbackItemDTO.GetFeedbackItemDTOsFromDBModels(feedbackItems), nil
 }
@@ -60,8 +57,7 @@ func (s *FeedbackItemService) ListFeedbackItemsForParticipantInPhase(ctx context
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not list feedback items for participant in phase: ", err)
-		return nil, errors.New("could not list feedback items for participant in phase")
+		return nil, fmt.Errorf("could not list feedback items for participant in phase: %w", err)
 	}
 	return feedbackItemDTO.GetFeedbackItemDTOsFromDBModels(feedbackItems), nil
 }
@@ -72,8 +68,7 @@ func (s *FeedbackItemService) ListFeedbackItemsForTutorInPhase(ctx context.Conte
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not list feedback items for tutor in phase: ", err)
-		return nil, errors.New("could not list feedback items for tutor in phase")
+		return nil, fmt.Errorf("could not list feedback items for tutor in phase: %w", err)
 	}
 	return feedbackItemDTO.GetFeedbackItemDTOsFromDBModels(feedbackItems), nil
 }
@@ -84,8 +79,7 @@ func (s *FeedbackItemService) ListFeedbackItemsByAuthorInPhase(ctx context.Conte
 		CoursePhaseID:               coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not list feedback items by author in phase: ", err)
-		return nil, errors.New("could not list feedback items by author in phase")
+		return nil, fmt.Errorf("could not list feedback items by author in phase: %w", err)
 	}
 	return feedbackItemDTO.GetFeedbackItemDTOsFromDBModels(feedbackItems), nil
 }
@@ -93,8 +87,7 @@ func (s *FeedbackItemService) ListFeedbackItemsByAuthorInPhase(ctx context.Conte
 func (s *FeedbackItemService) CreateFeedbackItem(ctx context.Context, authHeader string, req feedbackItemDTO.CreateFeedbackItemRequest) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin feedback item creation transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin feedback item creation transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -115,12 +108,10 @@ func (s *FeedbackItemService) CreateFeedbackItem(ctx context.Context, authHeader
 		Type:                        assessmentType.MapDTOtoDBAssessmentType(req.Type),
 	})
 	if err != nil {
-		log.Error("could not create feedback item: ", err)
-		return errors.New("could not create feedback item")
+		return fmt.Errorf("could not create feedback item: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -130,8 +121,7 @@ func (s *FeedbackItemService) CreateFeedbackItem(ctx context.Context, authHeader
 func (s *FeedbackItemService) UpdateFeedbackItem(ctx context.Context, authHeader string, feedbackItemID, coursePhaseID, authorCourseParticipationID uuid.UUID, req feedbackItemDTO.UpdateFeedbackItemRequest) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin feedback item update transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin feedback item update transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -142,8 +132,7 @@ func (s *FeedbackItemService) UpdateFeedbackItem(ctx context.Context, authHeader
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrFeedbackItemNotFound
 		}
-		log.Error("could not get feedback item: ", err)
-		return errors.New("could not get feedback item")
+		return fmt.Errorf("could not get feedback item: %w", err)
 	}
 
 	if existing.CoursePhaseID != coursePhaseID {
@@ -166,15 +155,13 @@ func (s *FeedbackItemService) UpdateFeedbackItem(ctx context.Context, authHeader
 		FeedbackText:                req.FeedbackText,
 	})
 	if err != nil {
-		log.Error("could not update feedback item: ", err)
-		return errors.New("could not update feedback item")
+		return fmt.Errorf("could not update feedback item: %w", err)
 	}
 	if rows == 0 {
 		return ErrFeedbackItemNotFound
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -184,8 +171,7 @@ func (s *FeedbackItemService) UpdateFeedbackItem(ctx context.Context, authHeader
 func (s *FeedbackItemService) DeleteFeedbackItem(ctx context.Context, authHeader string, feedbackItemID, coursePhaseID, authorCourseParticipationID uuid.UUID) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin feedback item deletion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin feedback item deletion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -196,8 +182,7 @@ func (s *FeedbackItemService) DeleteFeedbackItem(ctx context.Context, authHeader
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrFeedbackItemNotFound
 		}
-		log.Error("could not get feedback item: ", err)
-		return errors.New("could not get feedback item")
+		return fmt.Errorf("could not get feedback item: %w", err)
 	}
 
 	if existing.CoursePhaseID != coursePhaseID {
@@ -218,15 +203,13 @@ func (s *FeedbackItemService) DeleteFeedbackItem(ctx context.Context, authHeader
 		AuthorCourseParticipationID: authorCourseParticipationID,
 	})
 	if err != nil {
-		log.Error("could not delete feedback item: ", err)
-		return errors.New("could not delete feedback item")
+		return fmt.Errorf("could not delete feedback item: %w", err)
 	}
 	if rows == 0 {
 		return ErrFeedbackItemNotFound
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 

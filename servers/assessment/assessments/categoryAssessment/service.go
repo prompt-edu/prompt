@@ -13,7 +13,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/categoryAssessment/categoryAssessmentDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 type assessmentCompletionProvider interface {
@@ -61,8 +60,7 @@ func (s *CategoryAssessmentService) CreateOrUpdateCategoryAssessment(ctx context
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin category assessment transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin category assessment transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -84,13 +82,11 @@ func (s *CategoryAssessmentService) CreateOrUpdateCategoryAssessment(ctx context
 		Author:                req.Author,
 		AuthorID:              req.AuthorID,
 	}); err != nil {
-		log.Error("could not create or update category assessment: ", err)
-		return errors.New("could not create or update category assessment")
+		return fmt.Errorf("could not create or update category assessment: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit category assessment transaction: ", err)
-		return errors.New("could not commit category assessment")
+		return fmt.Errorf("could not commit category assessment: %w", err)
 	}
 	return nil
 }
@@ -101,14 +97,12 @@ func checkCategoryInPhaseSchema(ctx context.Context, qtx *db.Queries, categoryID
 		return ErrCategoryNotInPhase
 	}
 	if err != nil {
-		log.Error("could not get category: ", err)
-		return errors.New("could not get category")
+		return fmt.Errorf("could not get category: %w", err)
 	}
 
 	config, err := qtx.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get course phase config: ", err)
-		return errors.New("could not get course phase config")
+		return fmt.Errorf("could not get course phase config: %w", err)
 	}
 	if category.AssessmentSchemaID != config.AssessmentSchemaID {
 		return ErrCategoryNotInPhase
@@ -122,8 +116,7 @@ func (s *CategoryAssessmentService) ListCategoryAssessmentsByStudentInPhase(ctx 
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not list category assessments for student in phase: ", err)
-		return nil, errors.New("could not list category assessments for student in phase")
+		return nil, fmt.Errorf("could not list category assessments for student in phase: %w", err)
 	}
 	return items, nil
 }

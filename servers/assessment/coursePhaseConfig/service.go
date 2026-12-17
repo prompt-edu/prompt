@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
@@ -71,7 +73,7 @@ func (s *CoursePhaseConfigService) validateSchemaChange(ctx context.Context, cou
 			"oldSchemaID":   oldSchemaID,
 			"newSchemaID":   newSchemaID,
 			"schemaType":    schemaType,
-		}).Errorf("Cannot change %s schema - data exists", schemaType)
+		}).Warnf("Cannot change %s schema - data exists", schemaType)
 		return ErrCannotChangeSchemaWithData
 	}
 
@@ -99,8 +101,7 @@ func (s *CoursePhaseConfigService) GetCoursePhaseConfig(ctx context.Context, cou
 	if err != nil && errors.Is(err, sql.ErrNoRows) {
 		tx, err := s.conn.Begin(ctx)
 		if err != nil {
-			log.WithError(err).Error("Failed to begin transaction for course phase config creation")
-			return coursePhaseConfigDTO.CoursePhaseConfig{}, err
+			return coursePhaseConfigDTO.CoursePhaseConfig{}, fmt.Errorf("failed to begin transaction for course phase config creation: %w", err)
 		}
 		defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -108,24 +109,20 @@ func (s *CoursePhaseConfigService) GetCoursePhaseConfig(ctx context.Context, cou
 
 		err = qtx.CreateDefaultCoursePhaseConfig(ctx, coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("Failed to create or update course phase config")
-			return coursePhaseConfigDTO.CoursePhaseConfig{}, err
+			return coursePhaseConfigDTO.CoursePhaseConfig{}, fmt.Errorf("failed to create or update course phase config: %w", err)
 		}
 
 		err = tx.Commit(ctx)
 		if err != nil {
-			log.WithError(err).Error("Failed to commit transaction for course phase config creation")
-			return coursePhaseConfigDTO.CoursePhaseConfig{}, err
+			return coursePhaseConfigDTO.CoursePhaseConfig{}, fmt.Errorf("failed to commit transaction for course phase config creation: %w", err)
 		}
 
 		config, err = s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
 		if err != nil {
-			log.Error("could not get course phase config after creating defaults: ", err)
-			return coursePhaseConfigDTO.CoursePhaseConfig{}, errors.New("could not get course phase config")
+			return coursePhaseConfigDTO.CoursePhaseConfig{}, fmt.Errorf("could not get course phase config: %w", err)
 		}
 	} else if err != nil {
-		log.Error("could not get course phase config: ", err)
-		return coursePhaseConfigDTO.CoursePhaseConfig{}, errors.New("could not get course phase config")
+		return coursePhaseConfigDTO.CoursePhaseConfig{}, fmt.Errorf("could not get course phase config: %w", err)
 	}
 
 	return coursePhaseConfigDTO.MapDBCoursePhaseConfigToDTOCoursePhaseConfig(config), nil
@@ -146,8 +143,7 @@ func (s *CoursePhaseConfigService) GetStoredCoursePhaseConfig(ctx context.Contex
 		}, nil
 	}
 	if err != nil {
-		log.Error("could not get course phase config: ", err)
-		return coursePhaseConfigDTO.CoursePhaseConfig{}, errors.New("could not get course phase config")
+		return coursePhaseConfigDTO.CoursePhaseConfig{}, fmt.Errorf("could not get course phase config: %w", err)
 	}
 
 	return coursePhaseConfigDTO.MapDBCoursePhaseConfigToDTOCoursePhaseConfig(config), nil
@@ -156,8 +152,7 @@ func (s *CoursePhaseConfigService) GetStoredCoursePhaseConfig(ctx context.Contex
 func (s *CoursePhaseConfigService) CreateOrUpdateCoursePhaseConfig(ctx context.Context, coursePhaseID uuid.UUID, req coursePhaseConfigDTO.CreateOrUpdateCoursePhaseConfigRequest) error {
 	existingConfig, err := s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.WithError(err).Error("Failed to get existing course phase config")
-		return err
+		return fmt.Errorf("failed to get existing course phase config: %w", err)
 	}
 
 	configExists := err == nil
@@ -271,8 +266,7 @@ func (s *CoursePhaseConfigService) CreateOrUpdateCoursePhaseConfig(ctx context.C
 
 	err = qtx.CreateOrUpdateCoursePhaseConfig(ctx, params)
 	if err != nil {
-		log.WithError(err).Error("Failed to create or update course phase config")
-		return err
+		return fmt.Errorf("failed to create or update course phase config: %w", err)
 	}
 
 	// Checked after the write so the snapshot covers writes that committed while this request was in
@@ -281,8 +275,7 @@ func (s *CoursePhaseConfigService) CreateOrUpdateCoursePhaseConfig(ctx context.C
 	if !assessmentEnabled {
 		hasData, err := qtx.PhaseHasAssessmentData(ctx, coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("Failed to check for existing assessment data")
-			return err
+			return fmt.Errorf("failed to check for existing assessment data: %w", err)
 		}
 		if hasData.Bool {
 			return ErrCannotDisableAssessmentWithData
@@ -317,7 +310,7 @@ func (s *CoursePhaseConfigService) requireConfig(isAllowed func(coursePhaseConfi
 		// handler to validate the rest of the request itself.
 		config, err := s.GetStoredCoursePhaseConfig(c, coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("Failed to get course phase config")
+			tracing.SetRequestError(c, err)
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve course phase config"})
 			return
 		}
@@ -334,8 +327,7 @@ func (s *CoursePhaseConfigService) requireConfig(isAllowed func(coursePhaseConfi
 func (s *CoursePhaseConfigService) IsAssessmentDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
 	deadlinePassed, err := s.queries.IsAssessmentDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not check if assessment deadline has passed: ", err)
-		return false, errors.New("could not check if assessment deadline has passed")
+		return false, fmt.Errorf("could not check if assessment deadline has passed: %w", err)
 	}
 	return deadlinePassed, nil
 }
@@ -343,8 +335,7 @@ func (s *CoursePhaseConfigService) IsAssessmentDeadlinePassed(ctx context.Contex
 func (s *CoursePhaseConfigService) IsSelfEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
 	deadlinePassed, err := s.queries.IsSelfEvaluationDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not check if self evaluation deadline has passed: ", err)
-		return false, errors.New("could not check if self evaluation deadline has passed")
+		return false, fmt.Errorf("could not check if self evaluation deadline has passed: %w", err)
 	}
 	return deadlinePassed, nil
 }
@@ -352,8 +343,7 @@ func (s *CoursePhaseConfigService) IsSelfEvaluationDeadlinePassed(ctx context.Co
 func (s *CoursePhaseConfigService) IsPeerEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
 	deadlinePassed, err := s.queries.IsPeerEvaluationDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not check if peer evaluation deadline has passed: ", err)
-		return false, errors.New("could not check if peer evaluation deadline has passed")
+		return false, fmt.Errorf("could not check if peer evaluation deadline has passed: %w", err)
 	}
 	return deadlinePassed, nil
 }
@@ -361,8 +351,7 @@ func (s *CoursePhaseConfigService) IsPeerEvaluationDeadlinePassed(ctx context.Co
 func (s *CoursePhaseConfigService) IsTutorEvaluationDeadlinePassed(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
 	deadlinePassed, err := s.queries.IsTutorEvaluationDeadlinePassed(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not check if tutor evaluation deadline has passed: ", err)
-		return false, errors.New("could not check if tutor evaluation deadline has passed")
+		return false, fmt.Errorf("could not check if tutor evaluation deadline has passed: %w", err)
 	}
 	return deadlinePassed, nil
 }
@@ -378,8 +367,7 @@ func (s *CoursePhaseConfigService) UnreleaseResults(ctx context.Context, courseP
 func (s *CoursePhaseConfigService) setResultsReleased(ctx context.Context, coursePhaseID uuid.UUID, released bool) error {
 	config, err := s.queries.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get course phase config")
-		return errors.New("failed to get course phase config")
+		return fmt.Errorf("failed to get course phase config: %w", err)
 	}
 
 	if config.ResultsReleased == released {
@@ -398,8 +386,7 @@ func (s *CoursePhaseConfigService) setResultsReleased(ctx context.Context, cours
 		},
 	)
 	if err != nil {
-		log.WithError(err).Error("Failed to update results release state")
-		return err
+		return fmt.Errorf("failed to update results release state: %w", err)
 	}
 
 	log.WithFields(log.Fields{
@@ -419,7 +406,7 @@ func (s *CoursePhaseConfigService) UpdateCoursePhaseConfigAssessmentSchema(ctx c
 			"coursePhaseID": coursePhaseID,
 			"oldSchemaID":   oldSchemaID,
 			"newSchemaID":   newSchemaID,
-		}).Error("Cannot change schema - assessment or evaluation data exists")
+		}).Warn("Cannot change schema - assessment or evaluation data exists")
 		return ErrCannotChangeSchemaWithData
 	}
 
@@ -434,8 +421,7 @@ func (s *CoursePhaseConfigService) UpdateCoursePhaseConfigAssessmentSchema(ctx c
 	// Get current config to determine which schema field to update
 	config, err := qtx.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get course phase config")
-		return errors.New("failed to get course phase config")
+		return fmt.Errorf("failed to get course phase config: %w", err)
 	}
 	updatedAny := false
 
@@ -445,8 +431,7 @@ func (s *CoursePhaseConfigService) UpdateCoursePhaseConfigAssessmentSchema(ctx c
 			AssessmentSchemaID: newSchemaID,
 		})
 		if err != nil {
-			log.WithError(err).Error("Failed to update assessment schema reference")
-			return err
+			return fmt.Errorf("failed to update assessment schema reference: %w", err)
 		}
 		updatedAny = true
 	}
@@ -457,8 +442,7 @@ func (s *CoursePhaseConfigService) UpdateCoursePhaseConfigAssessmentSchema(ctx c
 			SelfEvaluationSchema: newSchemaID,
 		})
 		if err != nil {
-			log.WithError(err).Error("Failed to update self evaluation schema reference")
-			return err
+			return fmt.Errorf("failed to update self evaluation schema reference: %w", err)
 		}
 		updatedAny = true
 	}
@@ -469,8 +453,7 @@ func (s *CoursePhaseConfigService) UpdateCoursePhaseConfigAssessmentSchema(ctx c
 			PeerEvaluationSchema: newSchemaID,
 		})
 		if err != nil {
-			log.WithError(err).Error("Failed to update peer evaluation schema reference")
-			return err
+			return fmt.Errorf("failed to update peer evaluation schema reference: %w", err)
 		}
 		updatedAny = true
 	}
@@ -481,18 +464,13 @@ func (s *CoursePhaseConfigService) UpdateCoursePhaseConfigAssessmentSchema(ctx c
 			TutorEvaluationSchema: newSchemaID,
 		})
 		if err != nil {
-			log.WithError(err).Error("Failed to update tutor evaluation schema reference")
-			return err
+			return fmt.Errorf("failed to update tutor evaluation schema reference: %w", err)
 		}
 		updatedAny = true
 	}
 
 	if !updatedAny {
-		log.WithFields(log.Fields{
-			"oldSchemaID":   oldSchemaID,
-			"coursePhaseID": coursePhaseID,
-		}).Error("Old schema ID does not match any schema field in course phase config")
-		return errors.New("old schema ID does not match any schema field in course phase config")
+		return fmt.Errorf("old schema ID %s does not match any schema field in course phase config %s", oldSchemaID, coursePhaseID)
 	}
 
 	return tx.Commit(ctx)

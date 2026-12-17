@@ -9,9 +9,9 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas/assessmentSchemaDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes sets up assessment schema endpoints.
@@ -105,21 +105,19 @@ func (s *AssessmentSchemaService) getAssessmentSchema(c *gin.Context) {
 func (s *AssessmentSchemaService) checkSchemaHasAssessmentData(c *gin.Context) {
 	schemaID, err := uuid.Parse(c.Param("schemaID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse schema ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid schema ID"})
 		return
 	}
 
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	isAccessible, err := s.CheckSchemaAccessibleForCoursePhase(c, coursePhaseID, schemaID)
 	if err != nil {
-		log.WithError(err).Error("Failed to check schema accessibility")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check assessment data"})
 		return
 	}
@@ -130,7 +128,7 @@ func (s *AssessmentSchemaService) checkSchemaHasAssessmentData(c *gin.Context) {
 
 	hasData, err := s.CheckPhaseHasAssessmentData(c, coursePhaseID, schemaID)
 	if err != nil {
-		log.WithError(err).Error("Failed to check if schema has assessment data")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check assessment data"})
 		return
 	}

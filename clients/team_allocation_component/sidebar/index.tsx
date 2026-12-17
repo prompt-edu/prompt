@@ -13,12 +13,12 @@ const sidebarItems: SidebarMenuItemProps = {
       requiredPermissions: LECTURER_ROLES,
     },
     {
-      title: 'Allocations',
-      goToPath: '/allocations',
+      title: 'Matching',
+      goToPath: '/matching',
       requiredPermissions: LECTURER_ROLES,
     },
     {
-      title: 'Survey Statistics',
+      title: 'Statistics',
       goToPath: '/statistics',
       requiredPermissions: LECTURER_ROLES,
     },

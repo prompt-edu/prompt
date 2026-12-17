@@ -1,4 +1,5 @@
+// One saved allocation, as GET /allocation lists them
 export interface Allocation {
-  projectId: string
-  students: Array<string>
+  courseParticipationID: string
+  teamAllocation: string
 }

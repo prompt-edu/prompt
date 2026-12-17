@@ -180,6 +180,14 @@ const OverviewPage = () => {
   if (presentationQuery.isError) {
     // An unconnected team allocation is a phase misconfiguration the student cannot fix
     // and retrying will not resolve, so it gets an explanation rather than a retry page.
+    if (getApiError(presentationQuery.error).code === 'team_not_assigned') {
+      return (
+        <ManagementPageHeader>
+          You are not in a team yet. Your team presentation appears here once your team is
+          published.
+        </ManagementPageHeader>
+      )
+    }
     if (getApiError(presentationQuery.error).code === 'team_not_resolved') {
       return (
         <ManagementPageHeader>

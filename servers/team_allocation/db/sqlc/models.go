@@ -68,6 +68,104 @@ type Allocation struct {
 	StudentLastName       string           `json:"student_last_name"`
 }
 
+type MatchingConfig struct {
+	CoursePhaseID        uuid.UUID          `json:"course_phase_id"`
+	SurveyEnabled        bool               `json:"survey_enabled"`
+	PreferenceMode       string             `json:"preference_mode"`
+	TopK                 int32              `json:"top_k"`
+	SkillsEnabled        bool               `json:"skills_enabled"`
+	PreferenceWeight     int32              `json:"preference_weight"`
+	ConstraintWeight     int32              `json:"constraint_weight"`
+	WaitlistAllowed      bool               `json:"waitlist_allowed"`
+	SeatPriority         string             `json:"seat_priority"`
+	LotSeed              int64              `json:"lot_seed"`
+	ShowWaitlistPosition bool               `json:"show_waitlist_position"`
+	LevelSource          string             `json:"level_source"`
+	CardAttributes       []string           `json:"card_attributes"`
+	TimeLimitSeconds     int32              `json:"time_limit_seconds"`
+	PublishMailSubject   string             `json:"publish_mail_subject"`
+	PublishMailContent   string             `json:"publish_mail_content"`
+	ChangeMailSubject    string             `json:"change_mail_subject"`
+	ChangeMailContent    string             `json:"change_mail_content"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+}
+
+type MatchingConstraint struct {
+	ID              uuid.UUID          `json:"id"`
+	CoursePhaseID   uuid.UUID          `json:"course_phase_id"`
+	TeamIds         []uuid.UUID        `json:"team_ids"`
+	AttributeKey    string             `json:"attribute_key"`
+	Operator        string             `json:"operator"`
+	AttributeValue  string             `json:"attribute_value"`
+	MinCount        pgtype.Int4        `json:"min_count"`
+	MaxCount        pgtype.Int4        `json:"max_count"`
+	Hard            bool               `json:"hard"`
+	Weight          int32              `json:"weight"`
+	Origin          string             `json:"origin"`
+	Active          bool               `json:"active"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	AttributeValues []string           `json:"attribute_values"`
+	Every           bool               `json:"every"`
+	Source          string             `json:"source"`
+}
+
+type MatchingDraft struct {
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
+	TeamID                pgtype.UUID        `json:"team_id"`
+	WaitlistPosition      pgtype.Int4        `json:"waitlist_position"`
+	WaitlistManual        bool               `json:"waitlist_manual"`
+	Locked                bool               `json:"locked"`
+	ChangedVersion        int64              `json:"changed_version"`
+	ChangeSource          pgtype.Text        `json:"change_source"`
+	ChangedBy             pgtype.Text        `json:"changed_by"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+type MatchingExclusion struct {
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	TeamID                uuid.UUID `json:"team_id"`
+}
+
+type MatchingValueList struct {
+	ID            uuid.UUID          `json:"id"`
+	CoursePhaseID uuid.UUID          `json:"course_phase_id"`
+	Name          string             `json:"name"`
+	AttributeKey  string             `json:"attribute_key"`
+	Values        []string           `json:"values"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+type MatchingWorkspace struct {
+	CoursePhaseID        uuid.UUID          `json:"course_phase_id"`
+	Version              int64              `json:"version"`
+	SavedVersion         pgtype.Int8        `json:"saved_version"`
+	LastSavedAt          pgtype.Timestamptz `json:"last_saved_at"`
+	Published            bool               `json:"published"`
+	LastPublishedAt      pgtype.Timestamptz `json:"last_published_at"`
+	LastRunAt            pgtype.Timestamptz `json:"last_run_at"`
+	ConstraintsChangedAt pgtype.Timestamptz `json:"constraints_changed_at"`
+}
+
+type PublishMail struct {
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
+	PublishID             uuid.UUID          `json:"publish_id"`
+	Placement             string             `json:"placement"`
+	ClaimedAt             pgtype.Timestamptz `json:"claimed_at"`
+}
+
+type PublishedPlacement struct {
+	CoursePhaseID         uuid.UUID          `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID          `json:"course_participation_id"`
+	TeamID                pgtype.UUID        `json:"team_id"`
+	WaitlistPosition      pgtype.Int4        `json:"waitlist_position"`
+	StudentFirstName      string             `json:"student_first_name"`
+	StudentLastName       string             `json:"student_last_name"`
+	PublishedAt           pgtype.Timestamptz `json:"published_at"`
+}
+
 type Skill struct {
 	ID            uuid.UUID `json:"id"`
 	CoursePhaseID uuid.UUID `json:"course_phase_id"`
@@ -97,6 +195,9 @@ type Team struct {
 	Name          string           `json:"name"`
 	CoursePhaseID uuid.UUID        `json:"course_phase_id"`
 	CreatedAt     pgtype.Timestamp `json:"created_at"`
+	MinSize       pgtype.Int4      `json:"min_size"`
+	MaxSize       pgtype.Int4      `json:"max_size"`
+	Description   string           `json:"description"`
 }
 
 type TeaseWorkspace struct {
@@ -117,4 +218,11 @@ type Tutor struct {
 	LastName              string      `json:"last_name"`
 	TeamID                uuid.UUID   `json:"team_id"`
 	UniversityLogin       pgtype.Text `json:"university_login"`
+}
+
+type Waitlist struct {
+	CoursePhaseID         uuid.UUID `json:"course_phase_id"`
+	CourseParticipationID uuid.UUID `json:"course_participation_id"`
+	Position              int32     `json:"position"`
+	ManuallyMoved         bool      `json:"manually_moved"`
 }

@@ -25,6 +25,10 @@ type SkillDistributionStats struct {
 }
 
 type SurveyStatistics struct {
+	// PreferenceMode and TopK tell how to read the team statistics: with top_k a team nobody ranked
+	// has no average, and with none there are no preferences at all.
+	PreferenceMode              string                   `json:"preferenceMode" enums:"none,top_k,all"`
+	TopK                        int                      `json:"topK"`
 	RespondentCount             int64                    `json:"respondentCount"`
 	TeamPopularityStatistics    []TeamPopularityStats    `json:"teamPopularityStatistics"`
 	SkillDistributionStatistics []SkillDistributionStats `json:"skillDistributionStatistics"`

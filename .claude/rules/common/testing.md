@@ -1,6 +1,8 @@
 # Testing (all code)
 
-- Run `make lint` and `make test` before considering a change done.
+- Run `make lint` and `make test` before considering a change done. `make lint` type-checks every
+  client workspace too (`make typecheck-clients` alone); core's check covers the remote code it
+  imports, so a change in one component can fail core's check.
 - **Clients:** Vitest at the `clients/` workspace root (`make test-clients`, or `yarn test` from
   `clients/`; `yarn vitest run <workspace>` for one workspace). Tests are colocated as
   `*.test.ts(x)` next to the module they cover, run in a `node` environment, and import

@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
+	"github.com/prompt-edu/prompt/servers/team_allocation/matching"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -26,7 +27,7 @@ func (suite *AllocationServiceTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
-	suite.allocationService = NewAllocationService(*testDB.Queries, testDB.Conn)
+	suite.allocationService = NewAllocationService(*testDB.Queries, testDB.Conn, matching.NewMatchingService(*testDB.Queries, testDB.Conn))
 	suite.allocationService.resolveParticipants = stubParticipants(tutorFreeParticip, deltaParticip, epsilonParticip, staffFreeParticip)
 }
 
@@ -87,14 +88,14 @@ func (suite *AllocationServiceTestSuite) TestUpsertAllocationCreatesAndMoves() {
 	phaseID := uuid.MustParse(writePhase)
 	participantID := uuid.MustParse(staffFreeParticip)
 
-	err := suite.allocationService.UpsertAllocation(suite.suiteCtx, "", phaseID, participantID, uuid.MustParse(teamDelta))
+	err := suite.allocationService.UpsertAllocation(suite.suiteCtx, "", "", phaseID, participantID, uuid.MustParse(teamDelta))
 	assert.NoError(suite.T(), err)
 
 	teamID, err := suite.allocationService.GetAllocationByCourseParticipationID(suite.suiteCtx, participantID, phaseID)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), uuid.MustParse(teamDelta), teamID)
 
-	err = suite.allocationService.UpsertAllocation(suite.suiteCtx, "", phaseID, participantID, uuid.MustParse(teamEpsilon))
+	err = suite.allocationService.UpsertAllocation(suite.suiteCtx, "", "", phaseID, participantID, uuid.MustParse(teamEpsilon))
 	assert.NoError(suite.T(), err)
 
 	teamID, err = suite.allocationService.GetAllocationByCourseParticipationID(suite.suiteCtx, participantID, phaseID)
@@ -105,21 +106,79 @@ func (suite *AllocationServiceTestSuite) TestUpsertAllocationCreatesAndMoves() {
 func (suite *AllocationServiceTestSuite) TestUpsertAllocationRejectsUnknownTeamAndParticipant() {
 	phaseID := uuid.MustParse(writePhase)
 
-	err := suite.allocationService.UpsertAllocation(suite.suiteCtx, "", phaseID, uuid.MustParse(staffFreeParticip), uuid.New())
+	err := suite.allocationService.UpsertAllocation(suite.suiteCtx, "", "", phaseID, uuid.MustParse(staffFreeParticip), uuid.New())
 	assert.ErrorIs(suite.T(), err, ErrInvalidTeamForPhase)
 
-	err = suite.allocationService.UpsertAllocation(suite.suiteCtx, "", phaseID, uuid.New(), uuid.MustParse(teamDelta))
+	err = suite.allocationService.UpsertAllocation(suite.suiteCtx, "", "", phaseID, uuid.New(), uuid.MustParse(teamDelta))
 	assert.ErrorIs(suite.T(), err, ErrParticipantNotInPhase)
 }
 
 func (suite *AllocationServiceTestSuite) TestDeleteAllocationRemovesRowAndReportsMissing() {
 	phaseID := uuid.MustParse(writePhase)
 
-	err := suite.allocationService.DeleteAllocation(suite.suiteCtx, phaseID, uuid.MustParse(deltaParticip))
+	err := suite.allocationService.DeleteAllocation(suite.suiteCtx, "", phaseID, uuid.MustParse(deltaParticip))
 	assert.NoError(suite.T(), err)
 
-	err = suite.allocationService.DeleteAllocation(suite.suiteCtx, phaseID, uuid.MustParse(deltaParticip))
+	err = suite.allocationService.DeleteAllocation(suite.suiteCtx, "", phaseID, uuid.MustParse(deltaParticip))
 	assert.ErrorIs(suite.T(), err, ErrAllocationNotFound)
+}
+
+func (suite *AllocationServiceTestSuite) TestAllocationChangesKeepTheDraftInStep() {
+	ctx, queries := suite.suiteCtx, suite.allocationService.queries
+	phaseID, teamA, teamB := uuid.New(), uuid.New(), uuid.New()
+	s1, s2, s3 := uuid.MustParse(tutorFreeParticip), uuid.MustParse(epsilonParticip), uuid.MustParse(staffFreeParticip)
+	exec := func(sql string, args ...any) {
+		_, err := suite.allocationService.conn.Exec(ctx, sql, args...)
+		suite.Require().NoError(err)
+	}
+	exec(`INSERT INTO team (id, name, course_phase_id) VALUES ($1, 'A', $3), ($2, 'B', $3)`, teamA, teamB, phaseID)
+	// Saved and draft agree: s1 in A, s2 and s3 waiting.
+	exec(`INSERT INTO matching_workspace (course_phase_id, version, saved_version) VALUES ($1, 3, 3)`, phaseID)
+	exec(`INSERT INTO allocations (id, course_participation_id, team_id, course_phase_id) VALUES ($1, $2, $3, $4)`, uuid.New(), s1, teamA, phaseID)
+	exec(`INSERT INTO waitlist (course_phase_id, course_participation_id, position) VALUES ($1, $2, 1), ($1, $3, 2)`, phaseID, s2, s3)
+	exec(`INSERT INTO matching_draft (course_phase_id, course_participation_id, team_id, locked) VALUES ($1, $2, $3, TRUE)`, phaseID, s1, teamA)
+	exec(`INSERT INTO matching_draft (course_phase_id, course_participation_id, waitlist_position) VALUES ($1, $2, 1), ($1, $3, 2)`, phaseID, s2, s3)
+	draft := func() map[uuid.UUID]db.MatchingDraft {
+		rows, err := queries.GetMatchingDraft(ctx, phaseID)
+		suite.Require().NoError(err)
+		result := map[uuid.UUID]db.MatchingDraft{}
+		for _, row := range rows {
+			result[row.CourseParticipationID] = row
+		}
+		return result
+	}
+	workspace := func() db.MatchingWorkspace {
+		row, err := queries.GetMatchingWorkspace(ctx, phaseID)
+		suite.Require().NoError(err)
+		return row
+	}
+
+	suite.Require().NoError(suite.allocationService.UpsertAllocation(ctx, "", "Ada", phaseID, s2, teamB))
+	rows := draft()
+	suite.Equal(teamB, uuid.UUID(rows[s2].TeamID.Bytes))
+	suite.False(rows[s2].WaitlistPosition.Valid)
+	suite.Equal("manual", rows[s2].ChangeSource.String)
+	suite.Equal("Ada", rows[s2].ChangedBy.String)
+	suite.EqualValues(1, rows[s3].WaitlistPosition.Int32, "the waitlist closes the gap")
+	waitlist, err := queries.GetWaitlist(ctx, phaseID)
+	suite.Require().NoError(err)
+	suite.Equal([]db.Waitlist{{CoursePhaseID: phaseID, CourseParticipationID: s3, Position: 1}}, waitlist)
+	ws := workspace()
+	suite.EqualValues(4, ws.Version)
+	suite.EqualValues(4, ws.SavedVersion.Int64, "nothing was unsaved, so nothing is now")
+
+	// With an unsaved change in the draft, the saved version stays behind.
+	exec(`UPDATE matching_workspace SET version = 5 WHERE course_phase_id = $1`, phaseID)
+	suite.Require().NoError(suite.allocationService.DeleteAllocation(ctx, "Ada", phaseID, s1))
+	rows = draft()
+	suite.False(rows[s1].TeamID.Valid)
+	suite.False(rows[s1].Locked, "the pool has no locks")
+	ws = workspace()
+	suite.EqualValues(6, ws.Version)
+	suite.EqualValues(4, ws.SavedVersion.Int64)
+
+	suite.ErrorIs(suite.allocationService.DeleteAllocation(ctx, "Ada", phaseID, s1), ErrAllocationNotFound)
+	suite.EqualValues(6, workspace().Version, "a failed change rolls back the draft as well")
 }
 
 func TestAllocationServiceTestSuite(t *testing.T) {

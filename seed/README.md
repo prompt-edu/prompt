@@ -32,7 +32,7 @@ Full documentation: [`docs/contributor/guide/seeding.md`](../docs/contributor/gu
 | --- | --- | --- |
 | `core.sql` | core | courses, students, phases, the graph, participations, application form and answers, data dependency edges, mail campaign, the demo org |
 | `interview.sql` | interview | slots, assignments, reviews |
-| `team_allocation.sql` | team_allocation | skills, teams, survey, responses, allocation, tutors |
+| `team_allocation.sql` | team_allocation | skills, teams with sizes, survey, responses, matching config and constraints, saved and published allocation, tutors |
 | `self_team_allocation.sql` | self_team_allocation | teams, timeframe, assignments |
 | `assessment.sql` | assessment | schemas, categories, competencies, config, assessments, evaluations |
 | `certificate.sql` | certificate | phase config (Typst template), downloads |
@@ -62,7 +62,7 @@ across databases. `scripts/seed-check.sh` knows the core-owned prefixes.
 | `fa…`, `fb…`, `fc…`, `fd…`, `fe…`, `ff…` | demo application questions, answers, assessments, mail campaign |
 | `1a…`, `1b…` | interview slots, assignments |
 | `2a…`, `2b…` | self team allocation teams, assignments |
-| `3a…`, `3b…`, `3c…` | team allocation teams, skills, allocations |
+| `3a…`, `3b…`, `3c…`, `3d…`, `3e…` | team allocation teams, skills, allocations, matching constraints, publish mails |
 | `4a…`, `4b…`, `4c…` | presentation categories, slots, presentations |
 | `5a…` … `60…`, `6a…`, `6b…` | assessment schemas, categories, competencies, assessments, evaluations, feedback, action items |
 | `a…`, `b3…`, `d…` | the e2e fixture phases and participations (see `e2e/src/data/constants.ts`) |
@@ -101,7 +101,7 @@ them, so the demo reads as a semester that has been played through end to end:
 | --- | --- | --- |
 | Application | open 2026-01-01 to 2026-03-15 | eight applications answered |
 | Interview | slots 2026-03-20 and 2026-03-21 | assigned and reviewed |
-| Team Allocation | survey 2026-04-01 to 2026-04-06 | responses in, teams allocated |
+| Team Allocation | survey 2026-04-01 to 2026-04-06, published 2026-04-08 | responses in, teams matched, saved and published |
 | Self Team Allocation | timeframe 2026-04-07 to 2026-04-14 | teams filled |
 | Assessment | 2026-07-01 to 2026-09-20, self-evaluation 2026-06-15 to 2026-06-30 | graded, results released |
 | Presentation | slots 2026-09-24 | scheduled, feedback recorded |

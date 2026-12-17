@@ -137,6 +137,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=${SERVER_TEAM_ALLOCATION_IMAGE_TAG}
       - AUDIT_ENABLED
@@ -174,6 +177,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=${SERVER_SELF_TEAM_ALLOCATION_IMAGE_TAG}
       - AUDIT_ENABLED
@@ -211,6 +217,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=${SERVER_ASSESSMENT_IMAGE_TAG}
       - AUDIT_ENABLED
@@ -250,6 +259,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=${SERVER_INTERVIEW_IMAGE_TAG}
       - AUDIT_ENABLED
@@ -288,6 +300,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=${SERVER_CERTIFICATE_IMAGE_TAG}
       - AUDIT_ENABLED
@@ -374,6 +389,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=${SERVER_INFRASTRUCTURE_SETUP_IMAGE_TAG}
       - DB_HOST_INFRASTRUCTURE_SETUP=db-infrastructure-setup
@@ -413,6 +431,9 @@ services:
     environment:
       - CORE_HOST
       - SERVER_CORE_HOST
+      # The host core presigns privacy export uploads for; the export goes nowhere else
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
       - SERVER_ADDRESS
       - SERVER_IMAGE_TAG=${SERVER_AI_IMAGE_TAG}
       - DB_HOST_AI=db-ai

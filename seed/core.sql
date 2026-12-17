@@ -215,8 +215,10 @@ INSERT INTO course (id, name, start_date, end_date, semester_tag, course_type, e
     VALUES ('e12ffe63-448d-4469-a840-1699e9b328d1', 'iPraktikum-Test', '2024-12-15', '2025-03-15', 'ios2425', 'practical course', 10, '{"icon": "graduation-cap", "bg-color": "bg-green-100"}', '{"icon": "graduation-cap", "bg-color": "bg-green-100"}', false, 'Test variant', 'A test course.', false, NULL);
 INSERT INTO course (id, name, start_date, end_date, semester_tag, course_type, ects, restricted_data, student_readable_data, template, short_description, long_description, archived, archived_on)
     VALUES ('be780b32-a678-4b79-ae1c-80071771d254', 'TestCourse', '2024-12-19', '2025-04-19', 'ios2425', 'seminar', 5, '{"icon": "book", "bg-color": "bg-purple-100"}', '{"icon": "book", "bg-color": "bg-purple-100"}', false, 'Seminar course', 'A seminar.', false, NULL);
+-- iPraktikumFull carries a reply-to address, which core needs before it sends any mail of a phase
+-- (the team allocation publish mails, for instance). Campaign mails override it per campaign.
 INSERT INTO course (id, name, start_date, end_date, semester_tag, course_type, ects, restricted_data, student_readable_data, template, short_description, long_description, archived, archived_on)
-    VALUES ('c0000001-0000-0000-0000-000000000001', 'iPraktikumFull', '2025-04-01', '2025-09-30', 'ios2425', 'practical course', 10, '{"icon": "graduation-cap", "bg-color": "bg-blue-100"}', '{"icon": "graduation-cap", "bg-color": "bg-blue-100"}', false, 'Full-cycle practical course', 'A practical course spanning application, interview, matching, team allocation, and assessment. Seeded with participations and course-scoped roles for e2e.', false, NULL);
+    VALUES ('c0000001-0000-0000-0000-000000000001', 'iPraktikumFull', '2025-04-01', '2025-09-30', 'ios2425', 'practical course', 10, '{"icon": "graduation-cap", "bg-color": "bg-blue-100", "mailingSettings": {"replyToEmail": "ipraktikum-full@example.com", "replyToName": "iPraktikumFull Team"}}', '{"icon": "graduation-cap", "bg-color": "bg-blue-100"}', false, 'Full-cycle practical course', 'A practical course spanning application, interview, matching, team allocation, and assessment. Seeded with participations and course-scoped roles for e2e.', false, NULL);
 -- Owned by the application welcome-text spec, which mutates the phase's welcomeText.
 -- Its own course, because only one initial phase is allowed per course.
 INSERT INTO course (id, name, start_date, end_date, semester_tag, course_type, ects, restricted_data, student_readable_data, template, short_description, long_description, archived, archived_on)
@@ -266,18 +268,32 @@ INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('d0000005-0000-0000-0000-000000000005', 'c0000001-0000-0000-0000-000000000001', 'Assessment', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Assessment'), '{}');
 -- Team Allocation fixtures (no graph edge, route by URL): b3000001 is the
--- standalone lecturer-journey phase on iPraktikumFull (Stan + Selma participate)
--- so its team creation + published allocation never collide with the graph
--- Team Allocation phase (d0000004) used by the smoke / API specs. b3000003 is
--- the student-journey phase (Stan participates) so its own published allocation
--- stays isolated too. b3000002 is the TestCourse negative-auth fixture (no
--- participants; the e2e students are not enrolled in TestCourse).
+-- standalone matching-journey phase on iPraktikumFull (Stan + Selma participate)
+-- so its matching, save and publish never collide with the graph Team
+-- Allocation phase (d0000004) used by the smoke / API specs. b3000003 is the
+-- student survey phase (Stan + Selma participate), which is never published,
+-- because students only see the survey before the publish. b3000009 is the
+-- student placement phase, where the spec publishes. b3000002 is the TestCourse
+-- negative-auth fixture (no participants; the e2e students are not enrolled in
+-- TestCourse). b3000006 belongs to the setup spec, b3000007 to the live
+-- collaboration spec, b3000008 to the API spec's publish gating checks and
+-- b300000a to the settings variants spec (Stan + Selma participate in all of them).
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('b3000001-0000-0000-0000-000000000001', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Journey', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('b3000003-0000-0000-0000-000000000003', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Student', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('b3000002-0000-0000-0000-000000000002', 'be780b32-a678-4b79-ae1c-80071771d254', 'Team Allocation', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
+INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
+    VALUES ('b3000006-0000-0000-0000-000000000006', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Setup', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
+INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
+    VALUES ('b3000007-0000-0000-0000-000000000007', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Live', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
+INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
+    VALUES ('b3000008-0000-0000-0000-000000000008', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Gating', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
+INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
+    VALUES ('b3000009-0000-0000-0000-000000000009', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Placement', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
+INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
+    VALUES ('b300000a-0000-0000-0000-00000000000a', 'c0000001-0000-0000-0000-000000000001', 'Team Allocation Variants', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Team Allocation'), '{}');
 -- Standalone assessment fixture phases (no graph edges — the graph's UNIQUE
 -- from/to constraints force a chain, and non-graph phases still route by URL,
 -- they are just filtered from the course sidebar). One phase per spec file so
@@ -559,11 +575,26 @@ INSERT INTO course_phase_participation (course_participation_id, course_phase_id
     VALUES ('a0000001-0000-0000-0000-000000000001', 'b3000001-0000-0000-0000-000000000001', '{}', 'not_assessed', '{}');
 INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
     VALUES ('ca000008-0000-4000-8000-000000000008', 'b3000001-0000-0000-0000-000000000001', '{}', 'not_assessed', '{}');
--- Standalone Team Allocation student-journey phase (see the course_phase inserts
--- below): Stan participates so he can open the survey remote and read his own
--- published allocation via the API.
+-- Standalone Team Allocation student survey phase (see the course_phase inserts
+-- below): Stan answers the survey.
 INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
     VALUES ('a0000001-0000-0000-0000-000000000001', 'b3000003-0000-0000-0000-000000000003', '{}', 'not_assessed', '{}');
+INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
+    VALUES ('ca000008-0000-4000-8000-000000000008', 'b3000003-0000-0000-0000-000000000003', '{}', 'not_assessed', '{}');
+-- The setup, live collaboration, publish gating, student placement and settings variants phases:
+-- Stan + Selma participate, so the attribute catalog has values for project
+-- constraints and Selma is Stan's team mate on the placement card.
+INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
+    VALUES ('a0000001-0000-0000-0000-000000000001', 'b3000006-0000-0000-0000-000000000006', '{}', 'not_assessed', '{}'),
+           ('ca000008-0000-4000-8000-000000000008', 'b3000006-0000-0000-0000-000000000006', '{}', 'not_assessed', '{}'),
+           ('a0000001-0000-0000-0000-000000000001', 'b3000007-0000-0000-0000-000000000007', '{}', 'not_assessed', '{}'),
+           ('ca000008-0000-4000-8000-000000000008', 'b3000007-0000-0000-0000-000000000007', '{}', 'not_assessed', '{}'),
+           ('a0000001-0000-0000-0000-000000000001', 'b3000008-0000-0000-0000-000000000008', '{}', 'not_assessed', '{}'),
+           ('ca000008-0000-4000-8000-000000000008', 'b3000008-0000-0000-0000-000000000008', '{}', 'not_assessed', '{}'),
+           ('a0000001-0000-0000-0000-000000000001', 'b3000009-0000-0000-0000-000000000009', '{}', 'not_assessed', '{}'),
+           ('ca000008-0000-4000-8000-000000000008', 'b3000009-0000-0000-0000-000000000009', '{}', 'not_assessed', '{}'),
+           ('a0000001-0000-0000-0000-000000000001', 'b300000a-0000-0000-0000-00000000000a', '{}', 'not_assessed', '{}'),
+           ('ca000008-0000-4000-8000-000000000008', 'b300000a-0000-0000-0000-00000000000a', '{}', 'not_assessed', '{}');
 -- Standalone Infrastructure Setup phase (see the course_phase inserts below):
 -- two students, so a per_student resource config resolves to a non-empty set of
 -- provisioning targets.

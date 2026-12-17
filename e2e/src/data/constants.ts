@@ -125,17 +125,27 @@ export const FULL_COURSE_PHASES = {
 }
 
 // Standalone Team Allocation phase on fullCourse (no graph edge, navigate by
-// URL), owned by the lecturer journey. Stan + Selma participate; the journey
-// creates a team and publishes an allocation here, isolated from the graph
+// URL), owned by the matching journey. Stan + Selma participate; the journey
+// creates teams, matches, saves and publishes here, isolated from the graph
 // Team Allocation phase (FULL_COURSE_PHASES.teamAllocation) used by the smoke /
-// student / API specs so parallel Playwright files never clobber allocations.
+// API specs so parallel Playwright files never clobber allocations.
 export const TEAM_ALLOCATION_JOURNEY_PHASE_ID = 'b3000001-0000-0000-0000-000000000001'
 
-// Standalone Team Allocation phase on fullCourse (no graph edge) owned by the
-// student journey: Stan participates and the spec publishes/clears his own
-// allocation here, isolated from the lecturer journey's phase and the graph
-// phase so parallel Playwright files never clobber each other's allocations.
+// Standalone Team Allocation phases on fullCourse (no graph edge), one per
+// mutating spec file, Stan + Selma participate in each. Students only see the
+// survey until the first publish and a publish cannot be taken back, so the
+// survey (`student`) and the placement (`placement`) of the student journey get
+// a phase each. `setup` belongs to the setup spec, `live` to the live
+// collaboration spec, `gating` to the API spec's publish gating checks and
+// `variants` to the settings variants spec.
 export const TEAM_ALLOCATION_STUDENT_PHASE_ID = 'b3000003-0000-0000-0000-000000000003'
+export const TEAM_ALLOCATION_PHASES = {
+  placement: 'b3000009-0000-0000-0000-000000000009',
+  setup: 'b3000006-0000-0000-0000-000000000006',
+  live: 'b3000007-0000-0000-0000-000000000007',
+  gating: 'b3000008-0000-0000-0000-000000000008',
+  variants: 'b300000a-0000-0000-0000-00000000000a',
+}
 
 // Team Allocation phase on TestCourse with NO participants: requests by the e2e
 // students must be rejected (negative auth fixture).
@@ -295,6 +305,9 @@ export const FULL_COURSE_STUDENT2 = {
   courseParticipationId: 'ca000008-0000-4000-8000-000000000008',
   matriculationNumber: '00000007',
   universityLogin: 'st70two',
+  firstName: 'Selma',
+  lastName: 'Second',
+  email: 'second_student@example.com',
 }
 
 // Course-scoped Keycloak roles for fullCourse, assigned in e2e/keycloak/realm.json.

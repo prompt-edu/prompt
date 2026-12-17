@@ -8689,6 +8689,13 @@ const docTemplate = `{
         "coursePhaseDTO.ExportedApplicationQuestion": {
             "type": "object",
             "properties": {
+                "options": {
+                    "description": "Options are the answer options of a multiselect question, empty for a text question.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "orderNum": {
                     "type": "integer"
                 },

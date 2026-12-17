@@ -2,6 +2,9 @@ package coursePhaseType
 
 import (
 	"context"
+	"maps"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -156,4 +159,65 @@ func TestDevServiceURLFollowsTheStackPortOffset(t *testing.T) {
 
 	t.Setenv("PROMPT_PORT_OFFSET", "not-a-number")
 	assert.Equal(t, "http://localhost:8085/assessment/api", devServiceURL(8085, "/assessment/api"))
+}
+
+type requiredInput struct {
+	Optional      bool
+	Specification string
+}
+
+func requiredParticipationInputs(t *testing.T, queries *db.Queries, phaseTypeName string) map[string]requiredInput {
+	ctx := context.Background()
+	phaseType, err := queries.GetCoursePhaseTypeByName(ctx, phaseTypeName)
+	require.NoError(t, err)
+	inputs, err := queries.GetCoursePhaseRequiredParticipationInputs(ctx, phaseType.ID)
+	require.NoError(t, err)
+	byName := map[string]requiredInput{}
+	for _, input := range inputs {
+		byName[input.DtoName] = requiredInput{Optional: input.Optional, Specification: string(input.Specification)}
+	}
+	return byName
+}
+
+func TestOnlyTeamAllocationInputsAreOptional(t *testing.T) {
+	ctx := context.Background()
+	// no seed, so both phase types are created from scratch
+	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries {
+		return db.New(conn)
+	})
+	require.NoError(t, err)
+	defer cleanup()
+
+	service := NewCoursePhaseTypeService(*testDB.Queries, testDB.Conn, false)
+	require.NoError(t, service.initTeamAllocation())
+	require.NoError(t, service.initInterview())
+
+	freshTeamAllocation := requiredParticipationInputs(t, testDB.Queries, "Team Allocation")
+	require.ElementsMatch(t, []string{"applicationAnswers", "devices", "scoreLevel", "score"}, slices.Collect(maps.Keys(freshTeamAllocation)))
+	for name, input := range freshTeamAllocation {
+		assert.True(t, input.Optional, name)
+	}
+	assert.JSONEq(t, `{"type": "integer"}`, freshTeamAllocation["score"].Specification)
+
+	interview := requiredParticipationInputs(t, testDB.Queries, "Interview")
+	require.ElementsMatch(t, []string{"applicationAnswers", "score"}, slices.Collect(maps.Keys(interview)))
+	for name, input := range interview {
+		assert.False(t, input.Optional, name)
+	}
+
+	// put Team Allocation back to what the init created before migration 0037
+	phaseType, err := testDB.Queries.GetCoursePhaseTypeByName(ctx, "Team Allocation")
+	require.NoError(t, err)
+	_, err = testDB.Conn.Exec(ctx, "UPDATE course_phase_type_participation_required_input_dto SET optional = false WHERE course_phase_type_id = $1", phaseType.ID)
+	require.NoError(t, err)
+	_, err = testDB.Conn.Exec(ctx, "DELETE FROM course_phase_type_participation_required_input_dto WHERE course_phase_type_id = $1 AND dto_name = 'score'", phaseType.ID)
+	require.NoError(t, err)
+
+	migration, err := os.ReadFile("../db/migration/0037_team_allocation_optional_inputs.up.sql")
+	require.NoError(t, err)
+	_, err = testDB.Conn.Exec(ctx, string(migration))
+	require.NoError(t, err)
+
+	assert.Equal(t, freshTeamAllocation, requiredParticipationInputs(t, testDB.Queries, "Team Allocation"), "an existing database must end up like a fresh one")
+	assert.Equal(t, interview, requiredParticipationInputs(t, testDB.Queries, "Interview"))
 }

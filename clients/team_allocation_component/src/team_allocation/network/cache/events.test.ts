@@ -18,71 +18,72 @@ const seed = (...keys: readonly (readonly unknown[])[]): void => {
 const isInvalidated = (key: readonly unknown[]): boolean =>
   queryClient.getQueryState(key)?.isInvalidated === true
 
+const expectInvalidated = (keys: readonly (readonly unknown[])[], expected: boolean): void => {
+  for (const key of keys) {
+    expect(isInvalidated(key), JSON.stringify(key)).toBe(expected)
+  }
+}
+
 beforeEach(() => {
   queryClient = new QueryClient()
 })
 
 describe('teamsChanged', () => {
-  it('invalidates both team caches, the allocations and everything the survey derives', () => {
+  it('invalidates the teams, the allocations, the constraints and everything the survey derives', () => {
     const keys = [
       teamAllocationKeys.teams(PHASE),
-      teamAllocationKeys.tease.teams(PHASE),
       teamAllocationKeys.allocations(PHASE),
+      teamAllocationKeys.matching.constraints(PHASE),
+      teamAllocationKeys.matching.workspace(PHASE),
       teamAllocationKeys.survey.form(PHASE),
       teamAllocationKeys.survey.statistics(PHASE),
-      teamAllocationKeys.tease.students(PHASE),
       teamAllocationKeys.config(PHASE),
     ]
     seed(...keys)
 
     teamAllocationCache.teamsChanged(queryClient, PHASE)
 
-    for (const key of keys) {
-      expect(isInvalidated(key)).toBe(true)
-    }
+    expectInvalidated(keys, true)
   })
 
   it('leaves the skills, the timeframe and another phase alone', () => {
-    seed(
+    const keys = [
       teamAllocationKeys.skills(PHASE),
       teamAllocationKeys.survey.timeframe(PHASE),
       teamAllocationKeys.teams(OTHER_PHASE),
-    )
+    ]
+    seed(...keys)
 
     teamAllocationCache.teamsChanged(queryClient, PHASE)
 
-    expect(isInvalidated(teamAllocationKeys.skills(PHASE))).toBe(false)
-    expect(isInvalidated(teamAllocationKeys.survey.timeframe(PHASE))).toBe(false)
-    expect(isInvalidated(teamAllocationKeys.teams(OTHER_PHASE))).toBe(false)
+    expectInvalidated(keys, false)
   })
 })
 
 describe('skillsChanged', () => {
-  it('invalidates both skill caches and everything the survey derives', () => {
+  it('invalidates the skills, the attributes and everything the survey derives', () => {
     const keys = [
       teamAllocationKeys.skills(PHASE),
-      teamAllocationKeys.tease.skills(PHASE),
+      teamAllocationKeys.matching.attributes(PHASE),
+      teamAllocationKeys.matching.workspace(PHASE),
       teamAllocationKeys.survey.form(PHASE),
       teamAllocationKeys.survey.statistics(PHASE),
-      teamAllocationKeys.tease.students(PHASE),
       teamAllocationKeys.config(PHASE),
     ]
     seed(...keys)
 
     teamAllocationCache.skillsChanged(queryClient, PHASE)
 
-    for (const key of keys) {
-      expect(isInvalidated(key)).toBe(true)
-    }
+    expectInvalidated(keys, true)
   })
 
   it('leaves the teams and the allocations alone', () => {
-    seed(teamAllocationKeys.teams(PHASE), teamAllocationKeys.allocations(PHASE))
+    const keys = [teamAllocationKeys.teams(PHASE), teamAllocationKeys.allocations(PHASE)]
+    seed(...keys)
 
     teamAllocationCache.skillsChanged(queryClient, PHASE)
 
-    expect(isInvalidated(teamAllocationKeys.teams(PHASE))).toBe(false)
-    expect(isInvalidated(teamAllocationKeys.allocations(PHASE))).toBe(false)
+    expectInvalidated(keys, false)
   })
 })
 
@@ -105,27 +106,22 @@ describe('surveyTimeframeChanged', () => {
 })
 
 describe('tutorsImported', () => {
-  it('invalidates the team caches and the tutor list, which carry the tutors', () => {
-    seed(
-      teamAllocationKeys.teams(PHASE),
-      teamAllocationKeys.tease.teams(PHASE),
-      teamAllocationKeys.tutors(PHASE),
-    )
+  it('invalidates the teams and the tutor list, which carry the tutors', () => {
+    const keys = [teamAllocationKeys.teams(PHASE), teamAllocationKeys.tutors(PHASE)]
+    seed(...keys)
 
     teamAllocationCache.tutorsImported(queryClient, PHASE)
 
-    expect(isInvalidated(teamAllocationKeys.teams(PHASE))).toBe(true)
-    expect(isInvalidated(teamAllocationKeys.tease.teams(PHASE))).toBe(true)
-    expect(isInvalidated(teamAllocationKeys.tutors(PHASE))).toBe(true)
+    expectInvalidated(keys, true)
   })
 
   it('leaves the allocations and the survey alone', () => {
-    seed(teamAllocationKeys.allocations(PHASE), teamAllocationKeys.survey.form(PHASE))
+    const keys = [teamAllocationKeys.allocations(PHASE), teamAllocationKeys.survey.form(PHASE)]
+    seed(...keys)
 
     teamAllocationCache.tutorsImported(queryClient, PHASE)
 
-    expect(isInvalidated(teamAllocationKeys.allocations(PHASE))).toBe(false)
-    expect(isInvalidated(teamAllocationKeys.survey.form(PHASE))).toBe(false)
+    expectInvalidated(keys, false)
   })
 })
 
@@ -142,6 +138,92 @@ describe('mySurveyResponseSubmitted', () => {
     expect(isInvalidated(teamAllocationKeys.survey.myResponse(PHASE))).toBe(true)
     expect(isInvalidated(teamAllocationKeys.survey.myResponse(OTHER_PHASE))).toBe(false)
     expect(isInvalidated(teamAllocationKeys.survey.form(PHASE))).toBe(false)
+  })
+})
+
+describe('matchingConfigChanged', () => {
+  it('invalidates the config, the attributes, the workspace and the survey form', () => {
+    const keys = [
+      teamAllocationKeys.matching.config(PHASE),
+      teamAllocationKeys.matching.attributes(PHASE),
+      teamAllocationKeys.matching.workspace(PHASE),
+      teamAllocationKeys.survey.form(PHASE),
+      teamAllocationKeys.config(PHASE),
+    ]
+    seed(...keys)
+
+    teamAllocationCache.matchingConfigChanged(queryClient, PHASE)
+
+    expectInvalidated(keys, true)
+  })
+
+  it('leaves the teams and the constraints alone', () => {
+    const keys = [teamAllocationKeys.teams(PHASE), teamAllocationKeys.matching.constraints(PHASE)]
+    seed(...keys)
+
+    teamAllocationCache.matchingConfigChanged(queryClient, PHASE)
+
+    expectInvalidated(keys, false)
+  })
+})
+
+describe('constraintsChanged', () => {
+  it('invalidates the constraints and the workspace only', () => {
+    seed(
+      teamAllocationKeys.matching.constraints(PHASE),
+      teamAllocationKeys.matching.workspace(PHASE),
+      teamAllocationKeys.teams(PHASE),
+    )
+
+    teamAllocationCache.constraintsChanged(queryClient, PHASE)
+
+    expect(isInvalidated(teamAllocationKeys.matching.constraints(PHASE))).toBe(true)
+    expect(isInvalidated(teamAllocationKeys.matching.workspace(PHASE))).toBe(true)
+    expect(isInvalidated(teamAllocationKeys.teams(PHASE))).toBe(false)
+  })
+})
+
+describe('matchingSaved', () => {
+  it('invalidates the workspace, the publish preview, the saved waitlist and the allocations', () => {
+    const keys = [
+      teamAllocationKeys.matching.workspace(PHASE),
+      teamAllocationKeys.matching.publishPreview(PHASE),
+      teamAllocationKeys.matching.waitlist(PHASE),
+      teamAllocationKeys.allocations(PHASE),
+    ]
+    seed(...keys, teamAllocationKeys.participants(PHASE))
+
+    teamAllocationCache.matchingSaved(queryClient, PHASE)
+
+    expectInvalidated(keys, true)
+    expect(isInvalidated(teamAllocationKeys.participants(PHASE))).toBe(false)
+  })
+})
+
+describe('matchingPublished', () => {
+  it('invalidates the workspace, the placements students see and the pass status', () => {
+    const keys = [
+      teamAllocationKeys.matching.workspace(PHASE),
+      teamAllocationKeys.matching.publishPreview(PHASE),
+      teamAllocationKeys.matching.myPlacement(PHASE),
+      teamAllocationKeys.participants(PHASE),
+    ]
+    seed(...keys)
+
+    teamAllocationCache.matchingPublished(queryClient, PHASE)
+
+    expectInvalidated(keys, true)
+  })
+})
+
+describe('waitlistClosed', () => {
+  it('invalidates the pass status of the participants', () => {
+    seed(teamAllocationKeys.participants(PHASE), teamAllocationKeys.matching.workspace(PHASE))
+
+    teamAllocationCache.waitlistClosed(queryClient, PHASE)
+
+    expect(isInvalidated(teamAllocationKeys.participants(PHASE))).toBe(true)
+    expect(isInvalidated(teamAllocationKeys.matching.workspace(PHASE))).toBe(false)
   })
 })
 

@@ -1,12 +1,12 @@
-import { test, expect } from '../../src/fixtures/auth'
-import { apiContextFor } from '../../src/fixtures/api'
-import { BASE_URL, TEAM_ALLOCATION_API } from '../../src/env'
-import { TeamAllocationPage } from '../../src/pages/TeamAllocationPage'
 import {
   SEEDED_COURSES,
   TEAM_ALLOCATION_TUTOR_SCOPE,
   TUTOR_SCOPE_PARTICIPANTS,
 } from '../../src/data/constants'
+import { BASE_URL, TEAM_ALLOCATION_API } from '../../src/env'
+import { apiContextFor } from '../../src/fixtures/api'
+import { expect, test } from '../../src/fixtures/auth'
+import { TeamAllocationPage } from '../../src/pages/TeamAllocationPage'
 import { getAllocations } from './helpers'
 
 // course-editor is a project lead of two of the three teams of the tutor scope phase.
@@ -126,8 +126,8 @@ test.describe('team allocation: a tutor leading several teams', () => {
 
     test('offers course lecturers next to course editors', async ({ page }) => {
       const phase = new TeamAllocationPage(page)
-      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/allocations')
-      await phase.expectAllocationsLoaded()
+      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/settings')
+      await phase.expectSettingsLoaded()
 
       await page.getByRole('button', { name: 'Import Tutors' }).click()
       const dialog = page.getByRole('dialog', { name: 'Import Tutors' })
@@ -139,8 +139,8 @@ test.describe('team allocation: a tutor leading several teams', () => {
 
     test('adds a team to a course editor who already leads several', async ({ page }) => {
       const phase = new TeamAllocationPage(page)
-      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/allocations')
-      await phase.expectAllocationsLoaded()
+      await phase.goto(SEEDED_COURSES.fullCourse.id, PHASE_ID, '/settings')
+      await phase.expectSettingsLoaded()
 
       await page.getByRole('button', { name: 'Import Tutors' }).click()
       const dialog = page.getByRole('dialog', { name: 'Import Tutors' })
@@ -171,10 +171,6 @@ test.describe('team allocation: a tutor leading several teams', () => {
       ])
       const hamilton = (await teamsAs('course-lecturer')).find((t) => t.id === teams.hamilton.id)
       expect(hamilton?.tutors.map((t) => t.id)).toEqual([ledTutorId])
-
-      await expect(
-        page.getByRole('heading', { level: 3, name: teams.hamilton.name, exact: true }),
-      ).toBeVisible()
     })
   })
 })

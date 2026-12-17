@@ -1155,6 +1155,12 @@ definitions:
     type: object
   coursePhaseDTO.ExportedApplicationQuestion:
     properties:
+      options:
+        description: Options are the answer options of a multiselect question, empty
+          for a text question.
+        items:
+          type: string
+        type: array
       orderNum:
         type: integer
       questionID:

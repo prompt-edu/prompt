@@ -20,9 +20,9 @@ export const SKILL_LEVEL_ORDER: SkillLevel[] = [
 ]
 
 export const SKILL_LEVEL_LABELS: Record<SkillLevel, string> = {
-  [SkillLevel.VERY_BAD]: 'Very Bad',
+  [SkillLevel.VERY_BAD]: 'Very bad',
   [SkillLevel.BAD]: 'Bad',
-  [SkillLevel.OK]: 'Ok',
+  [SkillLevel.OK]: 'OK',
   [SkillLevel.GOOD]: 'Good',
-  [SkillLevel.VERY_GOOD]: 'Very Good',
+  [SkillLevel.VERY_GOOD]: 'Very good',
 }

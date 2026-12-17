@@ -1,173 +1,127 @@
-import { useQuery } from '@tanstack/react-query'
-import type { Team } from '@tumaet/prompt-shared-state'
 import {
   Badge,
-  Button,
   Card,
   CardContent,
-  cn,
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogErrorDisplay,
   DialogHeader,
   DialogTitle,
-  getStudentName,
-  QueryGate,
   Separator,
 } from '@tumaet/prompt-ui-components'
-import { Award, BookOpen, Loader2, RefreshCw } from 'lucide-react'
-import { useParams } from 'react-router-dom'
-import type { TeaseStudent } from '../../../interfaces/tease/student'
-import { teamAllocationKeys } from '../../../network/cache'
-import { getAllSkills } from '../../../network/queries/getAllSkills'
-import { getAllTeams } from '../../../network/queries/getAllTeams'
-import { getLevelConfig } from './ProficiencyBadge'
+import { Award, BookOpen, Gauge } from 'lucide-react'
+import { LevelBadge } from '../../../components/LevelBadge'
+import type { MatchingStudent, Workspace } from '../../../interfaces/matching'
+
+const SKILL_PREFIX = 'skill:'
 
 interface StudentDetailDialogProps {
-  student: TeaseStudent | null
+  student: MatchingStudent | null
+  workspace: Workspace
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export function StudentDetailDialog({ student, open, onOpenChange }: StudentDetailDialogProps) {
-  const { phaseId } = useParams<{ phaseId: string }>()
-
-  // Same key as the teams query of the Participants page, so the dialog reuses its data.
-  const teamsQuery = useQuery<Team[]>({
-    queryKey: teamAllocationKeys.teams(phaseId),
-    queryFn: () => getAllTeams(phaseId ?? ''),
-    enabled: open && student !== null,
-  })
-
-  const skillsQuery = useQuery({
-    queryKey: teamAllocationKeys.tease.skills(phaseId),
-    queryFn: () => getAllSkills(phaseId ?? ''),
-    enabled: open && student !== null,
-  })
-
-  const teams = teamsQuery.data
-  const skills = skillsQuery.data
-
-  function getTeamNameById(teamId: string): string {
-    const team = teams?.find((t) => t.id === teamId)
-    return team ? team.name : teamId
-  }
-
-  function getSkillNameById(skillId: string): string {
-    const skill = skills?.find((s) => s.id === skillId)
-    return skill ? skill.name : skillId
-  }
-
+export function StudentDetailDialog({
+  student,
+  workspace,
+  open,
+  onOpenChange,
+}: StudentDetailDialogProps) {
   if (!student) return null
 
-  const sortedPreferences = [...(student.projectPreferences || [])].sort(
-    (a, b) => (a.priority || 0) - (b.priority || 0),
-  )
+  const { config } = workspace
+  const teamNameById = new Map(workspace.teams.map((t) => [t.id, t.name]))
+  const attributeLabelByKey = new Map(workspace.attributes.map((a) => [a.key, a.label]))
+  const preferences = [...student.preferences].sort((a, b) => a.rank - b.rank)
+  const skills = Object.entries(student.attributes)
+    .filter(([key, values]) => key.startsWith(SKILL_PREFIX) && values.length > 0)
+    .map(([key, values]) => ({
+      key,
+      label: attributeLabelByKey.get(key) ?? key.slice(SKILL_PREFIX.length),
+      level: Number(values[0]),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+  const asksPreferences = config.surveyEnabled && config.preferenceMode !== 'none'
+  const asksSkills = config.surveyEnabled && config.skillsEnabled
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className='flex flex-col sm:max-w-[650px] max-h-[90vh]'>
         <DialogHeader className='pb-2 pr-8'>
           <DialogTitle className='text-xl flex flex-wrap items-center gap-2'>
-            <span className='font-semibold'>{getStudentName(student)}</span>
+            <span className='font-semibold'>
+              {student.firstName} {student.lastName}
+            </span>
             <Badge variant='outline'>{student.email}</Badge>
           </DialogTitle>
-          <DialogDescription>Skills and Project Preferences Details</DialogDescription>
+          <DialogDescription>
+            {student.surveySubmitted ? 'Survey submitted' : 'Survey not submitted'}
+          </DialogDescription>
         </DialogHeader>
 
         <Separator className='mt-2' />
 
-        <div className='flex-1 pr-1 overflow-y-auto'>
-          <QueryGate
-            queries={[teamsQuery, skillsQuery]}
-            loadingFallback={
-              <div className='flex justify-center items-center h-64'>
-                <Loader2 className='h-12 w-12 animate-spin text-primary' />
-              </div>
-            }
-            errorFallback={({ error, refetch, isFetching }) => (
-              <div className='flex flex-col items-center pb-4'>
-                <DialogErrorDisplay
-                  error={
-                    error instanceof Error ? error : new Error('Could not load teams and skills')
-                  }
-                />
-                <Button variant='outline' onClick={refetch} disabled={isFetching}>
-                  <RefreshCw className={cn('mr-2 h-4 w-4', isFetching && 'animate-spin')} />
-                  {isFetching ? 'Retrying...' : 'Retry'}
-                </Button>
-              </div>
-            )}
-          >
-            <div className='space-y-6 pr-2 mt-4'>
-              <div>
-                <div className='flex items-center gap-2 mb-3'>
-                  <Award className='h-5 w-5 text-primary' />
-                  <h3 className='text-lg font-medium'>Skills & Proficiency</h3>
-                </div>
-
-                {student.skills && student.skills.length > 0 ? (
-                  <div className='space-y-4'>
-                    {student.skills.map((skill) => (
-                      <Card key={skill.id} className='overflow-hidden'>
-                        <CardContent className='p-3'>
-                          <div className='flex flex-col sm:flex-row sm:items-center gap-2'>
-                            <div className='font-medium'>{getSkillNameById(skill.id)}</div>
-                            <div className='w-auto'>
-                              <Badge
-                                className={`
-                                  ${getLevelConfig(skill.proficiency).textColor}
-                                  ${getLevelConfig(skill.proficiency).selectedBg}
-                                  hover:${getLevelConfig(skill.proficiency).selectedBg}
-                                `}
-                              >
-                                {getLevelConfig(skill.proficiency).title}
-                              </Badge>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <p className='text-sm text-muted-foreground italic'>No skills provided</p>
-                )}
-              </div>
-
-              <div>
-                <div className='flex items-center gap-2 mb-3'>
-                  <BookOpen className='h-5 w-5 text-primary' />
-                  <h3 className='text-lg font-medium'>Project Preferences</h3>
-                </div>
-
-                {sortedPreferences.length > 0 ? (
-                  <div className='space-y-4'>
-                    {sortedPreferences.map((preference) => (
-                      <Card key={preference.projectId} className='overflow-hidden'>
-                        <CardContent className='p-3'>
-                          <div className='flex justify-between items-center'>
-                            <div className='flex items-center gap-2'>
-                              <div className='bg-muted w-7 h-7 rounded-full flex items-center justify-center font-medium text-sm'>
-                                {(preference.priority ?? 0) + 1}
-                              </div>
-                              <div className='font-medium'>
-                                {getTeamNameById(preference.projectId)}
-                              </div>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <p className='text-sm text-muted-foreground italic'>
-                    No project preferences submitted
-                  </p>
-                )}
-              </div>
+        <div className='flex-1 pr-1 overflow-y-auto space-y-6 mt-4'>
+          {config.levelSource !== 'none' && (
+            <div className='flex items-center gap-2'>
+              <Gauge className='h-5 w-5 text-primary' />
+              <h3 className='text-lg font-medium'>Level</h3>
+              <LevelBadge level={student.level} showUnknown />
             </div>
-          </QueryGate>
+          )}
+
+          {asksSkills && (
+            <div>
+              <div className='flex items-center gap-2 mb-3'>
+                <Award className='h-5 w-5 text-primary' />
+                <h3 className='text-lg font-medium'>Skills</h3>
+              </div>
+              {skills.length > 0 ? (
+                <div className='space-y-2'>
+                  {skills.map((skill) => (
+                    <Card key={skill.key}>
+                      <CardContent className='p-3 flex items-center justify-between gap-2'>
+                        <span className='font-medium'>{skill.label}</span>
+                        <LevelBadge level={skill.level} showUnknown />
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <p className='text-sm text-muted-foreground italic'>No skills provided</p>
+              )}
+            </div>
+          )}
+
+          {asksPreferences && (
+            <div>
+              <div className='flex items-center gap-2 mb-3'>
+                <BookOpen className='h-5 w-5 text-primary' />
+                <h3 className='text-lg font-medium'>Project Preferences</h3>
+              </div>
+              {preferences.length > 0 ? (
+                <div className='space-y-2'>
+                  {preferences.map((preference) => (
+                    <Card key={preference.teamId}>
+                      <CardContent className='p-3 flex items-center gap-2'>
+                        <div className='bg-muted w-7 h-7 rounded-full flex items-center justify-center font-medium text-sm'>
+                          {preference.rank}
+                        </div>
+                        <span className='font-medium'>
+                          {teamNameById.get(preference.teamId) ?? 'A deleted project'}
+                        </span>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <p className='text-sm text-muted-foreground italic'>
+                  No project preferences submitted
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

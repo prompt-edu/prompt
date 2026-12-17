@@ -99,7 +99,7 @@ func (q *Queries) CreateCoursePhaseTypeRequiredInput(ctx context.Context, arg Cr
 }
 
 const createRequiredApplicationAnswers = `-- name: CreateRequiredApplicationAnswers :exec
-INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification)
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
 VALUES (gen_random_uuid(),
         $1,
         'applicationAnswers',
@@ -164,16 +164,22 @@ VALUES (gen_random_uuid(),
               }
             ]
           }
-        }'::jsonb)
+        }'::jsonb,
+        $2)
 `
 
-func (q *Queries) CreateRequiredApplicationAnswers(ctx context.Context, coursePhaseTypeID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, createRequiredApplicationAnswers, coursePhaseTypeID)
+type CreateRequiredApplicationAnswersParams struct {
+	CoursePhaseTypeID uuid.UUID `json:"course_phase_type_id"`
+	Optional          bool      `json:"optional"`
+}
+
+func (q *Queries) CreateRequiredApplicationAnswers(ctx context.Context, arg CreateRequiredApplicationAnswersParams) error {
+	_, err := q.db.Exec(ctx, createRequiredApplicationAnswers, arg.CoursePhaseTypeID, arg.Optional)
 	return err
 }
 
 const createRequiredDevices = `-- name: CreateRequiredDevices :exec
-INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification)
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
 VALUES (gen_random_uuid(),
         $1,
         'devices',
@@ -188,11 +194,38 @@ VALUES (gen_random_uuid(),
               "AppleWatch"
             ]
           }
-        }'::jsonb)
+        }'::jsonb,
+        $2)
 `
 
-func (q *Queries) CreateRequiredDevices(ctx context.Context, coursePhaseTypeID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, createRequiredDevices, coursePhaseTypeID)
+type CreateRequiredDevicesParams struct {
+	CoursePhaseTypeID uuid.UUID `json:"course_phase_type_id"`
+	Optional          bool      `json:"optional"`
+}
+
+func (q *Queries) CreateRequiredDevices(ctx context.Context, arg CreateRequiredDevicesParams) error {
+	_, err := q.db.Exec(ctx, createRequiredDevices, arg.CoursePhaseTypeID, arg.Optional)
+	return err
+}
+
+const createRequiredScore = `-- name: CreateRequiredScore :exec
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
+VALUES (gen_random_uuid(),
+        $1,
+        'score',
+        '{
+          "type": "integer"
+        }'::jsonb,
+        $2)
+`
+
+type CreateRequiredScoreParams struct {
+	CoursePhaseTypeID uuid.UUID `json:"course_phase_type_id"`
+	Optional          bool      `json:"optional"`
+}
+
+func (q *Queries) CreateRequiredScore(ctx context.Context, arg CreateRequiredScoreParams) error {
+	_, err := q.db.Exec(ctx, createRequiredScore, arg.CoursePhaseTypeID, arg.Optional)
 	return err
 }
 
@@ -514,7 +547,7 @@ func (q *Queries) InsertAssessmentScoreOutput(ctx context.Context, coursePhaseTy
 }
 
 const insertAssessmentScoreRequiredInput = `-- name: InsertAssessmentScoreRequiredInput :exec
-INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification)
+INSERT INTO course_phase_type_participation_required_input_dto (id, course_phase_type_id, dto_name, specification, optional)
 VALUES (gen_random_uuid(),
         $1,
         'scoreLevel',
@@ -527,11 +560,17 @@ VALUES (gen_random_uuid(),
             "good",
             "veryGood"
           ]
-        }'::jsonb)
+        }'::jsonb,
+        $2)
 `
 
-func (q *Queries) InsertAssessmentScoreRequiredInput(ctx context.Context, coursePhaseTypeID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, insertAssessmentScoreRequiredInput, coursePhaseTypeID)
+type InsertAssessmentScoreRequiredInputParams struct {
+	CoursePhaseTypeID uuid.UUID `json:"course_phase_type_id"`
+	Optional          bool      `json:"optional"`
+}
+
+func (q *Queries) InsertAssessmentScoreRequiredInput(ctx context.Context, arg InsertAssessmentScoreRequiredInputParams) error {
+	_, err := q.db.Exec(ctx, insertAssessmentScoreRequiredInput, arg.CoursePhaseTypeID, arg.Optional)
 	return err
 }
 

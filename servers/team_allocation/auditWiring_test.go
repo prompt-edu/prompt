@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -32,11 +33,10 @@ const (
 	auditTeamID              = "10000000-0000-0000-0000-000000000003"
 	auditSkillID             = "10000000-0000-0000-0000-000000000004"
 	auditParticipationID     = "10000000-0000-0000-0000-000000000005"
+	auditConstraintID        = "10000000-0000-0000-0000-000000000006"
 	auditBase                = "/team-allocation/api"
 	auditCoursePhaseRoute    = auditBase + "/course_phase/" + auditCoursePhaseID
 	auditCoursePhaseTemplate = auditBase + "/course_phase/:coursePhaseID"
-	auditTeaseRoute          = auditBase + "/tease/course_phase/" + auditCoursePhaseID
-	auditTeaseTemplate       = auditBase + "/tease/course_phase/:coursePhaseID"
 	auditCopyRoute           = auditBase + "/copy"
 )
 
@@ -228,27 +228,34 @@ func TestAuditMiddlewareUsesDescribedLabels(t *testing.T) {
 	}
 }
 
-// The TEASE routes hang off their own subgroup of api rather than off coursePhaseApi, so
-// they only reach the middleware because main.go consolidated the three sibling api groups
-// into one.
-func TestAuditMiddlewareCoversTeaseRoutes(t *testing.T) {
+func matchingRouteCase(name, method, path, action string) auditRouteCase {
+	route := path
+	if path == "/matching/constraints/:constraintID" {
+		route = "/matching/constraints/" + auditConstraintID
+	}
+	return auditRouteCase{
+		name:          name,
+		method:        method,
+		url:           auditCoursePhaseRoute + route,
+		action:        action,
+		actionKey:     method + " " + auditCoursePhaseTemplate + path,
+		coursePhaseID: auditCoursePhaseID,
+	}
+}
+
+func TestAuditMiddlewareCoversMatchingRoutes(t *testing.T) {
 	tests := []auditRouteCase{
-		{
-			name:          "workspace update",
-			method:        http.MethodPut,
-			url:           auditTeaseRoute + "/workspace",
-			action:        "Updated the TEASE workspace",
-			actionKey:     "PUT " + auditTeaseTemplate + "/workspace",
-			coursePhaseID: auditCoursePhaseID,
-		},
-		{
-			name:          "allocation publication",
-			method:        http.MethodPost,
-			url:           auditTeaseRoute + "/save",
-			action:        "Published TEASE allocations",
-			actionKey:     "POST " + auditTeaseTemplate + "/save",
-			coursePhaseID: auditCoursePhaseID,
-		},
+		matchingRouteCase("team import", http.MethodPost, "/team/import", "Imported teams"),
+		matchingRouteCase("config update", http.MethodPut, "/matching/config", "Updated the matching configuration"),
+		matchingRouteCase("constraint creation", http.MethodPost, "/matching/constraints", "Created a matching constraint"),
+		matchingRouteCase("constraint update", http.MethodPut, "/matching/constraints/:constraintID", "Updated a matching constraint"),
+		matchingRouteCase("constraint deletion", http.MethodDelete, "/matching/constraints/:constraintID", "Deleted a matching constraint"),
+		matchingRouteCase("run start", http.MethodPost, "/matching/run", "Started a matching run"),
+		matchingRouteCase("run discard", http.MethodDelete, "/matching/run", "Discarded the matching run"),
+		matchingRouteCase("proposal apply", http.MethodPost, "/matching/run/apply", "Applied the matching proposal"),
+		matchingRouteCase("save", http.MethodPost, "/matching/save", "Saved the team allocation"),
+		matchingRouteCase("publish", http.MethodPost, "/matching/publish", "Published the team allocation"),
+		matchingRouteCase("waitlist close", http.MethodPost, "/matching/waitlist/close", "Closed the waitlist"),
 	}
 
 	for _, tt := range tests {
@@ -329,6 +336,19 @@ func TestAuditMiddlewareIgnoresReads(t *testing.T) {
 	require.Empty(t, sink.snapshot())
 }
 
+// Draft changes come with every drag, so the log keeps only save and publish
+func TestAuditMiddlewareSkipsDraftChanges(t *testing.T) {
+	sink := &recordingSink{}
+	router, _, _ := newServiceRouter(t, sink)
+
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, auditCoursePhaseRoute+"/matching/ops", bytes.NewBufferString(`{"ops":[]}`)))
+	require.Equal(t, http.StatusUnauthorized, resp.Code)
+
+	time.Sleep(300 * time.Millisecond)
+	require.Empty(t, sink.snapshot())
+}
+
 func postCopyRequest(t *testing.T, router *gin.Engine, source, target uuid.UUID) *httptest.ResponseRecorder {
 	t.Helper()
 
@@ -362,11 +382,19 @@ func auditCopyRouter(sink audit.Sink, copyService *copy.CopyService) *gin.Engine
 	return router
 }
 
+// unreachableQuestions stands in for the matching service when core does not answer. The copy must
+// go on without the question ids.
+type unreachableQuestions struct{}
+
+func (unreachableQuestions) CopiedAnswerKeys(string, uuid.UUID, uuid.UUID) (map[string]string, error) {
+	return nil, errors.New("core is unreachable")
+}
+
 // Core detects copy support by posting a copy of a phase onto itself, forwarding the
 // caller's token, so that probe must leave no trace in the audit log.
 func TestHandlePhaseCopyProbeRecordsNothing(t *testing.T) {
 	sink := &recordingSink{}
-	router := auditCopyRouter(sink, copy.NewCopyService(*db.New(nil), nil))
+	router := auditCopyRouter(sink, copy.NewCopyService(*db.New(nil), nil, nil))
 
 	phaseID := uuid.MustParse(auditCoursePhaseID)
 	require.Equal(t, http.StatusOK, postCopyRequest(t, router, phaseID, phaseID).Code)
@@ -382,7 +410,7 @@ func TestHandlePhaseCopyRecordsScopedEvent(t *testing.T) {
 	defer cleanup()
 
 	sink := &recordingSink{}
-	router := auditCopyRouter(sink, copy.NewCopyService(*testDB.Queries, testDB.Conn))
+	router := auditCopyRouter(sink, copy.NewCopyService(*testDB.Queries, testDB.Conn, unreachableQuestions{}))
 
 	source := uuid.MustParse(auditSourceCoursePhaseID)
 	target := uuid.MustParse(auditCoursePhaseID)

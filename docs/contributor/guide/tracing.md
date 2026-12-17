@@ -41,7 +41,7 @@ another Compose project, and its servers do not reach the Jaeger of the worktree
 
 You rarely browse traces. You start from a request and want its trace. Locally every request is
 recorded, so each of these three ways works. A deployment that records only a share of the
-requests (see the [admin guide](../../admin/tracing.md)) has a trace only for that share.
+requests (see the [admin guide](/admin/tracing)) has a trace only for that share.
 
 - **From the browser.** Every response to a traced request carries its trace ID in the
   `X-Trace-Id` header. Copy it from the network tab into the search field at the top of Jaeger.

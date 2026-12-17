@@ -40,7 +40,7 @@ type EvaluationRouterTestSuite struct {
 }
 
 // resolveOwnTutor stands in for the team phase lookup, so each test decides who the caller is.
-func (suite *EvaluationRouterTestSuite) resolveOwnTutor(string, uuid.UUID) (uuid.UUID, bool, error) {
+func (suite *EvaluationRouterTestSuite) resolveOwnTutor(context.Context, string, uuid.UUID) (uuid.UUID, bool, error) {
 	return suite.ownTutorID, suite.ownTutorFound, suite.ownTutorErr
 }
 

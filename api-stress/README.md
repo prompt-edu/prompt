@@ -63,7 +63,7 @@ P0 findings reduced to a count, for output that others can read.
 
 Host ports are offset by +10000 to avoid collisions: core `18089`, team-alloc
 `18083`, self-team `18084`, assessment `18085`, example `18086`, interview
-`18087`, certificate `18088`, Keycloak `18081`, S3 `18334`. Sentry is disabled.
+`18087`, certificate `18088`, Keycloak `18081`, S3 `18334`. Tracing is off.
 Teardown takes the same file set, because `-v` only removes volumes the loaded files
 declare and the override is what renames them:
 

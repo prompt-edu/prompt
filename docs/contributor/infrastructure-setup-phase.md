@@ -655,7 +655,7 @@ The SDK-registered routes below are not phase-scoped and protect themselves:
 | `SERVER_CORE_HOST` | Yes | Core service URL for inter-service calls |
 | `INFRASTRUCTURE_SETUP_HOST` | Yes (client) | Where the micro-frontend sends its requests |
 | `SERVER_ADDRESS` | No | Bind address (default `localhost:8091`) |
-| `SENTRY_DSN_INFRASTRUCTURE_SETUP`, `SENTRY_ENABLED` | No | Error reporting |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | Where traces go, see [Tracing](guide/tracing.md) |
 | `DEBUG` | No | Debug logging |
 
 ---

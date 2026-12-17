@@ -90,7 +90,6 @@ func main() {
 		BasePath:       "/presentation/api",
 		DBEnvPrefix:    "PRESENTATION",
 		DefaultDBPort:  "5440",
-		SentryDSNEnv:   "SENTRY_DSN_PRESENTATION",
 		DefaultAddress: "localhost:8089",
 		Capabilities: map[string]bool{
 			promptTypes.CapabilityPhaseCopy:       true,

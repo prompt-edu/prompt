@@ -1,6 +1,7 @@
 package coreRequests
 
 import (
+	"context"
 	"encoding/json"
 	"net/url"
 
@@ -30,13 +31,13 @@ type participationsResponse struct {
 
 // GetCoursePhaseParticipants fetches every participant of a course phase from
 // the core service, keyed by course participation ID.
-func GetCoursePhaseParticipants(coreURL, authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]Participant, error) {
+func GetCoursePhaseParticipants(ctx context.Context, coreURL, authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]Participant, error) {
 	requestURL, err := url.JoinPath(coreURL, "api/course_phases", coursePhaseID.String(), "participations")
 	if err != nil {
 		return nil, err
 	}
 
-	data, err := promptSDK.FetchJSON(requestURL, authHeader)
+	data, err := promptSDK.FetchJSON(ctx, requestURL, authHeader)
 	if err != nil {
 		return nil, err
 	}

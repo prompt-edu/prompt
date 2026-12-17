@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net"
 	"net/http"
@@ -39,6 +40,7 @@ var ErrModuleDeletionFailed = errors.New("a course phase module failed to delete
 // replayed as a GET whose 200 would look like success.
 var moduleClient = &http.Client{
 	Timeout:       moduleRequestTimeout,
+	Transport:     tracing.WrapTransport(nil),
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 

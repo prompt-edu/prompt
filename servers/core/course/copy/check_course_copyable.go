@@ -70,7 +70,7 @@ func (s *CourseCopyService) checkPhaseCopyable(c *gin.Context, phaseID, phaseTyp
 		TargetCoursePhaseID: phaseID,
 	})
 
-	resp, err := sendRequest("POST", c.GetHeader("Authorization"), bytes.NewBuffer(body), url)
+	resp, err := sendRequest(c, "POST", c.GetHeader("Authorization"), bytes.NewBuffer(body), url)
 	log.Infof("Checking copy endpoint for phase '%s' with url %s", coursePhaseType.Name, url)
 	if err != nil {
 		log.Warnf("Error checking copy endpoint for phase '%s': %v", coursePhaseType.Name, err)

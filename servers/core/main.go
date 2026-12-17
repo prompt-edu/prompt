@@ -6,10 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getsentry/sentry-go"
-	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
+	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/ai"
 	"github.com/prompt-edu/prompt/servers/core/announcement"
@@ -153,12 +152,7 @@ func main() {
 		log.Debug("Debug mode is enabled")
 	}
 
-	// initialize Sentry
-	sentryEnabled := sdkUtils.GetEnv("SENTRY_ENABLED", "false") == "true"
-	if sentryEnabled {
-		_ = sdkUtils.InitSentry(sdkUtils.GetEnv("SENTRY_DSN_CORE", ""))
-		defer sentry.Flush(2 * time.Second) // Flush buffered events before exiting (2 seconds timeout)
-	}
+	defer promptSDK.InitTelemetry("core")()
 
 	// establish database connection
 	databaseURL := sdkUtils.GetDatabaseURL()
@@ -169,7 +163,7 @@ func main() {
 	}
 
 	// establish db connection
-	conn, err := pgxpool.New(context.Background(), databaseURL)
+	conn, err := tracing.NewPool(context.Background(), databaseURL)
 	if err != nil {
 		log.Fatalf("Unable to create connection pool: %v\n", err)
 		os.Exit(1)
@@ -178,10 +172,8 @@ func main() {
 
 	query := db.New(conn)
 
-	router := gin.Default()
-	if sentryEnabled {
-		router.Use(sentrygin.New(sentrygin.Options{}))
-	}
+	router := gin.New()
+	router.Use(tracing.Middleware("core")...)
 	localHost := "http://localhost:3000"
 	clientHost := sdkUtils.GetEnv("CORE_HOST", localHost)
 	router.Use(sdkUtils.CORS(clientHost))

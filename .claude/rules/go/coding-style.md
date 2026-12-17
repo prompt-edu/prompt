@@ -59,6 +59,16 @@ import log "github.com/sirupsen/logrus"
 log.Debug(...) ; log.Info(...) ; log.Warn(...) ; log.Error("...: ", err)
 ```
 
+Logs are JSON, one line per request comes from the SDK (`docs/contributor/guide/logging.md`):
+
+1. A 5xx is logged exactly once, as an error. `sdkUtils.HandleError` does that: do not add a
+   `log.Error` next to it, and do not answer a 5xx without it.
+2. A 4xx is info or warn, never error.
+3. A background job logs its start, its end and its failure with the ID of the job.
+4. A failed call to another service or an external system logs the target and the status.
+5. No names, e-mail addresses or matriculation numbers. Log IDs.
+6. One layer logs an error. The layers above wrap it with `%w` and return it.
+
 ## Environment variables
 
 ```go

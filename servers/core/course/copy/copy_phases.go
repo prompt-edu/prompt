@@ -2,8 +2,10 @@ package copy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net/http"
 	"net/url"
@@ -101,13 +103,17 @@ func setInitialPhase(c *gin.Context, qtx *db.Queries, sourceID, targetID uuid.UU
 // for each phase that has a server-side implementation in the source course. It uses the phase ID mapping to ensure
 // the correct phases are targeted.
 func (s *CourseCopyService) copyPhaseConfigurations(c *gin.Context, phaseIDMap map[uuid.UUID]uuid.UUID) error {
+	// One span around all phases, so the trace shows how long the calls to the phase services take together.
+	ctx, span := tracing.Start(c, "copy phase configurations")
+	defer span.End()
+
 	for oldPhaseID, newPhaseID := range phaseIDMap {
-		oldPhase, err := s.coursePhases.GetCoursePhaseByID(c, oldPhaseID)
+		oldPhase, err := s.coursePhases.GetCoursePhaseByID(ctx, oldPhaseID)
 		if err != nil {
 			return fmt.Errorf("course phase with ID %s not found: %w", oldPhaseID, err)
 		}
 
-		oldPhaseType, err := s.queries.GetCoursePhaseTypeByID(c, oldPhase.CoursePhaseTypeID)
+		oldPhaseType, err := s.queries.GetCoursePhaseTypeByID(ctx, oldPhase.CoursePhaseTypeID)
 		if err != nil {
 			return fmt.Errorf("failed to fetch course phase type: %w", err)
 		}
@@ -130,7 +136,7 @@ func (s *CourseCopyService) copyPhaseConfigurations(c *gin.Context, phaseIDMap m
 			TargetCoursePhaseID: newPhaseID,
 		})
 
-		resp, err := sendRequest("POST", c.GetHeader("Authorization"), bytes.NewBuffer(body), url)
+		resp, err := sendRequest(ctx, "POST", c.GetHeader("Authorization"), bytes.NewBuffer(body), url)
 		log.Infof("Sending copy request to %s for phase %s", url, oldPhase.Name)
 		if err != nil {
 			return fmt.Errorf("failed to send copy request to phase service: %w", err)
@@ -161,10 +167,10 @@ func phaseCopyUnavailable(status int) bool {
 	return false
 }
 
-func sendRequest(method, authHeader string, body io.Reader, url string) (*http.Response, error) {
-	client := &http.Client{Timeout: 10 * time.Second}
+func sendRequest(ctx context.Context, method, authHeader string, body io.Reader, url string) (*http.Response, error) {
+	client := tracing.NewHTTPClient(10 * time.Second)
 
-	req, err := http.NewRequest(method, url, body)
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		log.Error("Error creating request:", err)
 		return nil, fmt.Errorf("failed to create HTTP request: %w", err)

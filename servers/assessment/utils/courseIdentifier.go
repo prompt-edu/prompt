@@ -24,7 +24,7 @@ func GetCourseIdentifierFromPhase(ctx context.Context, coursePhaseID uuid.UUID) 
 	}
 	// Allow empty auth token for testing scenarios (mock core service doesn't require auth)
 
-	data, err := promptSDK.FetchJSON(url, authToken)
+	data, err := promptSDK.FetchJSON(ctx, url, authToken)
 	if err != nil {
 		log.WithError(err).Errorf("Failed to fetch course phase from core service: %s", url)
 		return "", fmt.Errorf("failed to fetch course phase: %w", err)
@@ -40,7 +40,7 @@ func GetCourseIdentifierFromPhase(ctx context.Context, coursePhaseID uuid.UUID) 
 
 	// Now fetch the course information
 	courseURL := fmt.Sprintf("%s/api/courses/%s", coreURL, coursePhase.CourseID.String())
-	courseData, err := promptSDK.FetchJSON(courseURL, authToken)
+	courseData, err := promptSDK.FetchJSON(ctx, courseURL, authToken)
 	if err != nil {
 		log.WithError(err).Errorf("Failed to fetch course from core service: %s", courseURL)
 		return "", fmt.Errorf("failed to fetch course: %w", err)

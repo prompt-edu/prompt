@@ -2,7 +2,9 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net/http"
 	"time"
@@ -13,7 +15,7 @@ import (
 
 const cpmExportRequestTimeout = 5 * time.Minute
 
-func RequestExportFromCPM(exportDoc ServiceExportRequest, authHeader string) ExportResult {
+func RequestExportFromCPM(ctx context.Context, exportDoc ServiceExportRequest, authHeader string) ExportResult {
 	requestBody := sdk.PrivacyDataExportRequest{
 		PreSignedURL: exportDoc.PresignedUploadURL,
 	}
@@ -24,7 +26,7 @@ func RequestExportFromCPM(exportDoc ServiceExportRequest, authHeader string) Exp
 		return Failed
 	}
 
-	req, err := http.NewRequest("POST", exportDoc.APIURL, bytes.NewBuffer(marshalledBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", exportDoc.APIURL, bytes.NewBuffer(marshalledBody))
 	if err != nil {
 		log.WithError(err).Error("failed to create export request")
 		return Failed
@@ -32,7 +34,7 @@ func RequestExportFromCPM(exportDoc ServiceExportRequest, authHeader string) Exp
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", authHeader)
 
-	client := &http.Client{Timeout: cpmExportRequestTimeout}
+	client := tracing.NewHTTPClient(cpmExportRequestTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		log.WithError(err).Error("failed to call CPM export endpoint")

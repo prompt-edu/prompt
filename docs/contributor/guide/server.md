@@ -85,6 +85,11 @@ The project uses several standard dependencies across services:
   - CORS configuration
   - Common utilities
 
+**Tracing & Logging:**
+
+- Requests and queries are traced without code in the service, calls to other services when they use the SDK helpers or `tracing.NewHTTPClient` → [Tracing](tracing.md)
+- Report a failed request with `sdkUtils.HandleError` and follow the six rules in [Logging](logging.md)
+
 **Authentication & Authorization:**
 
 - Use Keycloak for authentication via the `Prompt-SDK`
@@ -94,7 +99,7 @@ The project uses several standard dependencies across services:
 **Example from assessment server:**
 
 ```go
-// In assessment main.go: Bootstrap runs Sentry, migrations, the DB pool, CORS, audit, Keycloak,
+// In assessment main.go: Bootstrap sets up logging and tracing, runs migrations, the DB pool, CORS, audit, Keycloak,
 // the /info endpoint and graceful shutdown, then calls back for the service's own routes.
 func main() {
     err := promptSDK.Bootstrap(promptSDK.ServiceOptions{
@@ -102,7 +107,6 @@ func main() {
         BasePath:       "/assessment/api",
         DBEnvPrefix:    "ASSESSMENT",
         DefaultDBPort:  "5435",
-        SentryDSNEnv:   "SENTRY_DSN_ASSESSMENT",
         DefaultAddress: "localhost:8085",
         Capabilities:   map[string]bool{promptTypes.CapabilityPhaseCopy: true},
         RegisterRoutes: registerRoutes,

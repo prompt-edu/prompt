@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net/http"
 	"time"
@@ -338,7 +339,7 @@ func fetchAllStudentsForCoursePhase(ctx context.Context, coursePhaseID uuid.UUID
 		req.Header.Set("Authorization", authHeader)
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := tracing.NewHTTPClient(5 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch course phase participations: %w", err)

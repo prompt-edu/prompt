@@ -386,23 +386,15 @@ GITHUB_SHA=dev
 GITHUB_REF=dev
 
 # ============================================================================
-# SENTRY CONFIGURATION
+# TRACING AND LOGGING
 # ============================================================================
-# Sentry DSN (Data Source Name) for error tracking and monitoring
-# These are only used when SENTRY_ENABLED=true
+# Docs: docs/contributor/guide/tracing.md and docs/admin/tracing.md
 
-SENTRY_ENABLED=false
-
-SENTRY_DSN_ASSESSMENT=
-SENTRY_DSN_CERTIFICATE=
-SENTRY_DSN_CLIENT=
-SENTRY_DSN_CORE=
-SENTRY_DSN_EXAMPLE_SERVER=
-SENTRY_DSN_INFRASTRUCTURE_SETUP=
-SENTRY_DSN_INTERVIEW=
-SENTRY_DSN_PRESENTATION=
-SENTRY_DSN_SELF_TEAM_ALLOCATION=
-SENTRY_DSN_TEAM_ALLOCATION=
+TRACING_ENABLED=false
+TRACE_RETENTION=168h
+OTEL_TRACES_SAMPLER=
+OTEL_TRACES_SAMPLER_ARG=
+LOG_FORMAT=text
 
 # ============================================================================
 # FILE STORAGE CONFIGURATION (S3-Compatible)
@@ -575,7 +567,7 @@ Start the core server (port `8080`):
 make server
 ```
 
-The target loads `.env` and `.env.dev`, downloads Go dependencies on demand, and applies pending migrations on startup. Watch the log output: failures to reach PostgreSQL or Keycloak show up right there.
+The target loads `.env` and `.env.dev`, downloads Go dependencies on demand, and applies pending migrations on startup. Watch the log output: failures to reach PostgreSQL or Keycloak show up right there. Every request also leaves a trace in the local Jaeger at [http://127.0.0.1:16686](http://127.0.0.1:16686), see [Tracing](./guide/tracing.md).
 
 Phase services have their own targets — `make server-assessment`, `make server-interview`, `make server-team-allocation`, `make server-self-team-allocation`, `make server-example`, `make server-certificate`, `make server-presentation`, `make server-infrastructure-setup` — and `make servers` starts the core server together with all of them.
 

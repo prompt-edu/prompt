@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 	"time"
 )
@@ -37,7 +38,7 @@ func NewHTTPClient() *http.Client {
 
 	return &http.Client{
 		Timeout:   RequestTimeout,
-		Transport: transport,
+		Transport: tracing.WrapTransport(transport),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxRedirects {
 				return fmt.Errorf("stopped after %d redirects", maxRedirects)

@@ -82,7 +82,7 @@ Only after 1–5 are proven. Delete `clients/example_component`, `servers/exampl
 - workspaces: `clients/package.json`, `clients/lerna.json` (+ `yarn install` for the lockfile)
 - compose: `server-example`, `client-example-component`, `db-example-server` (all files incl.
   prod + traefik labels), `EXAMPLE_HOST` pass-throughs
-- env templates: `DB_EXAMPLE_*`, `EXAMPLE_HOST`, `EXAMPLE_IMAGE_TAG`, `SENTRY_DSN_EXAMPLE_SERVER`
+- env templates: `DB_EXAMPLE_*`, `EXAMPLE_HOST`, `EXAMPLE_IMAGE_TAG`
 - `Makefile` targets (`server-example`, `test-example`, `sqlc-example`) and aggregates
 - CI: `quality-clients.yml` / `quality-servers.yml` / `test-servers.yml` matrices,
   `build-and-push-clients.yml` job + output, `deploy-docker.yml` / `dev.yml` / `prod.yml`

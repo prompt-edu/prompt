@@ -4,12 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/getsentry/sentry-go"
-	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/infrastructure_setup/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/infrastructure_setup/config"
@@ -52,8 +50,7 @@ func registerProviderFactories() {
 // @name Authorization
 // @description Bearer token authentication. Use format: Bearer {token}
 func main() {
-	_ = sdkUtils.InitSentry(promptSDK.GetEnv("SENTRY_DSN_INFRASTRUCTURE_SETUP", ""))
-	defer sentry.Flush(2 * time.Second)
+	defer promptSDK.InitTelemetry("infrastructure-setup")()
 
 	databaseURL := sdkUtils.GetDatabaseURLForPrefix("INFRASTRUCTURE_SETUP", "5441")
 
@@ -61,7 +58,7 @@ func main() {
 		log.Fatalf("Failed to run migrations: %v", err)
 	}
 
-	conn, err := pgxpool.New(context.Background(), databaseURL)
+	conn, err := tracing.NewPool(context.Background(), databaseURL)
 	if err != nil {
 		log.Fatalf("Unable to create connection pool: %v", err)
 	}
@@ -78,8 +75,8 @@ func main() {
 
 	clientHost := promptSDK.GetEnv("CORE_HOST", "http://localhost:3000")
 
-	router := gin.Default()
-	router.Use(sentrygin.New(sentrygin.Options{}))
+	router := gin.New()
+	router.Use(tracing.Middleware("infrastructure-setup")...)
 	router.Use(promptSDK.CORSMiddleware(clientHost))
 	// Cap request bodies before any route is registered, so the cap is part of every route's
 	// chain. Routes that need more raise it with bodyLimit.WithLimit.

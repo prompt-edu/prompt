@@ -545,9 +545,9 @@ func (s *Service) ListTargets(ctx context.Context, authHeader string, coursePhas
 	}
 	var targets []TargetResponse
 	if config.TargetMode == targetModeTeam {
-		targets, err = s.fetchTeamTargets(authHeader, coursePhaseID)
+		targets, err = s.fetchTeamTargets(ctx, authHeader, coursePhaseID)
 	} else {
-		targets, err = s.fetchIndividualTargets(authHeader, coursePhaseID)
+		targets, err = s.fetchIndividualTargets(ctx, authHeader, coursePhaseID)
 	}
 	if err != nil {
 		return nil, err
@@ -731,7 +731,7 @@ func (s *Service) GetOwnPresentation(
 	}
 	targetID := user.CourseParticipationID
 	if config.TargetMode == targetModeTeam {
-		targetID, err = s.fetchOwnTeamID(authHeader, coursePhaseID, user.CourseParticipationID)
+		targetID, err = s.fetchOwnTeamID(ctx, authHeader, coursePhaseID, user.CourseParticipationID)
 		if err != nil {
 			return nil, err
 		}
@@ -780,7 +780,7 @@ func (s *Service) getPresentationAndAuthorize(
 	if !user.Staff {
 		targetID := user.CourseParticipationID
 		if presentation.TargetType == targetModeTeam {
-			targetID, err = s.fetchOwnTeamID(authHeader, coursePhaseID, user.CourseParticipationID)
+			targetID, err = s.fetchOwnTeamID(ctx, authHeader, coursePhaseID, user.CourseParticipationID)
 			if err != nil {
 				return db.Presentation{}, db.PresentationSlot{}, err
 			}

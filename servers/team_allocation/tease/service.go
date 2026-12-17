@@ -36,7 +36,7 @@ func (s *TeaseService) GetTeamAllocationCoursePhases(
 ) ([]teaseDTO.TeasePhase, error) {
 	// 1. Request from core to get all relevant courses
 	coreURL := sdkUtils.GetCoreUrl()
-	courses, err := coreRequests.GetCourses(coreURL, authHeader)
+	courses, err := coreRequests.GetCourses(ctx, coreURL, authHeader)
 	if err != nil {
 		log.Error("could not get courses from core: ", err)
 		return nil, err
@@ -114,7 +114,7 @@ func (s *TeaseService) GetTeaseStudentsForCoursePhase(ctx context.Context, authH
 	defer cancel()
 
 	coreURL := sdkUtils.GetCoreUrl()
-	coursePhaseParticipations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(coreURL, authHeader, coursePhaseID)
+	coursePhaseParticipations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		log.Error("could not get students from core: ", err)
 		return nil, err

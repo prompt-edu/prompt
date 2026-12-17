@@ -26,7 +26,6 @@ func main() {
 		BasePath:       "/example-service/api",
 		DBEnvPrefix:    "EXAMPLE_SERVER",
 		DefaultDBPort:  "5437",
-		SentryDSNEnv:   "SENTRY_DSN_EXAMPLE_SERVER",
 		DefaultAddress: "localhost:8086",
 		Capabilities: map[string]bool{
 			promptTypes.CapabilityPrivacyExport:   false,

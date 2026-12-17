@@ -123,7 +123,7 @@ func (v *KeycloakTokenVerifier) KeycloakMiddleware() gin.HandlerFunc {
 }
 
 // logTokenVerificationFailure logs a failed token verification, downgrading the routine
-// expired-token case to Debug so it is not reported to Sentry as an error.
+// expired-token case to Debug so it does not trip error alerts.
 func logTokenVerificationFailure(err error) {
 	var expiredErr *oidc.TokenExpiredError
 	if errors.As(err, &expiredErr) {

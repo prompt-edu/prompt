@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -199,8 +200,9 @@ func (h *privacyHandler) decideDeletionRequest(c *gin.Context) {
 		c.JSON(http.StatusOK, record)
 
 		authHeader := c.GetHeader("Authorization")
+		background := tracing.Detach(c)
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), service.DeletionRunTimeout)
+			ctx, cancel := context.WithTimeout(background, service.DeletionRunTimeout)
 			defer cancel()
 			h.service.RunDataDeletion(ctx, authHeader, state)
 		}()
@@ -250,8 +252,9 @@ func (h *privacyHandler) adminInitiateDeletionRequests(c *gin.Context) {
 	c.JSON(http.StatusOK, records)
 
 	authHeader := c.GetHeader("Authorization")
+	background := tracing.Detach(c)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), service.DeletionRunTimeout)
+		ctx, cancel := context.WithTimeout(background, service.DeletionRunTimeout)
 		defer cancel()
 		h.service.RunAdminInitiatedDeletions(ctx, authHeader, records)
 	}()

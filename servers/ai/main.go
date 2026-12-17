@@ -8,14 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getsentry/sentry-go"
-	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/ai"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt-sdk/serviceAuth"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/ai/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/ai/calls"
@@ -100,12 +99,10 @@ func loadConfig() (config, error) {
 	}, nil
 }
 
-func newRouter(sentryEnabled bool) *gin.Engine {
-	router := gin.Default()
+func newRouter() *gin.Engine {
+	router := gin.New()
+	router.Use(tracing.Middleware("ai")...)
 	router.Use(bodyLimit.Middleware(bodyLimit.DefaultMaxBytes))
-	if sentryEnabled {
-		router.Use(sentrygin.New(sentrygin.Options{}))
-	}
 	return router
 }
 
@@ -136,11 +133,7 @@ func setupRouter(router *gin.Engine, conn *pgxpool.Pool, cfg config) {
 }
 
 func main() {
-	sentryEnabled := promptSDK.GetEnv("SENTRY_ENABLED", "false") == "true"
-	if sentryEnabled {
-		_ = sdkUtils.InitSentry(promptSDK.GetEnv("SENTRY_DSN_AI", ""))
-		defer sentry.Flush(2 * time.Second)
-	}
+	defer promptSDK.InitTelemetry("ai")()
 
 	cfg, err := loadConfig()
 	if err != nil {
@@ -152,7 +145,7 @@ func main() {
 		log.Fatalf("Failed to run AI migrations: %v", err)
 	}
 	ctx := context.Background()
-	conn, err := pgxpool.New(ctx, connectionURL)
+	conn, err := tracing.NewPool(ctx, connectionURL)
 	if err != nil {
 		log.Fatalf("Unable to create AI database pool: %v", err)
 	}
@@ -163,7 +156,7 @@ func main() {
 	}
 	retention.Start(ctx, db.New(conn), cfg.metadataRetentionDays)
 
-	router := newRouter(sentryEnabled)
+	router := newRouter()
 	setupRouter(router, conn, cfg)
 
 	address := promptSDK.GetEnv("SERVER_ADDRESS", "localhost:8092")

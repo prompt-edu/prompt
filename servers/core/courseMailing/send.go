@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/mail"
 	"sync"
 	"time"
@@ -133,7 +134,8 @@ func (s *CourseMailingService) SendCampaign(ctx context.Context, courseID, campa
 		actor:       actor,
 		setSentMeta: true,
 	}
-	s.runAsync(func() { s.runCampaignSend(job) })
+	background := tracing.Detach(ctx)
+	s.runAsync(func() { s.runCampaignSend(background, job) })
 
 	return len(items), nil
 }
@@ -248,7 +250,8 @@ func (s *CourseMailingService) ResendFailed(ctx context.Context, courseID, campa
 		actor:       actor,
 		setSentMeta: false,
 	}
-	s.runAsync(func() { s.runCampaignSend(job) })
+	background := tracing.Detach(ctx)
+	s.runAsync(func() { s.runCampaignSend(background, job) })
 
 	return len(items), nil
 }
@@ -346,8 +349,8 @@ func (s *CourseMailingService) recipientIDMap(ctx context.Context, campaignID uu
 	return byCP, nil
 }
 
-func (s *CourseMailingService) runCampaignSend(job campaignSendJob) {
-	ctx, cancel := context.WithTimeout(context.Background(), campaignSendTimeout)
+func (s *CourseMailingService) runCampaignSend(background context.Context, job campaignSendJob) {
+	ctx, cancel := context.WithTimeout(background, campaignSendTimeout)
 	defer cancel()
 
 	// Students never get CC/BCC, so archive recipients receive exactly one copy.

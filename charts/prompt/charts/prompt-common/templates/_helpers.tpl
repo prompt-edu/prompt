@@ -161,7 +161,9 @@ KEYCLOAK_CLIENT_ID: {{ $g.keycloak.clientId | quote }}
 KEYCLOAK_ID_OF_CLIENT: {{ $g.keycloak.idOfClient | quote }}
 KEYCLOAK_AUTHORIZED_PARTY: {{ $g.keycloak.authorizedParty | quote }}
 SSL_MODE: {{ include "prompt.dbSslMode" (dict "root" .) | quote }}
-SENTRY_ENABLED: {{ $g.appConfig.sentryEnabled | quote }}
+{{- if $g.tracing.enabled }}
+OTEL_EXPORTER_OTLP_ENDPOINT: {{ printf "http://%s-jaeger:4318" .Release.Name | quote }}
+{{- end }}
 MAX_FILE_UPLOAD_SIZE_MB: {{ $g.appConfig.maxFileUploadSizeMb | quote }}
 ALLOWED_FILE_TYPES: {{ $g.appConfig.allowedFileTypes | quote }}
 S3_BUCKET: {{ $g.objectStorage.bucket | quote }}

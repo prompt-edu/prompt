@@ -2,6 +2,7 @@ package providerconfig
 
 import (
 	"errors"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -44,12 +45,11 @@ func deleteProviderConfig(svc *Service) gin.HandlerFunc {
 
 		providerType := c.Param("providerType")
 		if err := svc.DeleteProviderConfig(c.Request.Context(), coursePhaseID, providerType); err != nil {
-			log.WithError(err).Error("delete provider config")
 			if errors.Is(err, ErrValidation) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusNoContent, nil)
@@ -77,8 +77,7 @@ func listProviderConfigs(svc *Service) gin.HandlerFunc {
 
 		configs, err := svc.ListProviderConfigs(c.Request.Context(), coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("list provider configs")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, configs)
@@ -118,8 +117,7 @@ func upsertProviderConfig(svc *Service) gin.HandlerFunc {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			log.WithError(err).Error("upsert provider config")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, resp)

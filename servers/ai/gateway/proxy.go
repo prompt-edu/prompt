@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"github.com/prompt-edu/prompt/servers/ai/calls"
 	log "github.com/sirupsen/logrus"
 )
@@ -78,6 +80,9 @@ func (g *Gateway) forward(c *gin.Context, callID uuid.UUID, logosKey string, req
 		_ = conn.Close()
 	}()
 	proxy.ServeHTTP(c.Writer, c.Request.WithContext(ctx))
+	if exchange.transportErr != nil {
+		tracing.SetRequestError(c, fmt.Errorf("reach the AI provider: %w", exchange.transportErr))
+	}
 }
 
 func unwrap(writer http.ResponseWriter) http.ResponseWriter {

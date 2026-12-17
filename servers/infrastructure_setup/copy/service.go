@@ -4,6 +4,7 @@ package copy
 import (
 	"context"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -11,7 +12,6 @@ import (
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	promptTypes "github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/infrastructure_setup/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 // Service handles phase-level data duplication.
@@ -34,7 +34,7 @@ func NewService(pool *pgxpool.Pool) *Service {
 // only returns the error - writing one here too would put two JSON bodies on the wire.
 func (s *Service) HandlePhaseCopy(c *gin.Context, req promptTypes.PhaseCopyRequest) error {
 	if err := s.CopyPhase(c.Request.Context(), req.SourceCoursePhaseID, req.TargetCoursePhaseID); err != nil {
-		log.WithError(err).Error("copy infrastructure setup phase")
+		tracing.SetRequestError(c, err)
 		return err
 	}
 	return nil

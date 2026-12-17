@@ -89,7 +89,6 @@ func (s *InterviewSlotService) CreateInterviewSlot(ctx context.Context, coursePh
 		Capacity:      req.Capacity,
 	})
 	if err != nil {
-		log.Errorf("Failed to create interview slot: %v", err)
 		return db.InterviewSlot{}, newServiceError(http.StatusInternalServerError, "Failed to create interview slot", err)
 	}
 
@@ -111,7 +110,6 @@ func (s *InterviewSlotService) CreateInterviewSlotsBatch(ctx context.Context, co
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Errorf("Failed to begin interview slot batch transaction: %v", err)
 		return nil, newServiceError(http.StatusInternalServerError, "Failed to create interview slots", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
@@ -127,14 +125,12 @@ func (s *InterviewSlotService) CreateInterviewSlotsBatch(ctx context.Context, co
 			Capacity:      slot.Capacity,
 		})
 		if err != nil {
-			log.Errorf("Failed to create interview slot in batch: %v", err)
 			return nil, newServiceError(http.StatusInternalServerError, "Failed to create interview slots", err)
 		}
 		slots = append(slots, created)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Errorf("Failed to commit interview slot batch: %v", err)
 		return nil, newServiceError(http.StatusInternalServerError, "Failed to create interview slots", err)
 	}
 
@@ -144,7 +140,6 @@ func (s *InterviewSlotService) CreateInterviewSlotsBatch(ctx context.Context, co
 func (s *InterviewSlotService) GetAllInterviewSlots(ctx context.Context, coursePhaseID uuid.UUID, authHeader string) ([]interviewSlotDTO.InterviewSlotResponse, error) {
 	rows, err := s.queries.GetInterviewSlotWithAssignments(ctx, coursePhaseID)
 	if err != nil {
-		log.Errorf("Failed to get interview slots: %v", err)
 		return nil, newServiceError(http.StatusInternalServerError, "Failed to get interview slots", err)
 	}
 
@@ -211,7 +206,6 @@ func (s *InterviewSlotService) GetInterviewSlot(ctx context.Context, coursePhase
 		if errors.Is(err, sql.ErrNoRows) {
 			return interviewSlotDTO.InterviewSlotResponse{}, newServiceError(http.StatusNotFound, "Interview slot not found", err)
 		}
-		log.Errorf("Failed to get interview slot: %v", err)
 		return interviewSlotDTO.InterviewSlotResponse{}, newServiceError(http.StatusInternalServerError, "Failed to get interview slot", err)
 	}
 
@@ -221,7 +215,6 @@ func (s *InterviewSlotService) GetInterviewSlot(ctx context.Context, coursePhase
 
 	assignments, err := s.queries.GetInterviewAssignmentsBySlot(ctx, slotID)
 	if err != nil {
-		log.Errorf("Failed to get assignments for slot %s: %v", slotID, err)
 		return interviewSlotDTO.InterviewSlotResponse{}, newServiceError(http.StatusInternalServerError, "Failed to get assignments", err)
 	}
 
@@ -267,7 +260,6 @@ func (s *InterviewSlotService) UpdateInterviewSlot(ctx context.Context, coursePh
 		if errors.Is(err, sql.ErrNoRows) {
 			return db.InterviewSlot{}, newServiceError(http.StatusNotFound, "Interview slot not found", err)
 		}
-		log.Errorf("Failed to get interview slot: %v", err)
 		return db.InterviewSlot{}, newServiceError(http.StatusInternalServerError, "Failed to get interview slot", err)
 	}
 
@@ -277,7 +269,6 @@ func (s *InterviewSlotService) UpdateInterviewSlot(ctx context.Context, coursePh
 
 	currentAssignedCount, err := s.queries.CountAssignmentsBySlot(ctx, slotID)
 	if err != nil {
-		log.Errorf("Failed to count assignments for slot: %v", err)
 		return db.InterviewSlot{}, newServiceError(http.StatusInternalServerError, "Failed to validate capacity", err)
 	}
 
@@ -297,7 +288,6 @@ func (s *InterviewSlotService) UpdateInterviewSlot(ctx context.Context, coursePh
 		Capacity:  req.Capacity,
 	})
 	if err != nil {
-		log.Errorf("Failed to update interview slot: %v", err)
 		return db.InterviewSlot{}, newServiceError(http.StatusInternalServerError, "Failed to update interview slot", err)
 	}
 
@@ -310,7 +300,6 @@ func (s *InterviewSlotService) DeleteInterviewSlot(ctx context.Context, coursePh
 		if errors.Is(err, sql.ErrNoRows) {
 			return newServiceError(http.StatusNotFound, "Interview slot not found", err)
 		}
-		log.Errorf("Failed to get interview slot: %v", err)
 		return newServiceError(http.StatusInternalServerError, "Failed to get interview slot", err)
 	}
 
@@ -319,7 +308,6 @@ func (s *InterviewSlotService) DeleteInterviewSlot(ctx context.Context, coursePh
 	}
 
 	if err := s.queries.DeleteInterviewSlot(ctx, slotID); err != nil {
-		log.Errorf("Failed to delete interview slot: %v", err)
 		return newServiceError(http.StatusInternalServerError, "Failed to delete interview slot", err)
 	}
 

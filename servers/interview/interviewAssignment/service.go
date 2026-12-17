@@ -14,7 +14,6 @@ import (
 	db "github.com/prompt-edu/prompt/servers/interview/db/sqlc"
 	interviewAssignmentDTO "github.com/prompt-edu/prompt/servers/interview/interviewAssignment/interviewAssignmentDTO"
 	interviewSlotDTO "github.com/prompt-edu/prompt/servers/interview/interviewSlot/interviewSlotDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 type InterviewAssignmentService struct {
@@ -78,7 +77,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignment(ctx context.Conte
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Errorf("Failed to begin transaction: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to process request", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
@@ -90,7 +88,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignment(ctx context.Conte
 		if errors.Is(err, sql.ErrNoRows) {
 			return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusNotFound, "Interview slot not found", err)
 		}
-		log.Errorf("Failed to get interview slot: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to get interview slot", err)
 	}
 
@@ -100,7 +97,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignment(ctx context.Conte
 
 	count, err := qtx.CountAssignmentsBySlot(ctx, req.InterviewSlotID)
 	if err != nil {
-		log.Errorf("Failed to count assignments: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to check slot availability", err)
 	}
 	if count >= int64(slot.Capacity) {
@@ -112,7 +108,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignment(ctx context.Conte
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Errorf("Failed to check existing assignment: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to check existing assignment", err)
 	}
 	if err == nil && existingAssignment.ID != uuid.Nil {
@@ -127,12 +122,10 @@ func (s *InterviewAssignmentService) CreateInterviewAssignment(ctx context.Conte
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusConflict, "You already have an interview slot assigned", err)
 	}
 	if err != nil {
-		log.Errorf("Failed to create interview assignment: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to create interview assignment", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Errorf("Failed to commit transaction: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to create assignment", err)
 	}
 
@@ -151,7 +144,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignmentAdmin(ctx context.
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Errorf("Failed to begin transaction: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to process request", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
@@ -163,7 +155,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignmentAdmin(ctx context.
 		if errors.Is(err, sql.ErrNoRows) {
 			return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusNotFound, "Interview slot not found", err)
 		}
-		log.Errorf("Failed to get interview slot: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to get interview slot", err)
 	}
 
@@ -173,7 +164,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignmentAdmin(ctx context.
 
 	count, err := qtx.CountAssignmentsBySlot(ctx, req.InterviewSlotID)
 	if err != nil {
-		log.Errorf("Failed to count assignments: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to check slot availability", err)
 	}
 	if count >= int64(slot.Capacity) {
@@ -185,7 +175,6 @@ func (s *InterviewAssignmentService) CreateInterviewAssignmentAdmin(ctx context.
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Errorf("Failed to check existing assignment: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to check existing assignment", err)
 	}
 	if err == nil && existingAssignment.ID != uuid.Nil {
@@ -200,12 +189,10 @@ func (s *InterviewAssignmentService) CreateInterviewAssignmentAdmin(ctx context.
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusConflict, "Student already has an interview slot assigned", err)
 	}
 	if err != nil {
-		log.Errorf("Failed to create interview assignment: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to create interview assignment", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Errorf("Failed to commit transaction: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to create assignment", err)
 	}
 
@@ -230,19 +217,16 @@ func (s *InterviewAssignmentService) GetMyInterviewAssignment(ctx context.Contex
 		if errors.Is(err, sql.ErrNoRows) {
 			return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusNotFound, "No interview assignment found", err)
 		}
-		log.Errorf("Failed to get interview assignment: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to get interview assignment", err)
 	}
 
 	slot, err := s.queries.GetInterviewSlot(ctx, assignment.InterviewSlotID)
 	if err != nil {
-		log.Errorf("Failed to get slot details: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to get slot details", err)
 	}
 
 	count, err := s.queries.CountAssignmentsBySlot(ctx, slot.ID)
 	if err != nil {
-		log.Errorf("Failed to count assignments for slot: %v", err)
 		return interviewAssignmentDTO.InterviewAssignmentResponse{}, newServiceError(http.StatusInternalServerError, "Failed to count assignments", err)
 	}
 
@@ -271,7 +255,6 @@ func (s *InterviewAssignmentService) DeleteInterviewAssignment(ctx context.Conte
 		if errors.Is(err, sql.ErrNoRows) {
 			return newServiceError(http.StatusNotFound, "Assignment not found", err)
 		}
-		log.Errorf("Failed to get interview assignment: %v", err)
 		return newServiceError(http.StatusInternalServerError, "Failed to get interview assignment", err)
 	}
 
@@ -280,7 +263,6 @@ func (s *InterviewAssignmentService) DeleteInterviewAssignment(ctx context.Conte
 		if errors.Is(err, sql.ErrNoRows) {
 			return newServiceError(http.StatusNotFound, "Slot not found", err)
 		}
-		log.Errorf("Failed to get interview slot: %v", err)
 		return newServiceError(http.StatusInternalServerError, "Failed to get interview slot", err)
 	}
 
@@ -299,7 +281,6 @@ func (s *InterviewAssignmentService) DeleteInterviewAssignment(ctx context.Conte
 	}
 
 	if err := s.queries.DeleteInterviewAssignment(ctx, assignmentID); err != nil {
-		log.Errorf("Failed to delete interview assignment: %v", err)
 		return newServiceError(http.StatusInternalServerError, "Failed to delete interview assignment", err)
 	}
 

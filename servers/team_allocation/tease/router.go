@@ -14,7 +14,6 @@ import (
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/team_allocation/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/team_allocation/tease/teaseDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 const maxTeaseWorkspaceBodyBytes = 5 << 20
@@ -67,7 +66,6 @@ func (s *TeaseService) getAllCoursePhases(c *gin.Context) {
 func (s *TeaseService) getTeaseStudentsForCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -84,7 +82,6 @@ func (s *TeaseService) getTeaseStudentsForCoursePhase(c *gin.Context) {
 func (s *TeaseService) getTeaseSkillsByCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -101,7 +98,6 @@ func (s *TeaseService) getTeaseSkillsByCoursePhase(c *gin.Context) {
 func (s *TeaseService) getTeaseTeamsByCoursePhase(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -146,7 +142,6 @@ func (s *TeaseService) getAllocations(c *gin.Context) {
 func (s *TeaseService) getTeaseWorkspace(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
 		return
 	}
@@ -178,7 +173,6 @@ func (s *TeaseService) getTeaseWorkspace(c *gin.Context) {
 func (s *TeaseService) putTeaseWorkspace(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
 		return
 	}
@@ -221,7 +215,6 @@ func (s *TeaseService) putTeaseWorkspace(c *gin.Context) {
 func (s *TeaseService) postTeaseSave(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, errors.New("invalid course phase ID"))
 		return
 	}

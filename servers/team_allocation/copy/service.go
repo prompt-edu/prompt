@@ -3,6 +3,7 @@ package copy
 import (
 	"context"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -11,7 +12,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/audit"
 	promptTypes "github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 // auditCopyAction names both the copy route and the event its handler records.
@@ -39,7 +39,12 @@ func (s *CopyService) HandlePhaseCopy(c *gin.Context, req promptTypes.PhaseCopyR
 	}
 	recordCopyAudit(c, req)
 
-	return s.CopyPhase(c.Request.Context(), req.SourceCoursePhaseID, req.TargetCoursePhaseID)
+	err := s.CopyPhase(c.Request.Context(), req.SourceCoursePhaseID, req.TargetCoursePhaseID)
+	if err != nil {
+		// The SDK answers the 500, so the error reaches the request log line from here.
+		tracing.SetRequestError(c, err)
+	}
+	return err
 }
 
 // recordCopyAudit scopes the event to the target phase: the route sits outside :coursePhaseID,
@@ -88,7 +93,6 @@ func (s *CopyService) CopyPhase(ctx context.Context, sourceCoursePhaseID, target
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit phase copy: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil

@@ -3,6 +3,7 @@ package allocation
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -30,8 +31,7 @@ func NewAllocationService(queries db.Queries, conn *pgxpool.Pool) *AllocationSer
 func (s *AllocationService) GetAllAllocations(ctx context.Context, coursePhaseID uuid.UUID) ([]allocationDTO.AllocationWithParticipation, error) {
 	dbAssignments, err := s.queries.GetAssignmentsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("Error fetching assignments from database: ", err)
-		return []allocationDTO.AllocationWithParticipation{}, err
+		return []allocationDTO.AllocationWithParticipation{}, fmt.Errorf("fetching assignments from database: %w", err)
 	}
 	allocations := allocationDTO.GetAllocationsFromDBModels(dbAssignments)
 
@@ -46,8 +46,6 @@ func (s *AllocationService) GetAllocationByCourseParticipationID(ctx context.Con
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			log.Debug("No assignment found for student: ", err)
-		} else {
-			log.Error("Error fetching assignment from database: ", err)
 		}
 		return uuid.Nil, err
 	}

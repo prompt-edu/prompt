@@ -94,13 +94,11 @@ func NewAssignmentService(queries db.Queries, conn *pgxpool.Pool) *AssignmentSer
 func (s *TeamsService) GetAllTeams(ctx context.Context, coursePhaseID uuid.UUID) ([]promptTypes.Team, error) {
 	dbTeams, err := s.queries.GetTeamsWithStudentNames(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
-		return nil, errors.New("could not get the teams from the database")
+		return nil, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	dtos, err := teamDTO.GetTeamWithFullNameDTOsFromDBModels(dbTeams)
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
-		return nil, errors.New("could not get the teams from the database")
+		return nil, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	return dtos, nil
 }
@@ -111,13 +109,11 @@ func (s *TeamsService) GetTeamByID(ctx context.Context, coursePhaseID uuid.UUID,
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
-		return promptTypes.Team{}, errors.New("could not get the teams from the database")
+		return promptTypes.Team{}, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	dto, err := teamDTO.GetTeamWithFullNamesByIdDTOFromDBModel(dbTeam)
 	if err != nil {
-		log.Error("could not get the teams from the database: ", err)
-		return promptTypes.Team{}, errors.New("could not get the teams from the database")
+		return promptTypes.Team{}, fmt.Errorf("could not get the teams from the database: %w", err)
 	}
 	return dto, nil
 }
@@ -157,13 +153,11 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 			return fmt.Errorf("team %q: %w", teamName, ErrDuplicateTeamName)
 		}
 		if err != nil {
-			log.Error("error creating the teams ", err)
-			return errors.New("error creating the teams")
+			return fmt.Errorf("error creating the teams: %w", err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
@@ -173,8 +167,7 @@ func (s *TeamsService) CreateNewTeams(ctx context.Context, teamNames []string, c
 // lock so concurrent requests cannot both pass the counts.
 func checkStudentCreationLimits(ctx context.Context, qtx *db.Queries, coursePhaseID, creatorCourseParticipationID uuid.UUID, newTeams int) error {
 	if err := qtx.LockTeamCreation(ctx, coursePhaseID); err != nil {
-		log.Error("could not lock team creation: ", err)
-		return errors.New("error creating the teams")
+		return fmt.Errorf("could not lock team creation: %w", err)
 	}
 
 	createdByStudent, err := qtx.CountTeamsCreatedByParticipation(ctx, db.CountTeamsCreatedByParticipationParams{
@@ -182,8 +175,7 @@ func checkStudentCreationLimits(ctx context.Context, qtx *db.Queries, coursePhas
 		CreatedByCourseParticipationID: pgtype.UUID{Bytes: creatorCourseParticipationID, Valid: true},
 	})
 	if err != nil {
-		log.Error("could not count the teams created by the student: ", err)
-		return errors.New("error creating the teams")
+		return fmt.Errorf("could not count the teams created by the student: %w", err)
 	}
 	if createdByStudent+int64(newTeams) > MaxTeamsCreatedPerStudent {
 		return fmt.Errorf("a student can create at most %d teams: %w", MaxTeamsCreatedPerStudent, ErrTeamLimitReached)
@@ -191,8 +183,7 @@ func checkStudentCreationLimits(ctx context.Context, qtx *db.Queries, coursePhas
 
 	inPhase, err := qtx.CountTeamsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not count the teams of the phase: ", err)
-		return errors.New("error creating the teams")
+		return fmt.Errorf("could not count the teams of the phase: %w", err)
 	}
 	if inPhase+int64(newTeams) > MaxTeamsPerPhase {
 		return fmt.Errorf("the phase already has the maximum of %d teams: %w", MaxTeamsPerPhase, ErrTeamLimitReached)
@@ -254,8 +245,7 @@ func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uui
 		return fmt.Errorf("team %q: %w", name, ErrDuplicateTeamName)
 	}
 	if err != nil {
-		log.Error("could not update the team: ", err)
-		return errors.New("could not update the team")
+		return fmt.Errorf("could not update the team: %w", err)
 	}
 	return nil
 }
@@ -265,8 +255,7 @@ func (s *TeamsService) UpdateTeam(ctx context.Context, coursePhaseID, teamID uui
 func (s *AssignmentService) AssignTeam(ctx context.Context, coursePhaseID, teamID uuid.UUID, courseParticipationID uuid.UUID, studentFirstName, studentLastName string) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin the team assignment: ", err)
-		return errors.New("could not assign student to team")
+		return fmt.Errorf("could not begin the team assignment: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 	qtx := s.queries.WithTx(tx)
@@ -276,8 +265,7 @@ func (s *AssignmentService) AssignTeam(ctx context.Context, coursePhaseID, teamI
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not lock the team: ", err)
-		return errors.New("could not assign student to team")
+		return fmt.Errorf("could not lock the team: %w", err)
 	}
 	if len(locked) == 0 {
 		return ErrTeamNotFound
@@ -285,8 +273,7 @@ func (s *AssignmentService) AssignTeam(ctx context.Context, coursePhaseID, teamI
 
 	members, err := qtx.CountTeamMembers(ctx, teamID)
 	if err != nil {
-		log.Error("could not count the team members: ", err)
-		return errors.New("could not assign student to team")
+		return fmt.Errorf("could not count the team members: %w", err)
 	}
 	if members >= MaxTeamSize {
 		return ErrTeamFull
@@ -301,12 +288,10 @@ func (s *AssignmentService) AssignTeam(ctx context.Context, coursePhaseID, teamI
 		StudentLastName:       studentLastName,
 	})
 	if err != nil {
-		log.Error("could not assign student to team: ", err)
-		return errors.New("could not assign student to team")
+		return fmt.Errorf("could not assign student to team: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
@@ -320,8 +305,7 @@ func (s *AssignmentService) LeaveTeam(ctx context.Context, coursePhaseID, teamID
 	})
 
 	if err != nil {
-		log.Error("could not leave the team: ", err)
-		return errors.New("could not leave the team")
+		return fmt.Errorf("could not leave the team: %w", err)
 	}
 	return nil
 }
@@ -332,8 +316,7 @@ func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uui
 		CoursePhaseID: coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not delete the team: ", err)
-		return errors.New("could not delete the team")
+		return fmt.Errorf("could not delete the team: %w", err)
 	}
 	return nil
 }
@@ -341,8 +324,7 @@ func (s *TeamsService) DeleteTeam(ctx context.Context, coursePhaseID, teamID uui
 func (s *TeamsService) ValidateTimeframe(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
 	timeframe, err := s.timeframe.GetTimeframe(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get the timeframe: ", err)
-		return false, errors.New("could not get the timeframe")
+		return false, fmt.Errorf("could not get the timeframe: %w", err)
 	}
 
 	if !timeframe.TimeframeSet {
@@ -416,7 +398,6 @@ func (s *TeamsService) ImportTutors(ctx context.Context, coursePhaseID uuid.UUID
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -475,8 +456,7 @@ func (s *TeamsService) CreateManualTutor(ctx context.Context, coursePhaseID uuid
 	})
 
 	if err != nil {
-		log.Error("could not create manual tutor: ", err)
-		return errors.New("could not create manual tutor")
+		return fmt.Errorf("could not create manual tutor: %w", err)
 	}
 	return nil
 }
@@ -488,8 +468,7 @@ func (s *TeamsService) DeleteTutor(ctx context.Context, coursePhaseID, tutorID u
 	})
 
 	if err != nil {
-		log.Error("could not delete tutor: ", err)
-		return errors.New("could not delete tutor")
+		return fmt.Errorf("could not delete tutor: %w", err)
 	}
 	return nil
 }

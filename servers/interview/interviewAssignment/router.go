@@ -2,6 +2,8 @@ package interviewAssignment
 
 import (
 	"errors"
+	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -10,7 +12,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/audit"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	interviewAssignmentDTO "github.com/prompt-edu/prompt/servers/interview/interviewAssignment/interviewAssignmentDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *InterviewAssignmentService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
@@ -22,13 +23,17 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *InterviewAssignmentSe
 }
 
 func writeServiceError(c *gin.Context, err error) {
+	tracing.SetRequestError(c, err)
 	var serviceErr *ServiceError
 	if errors.As(err, &serviceErr) {
+		if serviceErr.Err != nil {
+			// Error() carries only the client message, so the cause is added for the request log line.
+			tracing.SetRequestError(c, fmt.Errorf("%s: %w", serviceErr.Message, serviceErr.Err))
+		}
 		c.JSON(serviceErr.StatusCode, gin.H{"error": serviceErr.Message})
 		return
 	}
 
-	log.Errorf("Unexpected interview assignment service error: %v", err)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 }
 

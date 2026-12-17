@@ -32,7 +32,6 @@ func (s *TeaseService) GetTeaseWorkspace(ctx context.Context, coursePhaseID uuid
 				AllocationsDraft: jsonOrEmpty(nil),
 			}, nil
 		}
-		log.Error("could not get tease workspace: ", err)
 		return teaseDTO.TeaseWorkspace{}, fmt.Errorf("could not get tease workspace: %w", err)
 	}
 
@@ -48,7 +47,6 @@ func (s *TeaseService) UpsertTeaseWorkspace(ctx context.Context, coursePhaseID u
 
 	row, err := s.queries.UpsertTeaseWorkspace(ctxWithTimeout, params)
 	if err != nil {
-		log.Error("could not upsert tease workspace: ", err)
 		return teaseDTO.TeaseWorkspace{}, fmt.Errorf("could not upsert tease workspace: %w", err)
 	}
 
@@ -85,7 +83,6 @@ func (s *TeaseService) SaveTeaseWorkspaceAndAllocations(ctx context.Context, cou
 
 	upsertParams := upsertParamsFromRequest(coursePhaseID, wsReq, updatedBy)
 	if _, err := qtx.UpsertTeaseWorkspace(ctx, upsertParams); err != nil {
-		log.Error("could not upsert tease workspace within save transaction: ", err)
 		return teaseDTO.TeaseWorkspace{}, fmt.Errorf("could not upsert tease workspace: %w", err)
 	}
 
@@ -118,18 +115,15 @@ func (s *TeaseService) SaveTeaseWorkspaceAndAllocations(ctx context.Context, cou
 	}
 
 	if err := qtx.StampTeaseWorkspaceExportedAt(ctx, coursePhaseID); err != nil {
-		log.Error("could not stamp last_exported_at on tease workspace: ", err)
 		return teaseDTO.TeaseWorkspace{}, fmt.Errorf("could not stamp last_exported_at: %w", err)
 	}
 
 	finalRow, err := qtx.GetTeaseWorkspace(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not read back tease workspace after save: ", err)
 		return teaseDTO.TeaseWorkspace{}, fmt.Errorf("could not read back tease workspace: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("tease save transaction commit failed: ", err)
 		return teaseDTO.TeaseWorkspace{}, fmt.Errorf("transaction commit failed: %w", err)
 	}
 

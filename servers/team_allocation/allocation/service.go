@@ -55,8 +55,7 @@ func NewAllocationService(queries db.Queries, conn *pgxpool.Pool) *AllocationSer
 func (s *AllocationService) GetAllAllocations(ctx context.Context, coursePhaseID uuid.UUID) ([]allocationDTO.AllocationWithParticipation, error) {
 	dbAllocations, err := s.queries.GetAllocationsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("Error fetching allocations from database: ", err)
-		return []allocationDTO.AllocationWithParticipation{}, err
+		return []allocationDTO.AllocationWithParticipation{}, fmt.Errorf("fetching allocations from database: %w", err)
 	}
 	allocations := allocationDTO.GetAllocationsFromDBModels(dbAllocations)
 
@@ -69,10 +68,6 @@ func (s *AllocationService) GetAllocationByCourseParticipationID(ctx context.Con
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		// A participant without an allocation is an expected answer, not a failure.
-		if !errors.Is(err, pgx.ErrNoRows) {
-			log.Error("Error fetching allocation from database: ", err)
-		}
 		return uuid.Nil, err
 	}
 
@@ -99,7 +94,6 @@ func (s *AllocationService) UpsertAllocation(ctx context.Context, authHeader str
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvalidTeamForPhase
 		}
-		log.Error("could not verify the team of the course phase: ", err)
 		return fmt.Errorf("could not verify the team of the course phase: %w", err)
 	}
 
@@ -116,7 +110,6 @@ func (s *AllocationService) UpsertAllocation(ctx context.Context, authHeader str
 		if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolationCode {
 			return ErrInvalidTeamForPhase
 		}
-		log.Error("could not store the allocation: ", err)
 		return fmt.Errorf("could not store the allocation: %w", err)
 	}
 	return nil
@@ -129,7 +122,6 @@ func (s *AllocationService) DeleteAllocation(ctx context.Context, coursePhaseID,
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not delete the allocation: ", err)
 		return fmt.Errorf("could not delete the allocation: %w", err)
 	}
 	if rows == 0 {

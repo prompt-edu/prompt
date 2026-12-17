@@ -71,7 +71,7 @@ func teamCreatorID(c *gin.Context) (uuid.UUID, bool) {
 	}
 	courseParticipationID, err := keycloakTokenVerifier.GetUserCourseParticipationID(c)
 	if err != nil || courseParticipationID == uuid.Nil {
-		log.Error("Error getting courseParticipationID from context: ", err)
+		log.Warn("Error getting courseParticipationID from context: ", err)
 		return uuid.Nil, false
 	}
 	return courseParticipationID, true
@@ -103,7 +103,6 @@ func teamErrorStatus(err error) int {
 func (h *teamHandler) getAllTeams(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -147,14 +146,12 @@ func filterTeamsByID(teams []promptTypes.Team, teamIDs []uuid.UUID) []promptType
 func (h *teamHandler) getTeamByID(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -189,7 +186,6 @@ func (h *teamHandler) getTeamByID(c *gin.Context) {
 func (h *teamHandler) createTeams(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -235,7 +231,6 @@ func (h *teamHandler) createTeams(c *gin.Context) {
 func (h *teamHandler) updateTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -246,7 +241,6 @@ func (h *teamHandler) updateTeam(c *gin.Context) {
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -280,7 +274,6 @@ func (h *teamHandler) updateTeam(c *gin.Context) {
 func (h *teamHandler) assignTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -291,28 +284,27 @@ func (h *teamHandler) assignTeam(c *gin.Context) {
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, ok := c.Get("courseParticipationID")
 	if !ok {
-		log.Error("Error getting courseParticipationID from context")
+		log.Warn("Error getting courseParticipationID from context")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "courseParticipationID not found"})
 		return
 	}
 
 	firstName, ok := c.Get("firstName")
 	if !ok {
-		log.Error("Error getting student name from context")
+		log.Warn("Error getting student name from context")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "student name not found"})
 		return
 	}
 
 	lastName, ok := c.Get("lastName")
 	if !ok {
-		log.Error("Error getting student name from context")
+		log.Warn("Error getting student name from context")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "student name not found"})
 		return
 	}
@@ -340,21 +332,19 @@ func (h *teamHandler) assignTeam(c *gin.Context) {
 func (h *teamHandler) leaveTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, ok := c.Get("courseParticipationID")
 	if !ok {
-		log.Error("Error getting courseParticipationID from context")
+		log.Warn("Error getting courseParticipationID from context")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "courseParticipationID not found"})
 		return
 	}
@@ -386,14 +376,12 @@ func (h *teamHandler) leaveTeam(c *gin.Context) {
 func (h *teamHandler) deleteTeam(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -422,14 +410,12 @@ func (h *teamHandler) deleteTeam(c *gin.Context) {
 func (h *teamHandler) importTutors(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	var tutors []teamDTO.Tutor
 	if err := c.BindJSON(&tutors); err != nil {
-		log.Error("Error binding tutors: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -440,7 +426,6 @@ func (h *teamHandler) importTutors(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		log.Error("Error importing tutors: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -465,14 +450,12 @@ func (h *teamHandler) importTutors(c *gin.Context) {
 func (h *teamHandler) createManualTutor(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	teamID, err := uuid.Parse(c.Param("teamID"))
 	if err != nil {
-		log.Error("Error parsing teamID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -483,13 +466,11 @@ func (h *teamHandler) createManualTutor(c *gin.Context) {
 	}
 
 	if err := c.BindJSON(&request); err != nil {
-		log.Error("Error binding request: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if err := h.teamsService.CreateManualTutor(c, coursePhaseID, request.FirstName, request.LastName, teamID); err != nil {
-		log.Error("Error creating manual tutor: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -512,20 +493,17 @@ func (h *teamHandler) createManualTutor(c *gin.Context) {
 func (h *teamHandler) deleteTutor(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	tutorID, err := uuid.Parse(c.Param("tutorID"))
 	if err != nil {
-		log.Error("Error parsing tutorID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if err := h.teamsService.DeleteTutor(c, coursePhaseID, tutorID); err != nil {
-		log.Error("Error deleting tutor: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -547,14 +525,12 @@ func (h *teamHandler) deleteTutor(c *gin.Context) {
 func (h *teamHandler) getTutorAssignments(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	assignments, err := h.teamsService.GetTutorAssignments(c, coursePhaseID)
 	if err != nil {
-		log.Error("Error getting tutor assignments: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -578,7 +554,6 @@ func (h *teamHandler) getTutorAssignments(c *gin.Context) {
 func (h *teamHandler) getMyTutor(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -595,7 +570,6 @@ func (h *teamHandler) getMyTutor(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "the caller is not a tutor in this course phase"})
 			return
 		}
-		log.Error("Error getting the caller's tutor record: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

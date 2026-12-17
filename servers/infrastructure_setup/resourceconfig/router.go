@@ -2,6 +2,9 @@ package resourceconfig
 
 import (
 	"errors"
+	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
+	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"net/http"
 	"strconv"
 
@@ -9,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/prompt-edu/prompt/servers/infrastructure_setup/resourceconfig/resourceconfigDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes mounts resource config endpoints on the given router group.
@@ -41,8 +43,7 @@ func listResourceConfigs(svc *Service) gin.HandlerFunc {
 		}
 		configs, err := svc.ListResourceConfigs(c.Request.Context(), coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("list resource configs")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, configs)
@@ -113,7 +114,7 @@ func getResourceConfig(svc *Service) gin.HandlerFunc {
 				c.JSON(http.StatusNotFound, gin.H{"error": "resource config not found"})
 				return
 			}
-			log.WithError(err).Error("failed to get resource config")
+			tracing.SetRequestError(c, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get resource config"})
 			return
 		}
@@ -211,6 +212,6 @@ func respondWithError(c *gin.Context, action string, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
-	log.WithError(err).Error(action)
+	tracing.SetRequestError(c, fmt.Errorf("%s: %w", action, err))
 	c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 }

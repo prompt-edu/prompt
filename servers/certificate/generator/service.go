@@ -100,13 +100,12 @@ func compileTypst(ctx context.Context, tempDir, templatePath string) ([]byte, er
 		log.WithFields(log.Fields{
 			"error":  err,
 			"output": string(out),
-		}).Error("Typst compilation failed")
+		}).Warn("Typst compilation failed")
 		return nil, &TypstCompilationError{Output: string(out)}
 	}
 
 	pdfData, err := os.ReadFile(outputPath)
 	if err != nil {
-		log.WithError(err).Error("Failed to read generated PDF")
 		return nil, fmt.Errorf("failed to read generated PDF: %w", err)
 	}
 	return pdfData, nil
@@ -116,14 +115,12 @@ func (s *GeneratorService) GenerateCertificate(ctx context.Context, authHeader s
 	// Get template content
 	templateContent, err := s.config.GetTemplateContent(ctx, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get template content")
 		return nil, fmt.Errorf("no template configured: %w", err)
 	}
 
 	// Get course info
 	coursePhase, err := s.courses.GetCoursePhaseWithCourse(ctx, authHeader, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get course info")
 		return nil, fmt.Errorf("failed to get course info: %w", err)
 	}
 
@@ -143,7 +140,6 @@ func (s *GeneratorService) GenerateCertificate(ctx context.Context, authHeader s
 	// Create temp directory for processing
 	tempDir, err := os.MkdirTemp("", "certificate-*")
 	if err != nil {
-		log.WithError(err).Error("Failed to create temp directory")
 		return nil, fmt.Errorf("failed to create temp directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tempDir) }()
@@ -151,7 +147,6 @@ func (s *GeneratorService) GenerateCertificate(ctx context.Context, authHeader s
 	// Write template to temp file
 	templatePath := filepath.Join(tempDir, "template.typ")
 	if err := os.WriteFile(templatePath, []byte(templateContent), 0600); err != nil {
-		log.WithError(err).Error("Failed to write template file")
 		return nil, fmt.Errorf("failed to write template file: %w", err)
 	}
 
@@ -165,7 +160,6 @@ func (s *GeneratorService) GenerateCertificate(ctx context.Context, authHeader s
 
 	// Write data JSON files (data.json + vars.json for template compatibility)
 	if err := writeDataFiles(tempDir, certData); err != nil {
-		log.WithError(err).Error("Failed to write data files")
 		return nil, err
 	}
 
@@ -184,14 +178,12 @@ func (s *GeneratorService) GeneratePreviewCertificate(ctx context.Context, cours
 	// Get template content
 	templateContent, err := s.config.GetTemplateContent(ctx, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get template content")
 		return nil, fmt.Errorf("no template configured: %w", err)
 	}
 
 	// Create temp directory for processing
 	tempDir, err := os.MkdirTemp("", "certificate-preview-*")
 	if err != nil {
-		log.WithError(err).Error("Failed to create temp directory")
 		return nil, fmt.Errorf("failed to create temp directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tempDir) }()
@@ -199,7 +191,6 @@ func (s *GeneratorService) GeneratePreviewCertificate(ctx context.Context, cours
 	// Write template to temp file
 	templatePath := filepath.Join(tempDir, "template.typ")
 	if err := os.WriteFile(templatePath, []byte(templateContent), 0600); err != nil {
-		log.WithError(err).Error("Failed to write template file")
 		return nil, fmt.Errorf("failed to write template file: %w", err)
 	}
 
@@ -213,7 +204,6 @@ func (s *GeneratorService) GeneratePreviewCertificate(ctx context.Context, cours
 
 	// Write data JSON files (data.json + vars.json for template compatibility)
 	if err := writeDataFiles(tempDir, certData); err != nil {
-		log.WithError(err).Error("Failed to write data files")
 		return nil, err
 	}
 

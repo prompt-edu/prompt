@@ -71,14 +71,16 @@ Skip this step if all client `package.json` files on `origin/main` already have 
 1. Create the branch `chore/bump-version-X.Y.Z` from `origin/main`.
 2. Set `"version"` in `clients/package.json` and in every `clients/*/package.json`. Change nothing else; `clients/yarn.lock`
    does not contain these versions. Check the result with `grep '"version"' clients/package.json clients/*/package.json`.
-3. Open the PR with the `open-pr` skill, titled `chore(deployment): bump client versions to X.Y.Z`.
+3. Commit the change. The `open-pr` skill pushes only what is committed.
+4. Open the PR with the `open-pr` skill, titled `chore(deployment): bump client versions to X.Y.Z`.
 
 Wait until the PR is merged. Do not merge it yourself.
 
 ## Step 3 — Collect context
 
 Run the commands from Step 1 again, because other PRs may have been merged in the meantime. If a new commit changes the
-proposed version, tell the user and ask how to continue.
+proposed version, tell the user and ask how to continue. If the user confirms a different version, go back to Step 2 with
+it, so that the client versions match the release, and then repeat this step.
 
 Exclude dependency-only PRs (Renovate / Dependabot) from the main sections — group them separately under **Dependency Updates**.
 Also exclude version bump PRs (e.g. "bump client versions to X.Y.Z") from the main change sections.
@@ -181,5 +183,6 @@ gh release create NEW_TAG \
 - Replace `NEW_TAG` with the confirmed version tag (e.g. `v2.9.0`).
 
 After the command succeeds, confirm the draft release URL to the user. A maintainer reviews the draft and publishes it as
-Latest. Publishing creates the tag on the current `main` and starts the production deployment (`prod.yml`), so tell the user
-to update the notes first if more PRs are merged before that.
+Latest. Publishing creates the tag on the current `main` and starts the production deployment (`prod.yml`), so every PR merged
+before that is part of the release. Tell the user not to publish if PRs were merged after the commits were last listed.
+Repeat Step 3 first, then update the notes of the draft, and its tag and title if the version changed.

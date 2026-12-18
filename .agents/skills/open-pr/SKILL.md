@@ -31,12 +31,12 @@ keep it to one or two commands and use `GH_PAGER=cat` on `gh` calls to avoid pag
      repeat the scope, e.g. `fix(assessment): keep the sticky header from overlapping the table`.
      Scope (optional): one of `core`, `application`, `interview`, `matching`, `team-allocation`,
      `self-team-allocation`, `assessment`, `certificate`, `presentation`, `infrastructure-setup`,
-     `intro-course`, `example`, `ai`, `templating`, `course-phases`, `auth`, `security`, `ui`,
-     `api`, `database`, `module-federation`, `deployment`, `infrastructure`, `e2e`, `seed`,
-     `agents` or `deps`. Pick it from the scope table in `docs/contributor/guide/pull_requests.md`,
-     which says what each one covers. Take the most specific one: a change inside one phase uses
-     that phase's scope. A vulnerability fix uses `security`. Leave the scope out when the change
-     spans several areas or the type says it all (`docs:`, `ci:`).
+     `ai`, `templating`, `security`, `deployment`, `e2e` or `deps`. Pick it from the scope table in
+     `docs/contributor/guide/pull_requests.md`, which says what each one covers. Take the most
+     specific one: a change inside one phase uses that phase's scope. A vulnerability fix uses
+     `security`, but updating a vulnerable dependency uses `deps`. Leave the scope out when the
+     change spans several areas or the type says it all (`docs:`, `ci:`). Module Federation and
+     other shared setup has no scope of its own, so it is a plain `chore:`.
    - **Body** — fill in every section of `.github/pull_request_template.md` from the branch's commits
      and diff. Keep all headings, helper text, and checklist items, except `## Screenshots`,
      which only a PR with screenshots keeps; check the boxes that are true (`[x]`). Use backticks

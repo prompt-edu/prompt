@@ -43,6 +43,7 @@ services:
       # The client's CORE_HOST is the API base written into env.js.
       - CORE_HOST=http://localhost:${PROMPT_PORT_18090:-18090}
       - KEYCLOAK_HOST=http://localhost:${PROMPT_PORT_18081:-18081}
+      - S3_PUBLIC_ENDPOINT=http://localhost:${PROMPT_PORT_18333:-18333}
 
   server-self-team-allocation: *host-phase-server
   server-example: *host-phase-server

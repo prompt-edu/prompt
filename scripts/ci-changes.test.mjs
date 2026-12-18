@@ -97,7 +97,6 @@ describe('select', () => {
       'assessment',
       'ai',
     ])
-    assert.deepEqual(select(['servers/example_server/main.go']).shards, ['core', 'ai', 'example'])
   })
 
   it('reruns the phases that read team data for a team phase change', () => {

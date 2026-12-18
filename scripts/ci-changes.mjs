@@ -48,8 +48,7 @@ export const MODULES = {
     client: 'infrastructure_setup_component',
     shard: 'infrastructure-setup',
   },
-  ai: { server: 'ai', client: 'ai_component', shard: 'ai', dependsOn: ['assessment', 'example'] },
-  example: { server: 'example_server', client: 'example_component', shard: 'example' },
+  ai: { server: 'ai', client: 'ai_component', shard: 'ai', dependsOn: ['assessment'] },
 }
 
 // Keep in sync with the push trigger's paths-ignore in dev.yml.

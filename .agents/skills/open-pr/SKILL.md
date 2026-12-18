@@ -35,8 +35,8 @@ keep it to one or two commands and use `GH_PAGER=cat` on `gh` calls to avoid pag
      `docs/contributor/guide/pull_requests.md`, which says what each one covers. Take the most
      specific one: a change inside one phase uses that phase's scope. A vulnerability fix uses
      `security`, but updating a vulnerable dependency uses `deps`. Leave the scope out when the
-     change spans several areas or the type says it all (`docs:`, `ci:`, `chore:`), except for
-     `chore(deps)`. Module Federation and other shared setup is a `chore:`.
+     change spans several areas or the type says it all (`docs:`, `ci:`). Module Federation and
+     other shared setup has no scope of its own, so it is a plain `chore:`.
    - **Body** — fill in every section of `.github/pull_request_template.md` from the branch's commits
      and diff. Keep all headings, helper text, and checklist items, except `## Screenshots`,
      which only a PR with screenshots keeps; check the boxes that are true (`[x]`). Use backticks

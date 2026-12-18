@@ -148,7 +148,7 @@ For each output DTO stored **outside the core**, the course phase service must e
   }
   ```
 
-The actual resolution is implemented in the Go SDK and does not have to be implemented by each course phase service. 
+The actual resolution is implemented in the Go SDK and does not have to be implemented by each course phase service.
 
 ---
 
@@ -168,3 +168,41 @@ The inter-phase communication schema defines a **contract**, but does not guaran
 * That a service is available at the time of the request
 
 Developers must ensure to handle missing or unreachable data gracefully.
+
+---
+
+## 🏢 Orgs in the Core Database
+
+Orgs live in the core database (migration `0035_org`). Their membership does not: it lives in Keycloak only, see [Role Names and Keycloak Groups](./access-control#role-names-and-keycloak-groups).
+
+### The `org` Table
+
+| **Column**      | **Type**    | **Description**                                                                                              |
+| --------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `id`            | UUID        | Primary key                                                                                                  |
+| `parent_org_id` | UUID, null  | The parent org; `NULL` for a top-level org                                                                   |
+| `name`          | Text        | Display name; can change at any time and need not be unique                                                  |
+| `slug`          | Text        | Immutable, unique identifier that names the org's Keycloak roles and groups                                  |
+| `school`        | Text, null  | Optional metadata                                                                                            |
+| `university`    | Text, null  | Optional metadata                                                                                            |
+| `website`       | Text, null  | Optional metadata; an absolute `http` or `https` URL                                                         |
+| `contact_email` | Text, null  | Optional metadata; a plain address without a display name                                                    |
+| `created_at`    | Timestamp   | Stamped once the org's Keycloak groups and roles exist; tokens issued before it get no rights from the org's roles |
+
+Constraints:
+
+* `fk_parent_org`: `parent_org_id` references `org (id)` with `ON DELETE RESTRICT`, so an org with child orgs cannot be deleted.
+* `check_org_not_own_parent`: an org is not its own parent. Longer cycles are prevented in core, see below.
+* `unique_org_slug` and `check_org_slug_format`: the slug rules of `permissionValidation.ValidateOrgSlug` (2–50 characters, lowercase letters and digits separated by single hyphens, no `cg` segment), enforced a second time by the database.
+
+### `course.org_id`
+
+A nullable foreign key to `org (id)` with `ON DELETE RESTRICT`, so an org with courses cannot be deleted. `NULL` means the course belongs to no org and behaves exactly as courses did before orgs existed. Only `PROMPT_Admin` changes it after the course is created (`PUT /api/courses/:uuid/org`).
+
+Both `parent_org_id` and `course.org_id` are indexed.
+
+### The Recursive Ancestor Query
+
+`GetOrgAncestorIDs` (`servers/core/db/query/org.sql`) walks `parent_org_id` upwards with a recursive CTE and returns the IDs of all of an org's ancestors. `UNION` rather than `UNION ALL` makes it stop even on a cycle.
+
+Today it guards the hierarchy only: `UpdateOrgParent` refuses a new parent whose ancestors include the moved org, and takes the global `LockOrgHierarchy` advisory lock first, so two concurrent moves cannot form a cycle together. It plays no part in permissions, since [nesting grants nothing](./access-control#nesting-grants-nothing). If role inheritance through nesting is ever added, this query is where it is resolved, not Keycloak subgroups. `org/hierarchy_test.go` runs it over a chain 10,000 orgs deep; realistic depth is 3–4 levels.

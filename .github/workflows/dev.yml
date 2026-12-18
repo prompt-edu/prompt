@@ -199,6 +199,8 @@ jobs:
   # `latest` is no fallback: releases push it too, possibly from an older commit.
   deploy-dev:
     needs: [build-clients, build-servers, e2e-tests]
+    # A PR without client or server changes skips that build, which must not skip the deploy.
+    if: ${{ !cancelled() && !failure() && needs.e2e-tests.result == 'success' }}
     uses: ./.github/workflows/deploy-docker.yml
     secrets: inherit
     with:

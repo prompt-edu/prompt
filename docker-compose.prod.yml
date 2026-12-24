@@ -433,7 +433,7 @@ services:
       - prompt-network
 
   db:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db
     restart: unless-stopped
     environment:
@@ -454,7 +454,7 @@ services:
       - prompt-network
 
   db-team-allocation:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-team-allocation
     restart: unless-stopped
     environment:
@@ -475,7 +475,7 @@ services:
       - prompt-network
 
   db-self-team-allocation:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-self-team-allocation
     restart: unless-stopped
     environment:
@@ -496,7 +496,7 @@ services:
       - prompt-network
 
   db-interview:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-interview
     restart: unless-stopped
     environment:
@@ -517,7 +517,7 @@ services:
       - prompt-network
 
   db-assessment:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-assessment
     restart: unless-stopped
     environment:
@@ -538,7 +538,7 @@ services:
       - prompt-network
 
   db-certificate:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-certificate
     restart: unless-stopped
     environment:
@@ -559,7 +559,7 @@ services:
       - prompt-network
 
   db-presentation:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-presentation
     restart: unless-stopped
     environment:
@@ -580,7 +580,7 @@ services:
       - prompt-network
 
   db-infrastructure-setup:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-infrastructure-setup
     restart: unless-stopped
     environment:
@@ -601,7 +601,7 @@ services:
       - prompt-network
 
   db-ai:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db-ai
     restart: unless-stopped
     profiles: [ai]

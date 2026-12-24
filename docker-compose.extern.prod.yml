@@ -69,7 +69,7 @@ services:
       - prompt-network
 
   db:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-db
     restart: unless-stopped
     environment:
@@ -88,7 +88,7 @@ services:
       - prompt-network
 
   keycloak-db:
-    image: "postgres:15.20-alpine"
+    image: "postgres:19.0-alpine"
     container_name: prompt-keycloak-db
     restart: unless-stopped
     environment:

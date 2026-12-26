@@ -12,21 +12,21 @@
     "check-performance": "rspack --mode=production --env NODE_ENV=production --env BUNDLE_SIZE=true"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.1.4",
+    "@dagrejs/dagre": "^3.1.5",
     "@module-federation/runtime-tools": "^2.9.7",
-    "@xyflow/react": "^13.0.3",
+    "@xyflow/react": "^13.1.0",
     "date-fns-tz": "^3.2.0",
     "i18n-iso-countries": "^7.14.0",
-    "papaparse": "^5.7.1",
+    "papaparse": "^5.7.2",
     "react-beautiful-dnd": "^13.1.1",
     "sha256": "^0.2.0"
   },
   "devDependencies": {
     "@rspack/cli": "^2.3.7",
     "@rspack/core": "^2.3.7",
-    "@types/papaparse": "^5.5.2",
+    "@types/papaparse": "^5.5.3",
     "compression-webpack-plugin": "^12.0.0",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "webpack-bundle-analyzer": "^5.4.3"
   },
   "packageManager": "yarn@4.19.0"

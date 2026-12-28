@@ -13,6 +13,7 @@ import { ScoreChip } from './ScoreChip'
 
 export interface PrintReportScore extends CompetencyScore {
   authorName?: string
+  averageScoreNumeric?: number
 }
 
 interface PrintReportProps {

@@ -27,6 +27,7 @@ export const TutorEvaluationReport = ({
     coursePhaseID: results.coursePhaseID,
     competencyID: result.competencyID,
     scoreLevel: mapNumberToScoreLevel(result.averageScoreNumeric),
+    averageScoreNumeric: result.averageScoreNumeric,
   }))
 
   return (

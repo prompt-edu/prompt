@@ -3,7 +3,7 @@ import type { CategoryWithCompetencies } from '../../interfaces/category'
 import type { CompetencyScore } from '../../interfaces/competencyScore'
 
 export function getWeightedScoreLevel(
-  competencyScores: CompetencyScore[],
+  competencyScores: (CompetencyScore & { averageScoreNumeric?: number })[],
   categories: CategoryWithCompetencies[],
 ): number {
   if (!competencyScores?.length || !categories?.length) {
@@ -39,7 +39,11 @@ export function getWeightedScoreLevel(
 
             return (
               competencyScoresInThisCompetency
-                .map((score) => mapScoreLevelToNumber(score.scoreLevel) * competency.weight)
+                .map(
+                  (score) =>
+                    (score.averageScoreNumeric ?? mapScoreLevelToNumber(score.scoreLevel)) *
+                    competency.weight,
+                )
                 .reduce((totalScore, score) => totalScore + score, 0) /
               competencyScoresInThisCompetency.length /
               totalWeightOfCompetenciesWithScore

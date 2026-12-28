@@ -65,3 +65,10 @@ SELECT EXISTS (SELECT 1
                FROM assessment_completion
                WHERE course_participation_id = $1
                  AND course_phase_id = $2);
+
+-- name: ListCompletedAssessmentPhasesForParticipant :many
+SELECT course_phase_id, completed_at
+FROM assessment_completion
+WHERE course_participation_id = $1
+  AND completed = true
+  AND course_phase_id = ANY (sqlc.arg(course_phase_ids)::uuid[]);

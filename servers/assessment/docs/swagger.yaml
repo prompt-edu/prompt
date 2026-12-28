@@ -22,6 +22,17 @@ definitions:
       courseParticipationID:
         type: string
     type: object
+  actionItemDTO.PreviousAssessment:
+    properties:
+      actionItems:
+        items:
+          $ref: '#/definitions/actionItemDTO.ActionItem'
+        type: array
+      completedAt:
+        type: string
+      coursePhaseID:
+        type: string
+    type: object
   actionItemDTO.UpdateActionItemRequest:
     properties:
       action:
@@ -3822,6 +3833,54 @@ paths:
               type: string
             type: object
       summary: List action items for student
+      tags:
+      - action_items
+  /course_phase/{coursePhaseID}/student-assessment/action-item/course-participation/{courseParticipationID}/previous:
+    get:
+      description: Get the action items of the student's finalized assessment in the
+        nearest earlier phase of the course. Answers 204 when there is no earlier
+        finalized assessment.
+      parameters:
+      - description: Course phase ID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Course participation ID
+        in: path
+        name: courseParticipationID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/actionItemDTO.PreviousAssessment'
+        "204":
+          description: No Content
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get action items of the previous assessment
       tags:
       - action_items
   /course_phase/{coursePhaseID}/student-assessment/action-item/my-action-items:

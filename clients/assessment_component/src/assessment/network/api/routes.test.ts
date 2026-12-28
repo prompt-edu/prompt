@@ -288,6 +288,12 @@ const ROUTES: Route[] = [
     url: `${ASSESSMENT_BASE}/student-assessment/action-item/course-participation/${PARTICIPATION}`,
   },
   {
+    name: 'actionItems.previousOfParticipant',
+    run: () => assessmentApi.actionItems.previousOfParticipant(PHASE, PARTICIPATION),
+    method: 'get',
+    url: `${ASSESSMENT_BASE}/student-assessment/action-item/course-participation/${PARTICIPATION}/previous`,
+  },
+  {
     name: 'actionItems.listMine',
     run: () => assessmentApi.actionItems.listMine(PHASE),
     method: 'get',
@@ -563,5 +569,13 @@ describe('assessmentApi routes', () => {
     responseStatus = 204
 
     await expect(assessmentApi.evaluations.myResults(PHASE)).resolves.toBeNull()
+  })
+
+  it('maps a 204 to null when there is no previous assessment', async () => {
+    responseStatus = 204
+
+    await expect(
+      assessmentApi.actionItems.previousOfParticipant(PHASE, PARTICIPATION),
+    ).resolves.toBeNull()
   })
 })

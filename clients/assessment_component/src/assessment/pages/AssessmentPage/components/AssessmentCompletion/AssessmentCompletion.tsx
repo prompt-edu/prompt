@@ -23,6 +23,7 @@ import { useGetCoursePhaseConfig } from '../../../hooks/useGetCoursePhaseConfig'
 import { validateGrade } from '../../../utils/gradeConfig'
 import { ActionItemPanel } from './components/ActionItemPanel'
 import { GradeSuggestion } from './components/GradeSuggestion'
+import { PreviousActionItemsCard } from './components/PreviousActionItemsCard'
 import { useCreateOrUpdateAssessmentCompletion } from './hooks/useCreateOrUpdateAssessmentCompletion'
 import { useDeleteAssessmentCompletion } from './hooks/useDeleteAssessmentCompletion'
 import { useMarkAssessmentAsComplete } from './hooks/useMarkAssessmentAsComplete'
@@ -209,7 +210,10 @@ export const AssessmentCompletion = ({
         )}
 
         {visibleCards.actionItems && (
-          <ActionItemPanel readOnly={readOnly} actionItems={actionItems} />
+          <div className='grid grid-cols-1 gap-4 content-start'>
+            {!readOnly && <PreviousActionItemsCard />}
+            <ActionItemPanel readOnly={readOnly} actionItems={actionItems} />
+          </div>
         )}
       </div>
 

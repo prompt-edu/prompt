@@ -7,6 +7,12 @@ export interface ActionItem {
   author: string
 }
 
+export interface PreviousAssessment {
+  coursePhaseID: string // UUID
+  completedAt: string
+  actionItems: ActionItem[]
+}
+
 export interface CreateActionItemRequest {
   courseParticipationID: string // UUID
   action: string

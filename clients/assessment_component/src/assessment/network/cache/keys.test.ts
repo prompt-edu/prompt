@@ -96,6 +96,11 @@ describe('assessmentKeys', () => {
       PARTICIPATION,
     ])
     expect(assessmentKeys.actionItems.mine(PHASE)).toEqual(['myActionItems', PHASE])
+    expect(assessmentKeys.actionItems.previousOfParticipant(PHASE, PARTICIPATION)).toEqual([
+      'previousActionItems',
+      PHASE,
+      PARTICIPATION,
+    ])
   })
 
   it('builds the student result keys', () => {

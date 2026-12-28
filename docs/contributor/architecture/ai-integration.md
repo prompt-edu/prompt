@@ -72,7 +72,10 @@ stored records are no longer purged, exported or erased.
    call without a retention. Each record keeps the caller and their role, the `iss` claim of the
    token, the requested and served model and the provider's system fingerprint where it reports
    one. Metadata retention is longer than the longest content retention. Nothing goes to core's
-   `audit_log`, and phase servers mark their AI routes with `audit.Skip()`.
+   `audit_log`, and phase servers mark their AI routes with `audit.Skip()`. The request and
+   response are stored as passed through, without encryption at the application level (team
+   decision of 2026-12-01, which removed `AI_ENCRYPTION_KEYS`): what protects them is the access to
+   the AI database, the admin-only audit routes and the per-feature retention.
 7. **Human oversight.** Events API for `shown`, `accepted`, `edited` (edit distance) and
    `rejected`, reported by the user who made the call. Audit reads are admin-only, under the course
    phase routes, and every content read is itself recorded. The admin page per course lives in the
@@ -153,7 +156,7 @@ to `servers/ai/feature/registry.go`.
 | Table | Contents | Retention |
 | --- | --- | --- |
 | `ai_call` | Who (Keycloak `sub` and role, no name), the token's issuer, the calling service, phase, feature, template, requested and served model, system fingerprint, parameters, outcome, status, finish reason, tokens, timings | `AI_AUDIT_METADATA_RETENTION_DAYS` (default 1825) |
-| `ai_call_content` | Request and response as passed through, AES-GCM encrypted with a key version byte and bound to the call id; a cancelled stream keeps its partial response | per feature |
+| `ai_call_content` | Request and response as passed through, in plain form; a cancelled stream keeps its partial response | per feature |
 | `ai_call_subject` | The course participations named in `X-Prompt-Subjects` | per feature |
 | `ai_call_content_restriction` | Content kept but restricted after an erasure request | per feature |
 | `ai_call_event` | `shown`, `accepted`, `edited`, `rejected`, `content_viewed` | metadata retention |
@@ -186,10 +189,9 @@ privacy request reports the AI part as failed.
 | `AI_ENABLED` | The switch. The Makefile and the deployment derive `COMPOSE_PROFILES=ai` from it |
 | `AI_PROVIDER_BASE_URL` | OpenAI-compatible base URL of Logos, including `/v1` |
 | `AI_ALLOWED_MODELS` | Comma-separated models Logos hosts locally |
-| `AI_ENCRYPTION_KEYS` | Keys for the stored content as `1:<key>,2:<key>`, each `openssl rand -base64 32`. New content uses the highest version |
 | `AI_AUDIT_METADATA_RETENTION_DAYS` | Call metadata retention in days |
 | `AI_SERVICE_KEYS` | Phase services allowed to call the model, `service1:key1,service2:key2` like `AUDIT_INGEST_KEYS` |
-| `ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS` | Keys the assessment server seals the Logos keys of its phases with, in the format of `AI_ENCRYPTION_KEYS`. Required with `AI_ENABLED=true`, which also adds the key routes and the settings card |
+| `ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS` | Keys the assessment server seals the Logos keys of its phases with, as `1:<key>,2:<key>`, each `openssl rand -base64 32`. New keys are sealed with the highest version. Required with `AI_ENABLED=true`, which also adds the key routes and the settings card |
 | `AI_HOST` | Where the core client and the AI client reach the AI server; the core host in production |
 | `DB_HOST_AI`, `DB_PORT_AI` | The service's own database (local default port 5442) |
 
@@ -197,11 +199,6 @@ Provision `AI_SERVICE_KEYS` like the audit ingest keys: one key per calling serv
 with `openssl rand -hex 32` and never the same as that service's audit ingest key. The service name
 is the slug its features start with (`assessment`), so a key only reaches its own phase type. To
 rotate a key, list the new one next to the old one, switch the service over, then drop the old one.
-
-To rotate the content key, add a new version to `AI_ENCRYPTION_KEYS` (for example `1:<old>,2:<new>`)
-and redeploy. Every ciphertext starts with its key version, so new content is sealed with version 2
-and older rows still open with version 1. Keep a version listed until the retention purge has
-removed every row sealed with it; content whose version is missing shows as unavailable.
 
 In production Traefik routes `/ai/api` to the AI server with the API rate limit and without the
 compress middleware, which would buffer streamed completions, and `/ai` to the AI client. Locally,

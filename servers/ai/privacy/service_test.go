@@ -14,7 +14,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/ai/calls"
 	"github.com/prompt-edu/prompt/servers/ai/calls/callDTO"
 	db "github.com/prompt-edu/prompt/servers/ai/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/ai/encryption"
 	"github.com/prompt-edu/prompt/servers/ai/feature"
 	"github.com/prompt-edu/prompt/servers/ai/privacy/privacyDTO"
 	"github.com/stretchr/testify/suite"
@@ -37,14 +36,11 @@ type PrivacySuite struct {
 
 func (s *PrivacySuite) SetupTest() {
 	s.ctx = context.Background()
-	s.T().Setenv("AI_ENCRYPTION_KEYS", "1:ZTJlLWFpLXRlc3Qta2V5LW5vdC1hLXJlYWwtc2VjcmU=")
 	testDB, cleanup, err := sdkTestUtils.SetupTestDBWithMigrations(s.ctx, "../db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
 	s.Require().NoError(err)
 	s.db, s.cleanup = testDB, cleanup
-	box, err := encryption.New()
-	s.Require().NoError(err)
-	s.calls = calls.NewService(testDB.Queries, testDB.Conn, "logos.test", "test", box)
-	s.service = NewService(testDB.Queries, testDB.Conn, box)
+	s.calls = calls.NewService(testDB.Queries, testDB.Conn, "logos.test", "test")
+	s.service = NewService(testDB.Queries, testDB.Conn)
 	s.service.policyOf = func(name string) feature.Policy {
 		if name == lowRiskFeature {
 			return feature.Policy{ContentRetentionDays: 30}
@@ -144,18 +140,4 @@ func (s *PrivacySuite) TestErasureRestrictsHighRiskAndDeletesTheRest() {
 	s.Require().NoError(s.service.Delete(s.ginContext(), keycloakTokenVerifier.SubjectIdentifiers{
 		UserID: uuid.New(), CourseParticipationIDs: []uuid.UUID{s.student},
 	}), "erasure is idempotent")
-}
-
-func (s *PrivacySuite) TestUndecryptableContentDoesNotBlockTheExport() {
-	s.completedCall("assessment.action_item_suggestions", s.student)
-	s.T().Setenv("AI_ENCRYPTION_KEYS", "2:cm90YXRlZC1haS10ZXN0LWtleS1ub3QtYS1zZWNyZXQ=")
-	box, err := encryption.New()
-	s.Require().NoError(err)
-	s.service.box = box
-
-	exported, err := s.service.exportCalls(s.ctx, "", []uuid.UUID{s.student})
-	s.Require().NoError(err)
-	s.Require().Len(exported, 1)
-	s.Equal(callDTO.ContentUnavailable, exported[0].ContentState)
-	s.Nil(exported[0].Request)
 }

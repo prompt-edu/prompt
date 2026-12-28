@@ -13,21 +13,18 @@ import (
 	"github.com/prompt-edu/prompt/servers/ai/calls"
 	"github.com/prompt-edu/prompt/servers/ai/calls/callDTO"
 	db "github.com/prompt-edu/prompt/servers/ai/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/ai/encryption"
 	"github.com/prompt-edu/prompt/servers/ai/feature"
 	"github.com/prompt-edu/prompt/servers/ai/privacy/privacyDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 type Service struct {
 	queries  *db.Queries
 	conn     *pgxpool.Pool
 	policyOf func(string) feature.Policy
-	box      *encryption.Box
 }
 
-func NewService(queries *db.Queries, conn *pgxpool.Pool, box *encryption.Box) *Service {
-	return &Service{queries: queries, conn: conn, policyOf: feature.PolicyOf, box: box}
+func NewService(queries *db.Queries, conn *pgxpool.Pool) *Service {
+	return &Service{queries: queries, conn: conn, policyOf: feature.PolicyOf}
 }
 
 func (s *Service) Export(c *gin.Context, export *sdkUtils.Export, subject keycloakTokenVerifier.SubjectIdentifiers) error {
@@ -103,30 +100,12 @@ func (s *Service) exportedCallOf(row db.ListPrivacyCallsRow) privacyDTO.Exported
 	case row.Request != nil && (!row.IsSubject || row.HasOtherSubjects):
 		call.ContentState = privacyDTO.ContentWithheld
 	case row.Request != nil:
-		request, choices, err := s.decrypt(row)
-		if err != nil {
-			// One undecryptable row must not block the person's whole export.
-			log.WithError(err).WithField("callID", row.ID).Error("Could not decrypt AI call content for the privacy export")
-			break
+		call.ContentState, call.Request = callDTO.ContentAvailable, row.Request
+		if row.Response != nil {
+			call.Choices = calls.Summarize(row.Response, row.Streamed).Choices
 		}
-		call.ContentState, call.Request, call.Choices = callDTO.ContentAvailable, request, choices
 	}
 	return call
-}
-
-func (s *Service) decrypt(row db.ListPrivacyCallsRow) ([]byte, []callDTO.Choice, error) {
-	request, err := s.box.Decrypt(row.ID, encryption.Request, row.Request)
-	if err != nil {
-		return nil, nil, fmt.Errorf("decrypt request: %w", err)
-	}
-	if row.Response == nil {
-		return request, nil, nil
-	}
-	response, err := s.box.Decrypt(row.ID, encryption.Response, row.Response)
-	if err != nil {
-		return nil, nil, fmt.Errorf("decrypt response: %w", err)
-	}
-	return request, calls.Summarize(response, row.Streamed).Choices, nil
 }
 
 // High-risk content is restricted until its retention ends (GDPR Art. 17(3)(b)), the rest deleted.

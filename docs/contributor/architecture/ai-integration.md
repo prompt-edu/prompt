@@ -125,7 +125,7 @@ The gateway forwards the body unchanged, except that the `model` must be in `AI_
 `user` is removed so no identifier reaches the provider, and streams always end with a usage
 chunk. Only the phase's key goes to the provider, never the caller's token or the `X-Prompt-*`
 headers. A call without a service key answers `401` and is not recorded. A call without a Logos key,
-without a registered feature of the phase's type and the calling service, or with a feature, template or template version
+without a registered feature of the phase's type and the calling service, with a subject outside the course phase, or with a feature, template or template version
 that is not a label of letters, digits, `.`, `_` and `-` of at most 128 characters answers `400`
 and is recorded as denied, without the refused label. If the call cannot be recorded, the
 answer is `503` and the provider is never called. Requests over 4 MiB are refused (2 MiB on every
@@ -137,8 +137,12 @@ accepted, edited or rejected, and reports it with the staff member's token. A to
 write oversight evidence, and an event is only accepted with the key of the service that made the
 call, so another phase's key gets the same `404` as another phase's id.
 
-`X-Prompt-Subjects` takes at most 100 course participation ids. They are recorded as given, so the
-calling service is responsible for naming the right students.
+`X-Prompt-Subjects` takes at most 100 course participation ids, each a participation of the course
+phase in the URL. The AI server asks core for the phase's participations, keeps them per phase and
+asks again when a subject is unknown, so a student who joined later is accepted. A call that names
+anyone else answers `400` and is recorded as denied with `invalid_subjects`, attached to nobody:
+the subjects decide who receives a call's content in a privacy export and which calls an erasure
+touches.
 
 A feature is named `<phase type slug>.<feature>`, for example `assessment.action_item_suggestions`.
 The slug is the phase type name in kebab case. A new feature, or a different retention, is a change

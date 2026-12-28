@@ -155,6 +155,13 @@ func (s *AIServerSuite) newPhase(phaseType string) string {
 	return coursePhaseID
 }
 
+// newParticipation adds a course participation to the phase in the fake core.
+func (s *AIServerSuite) newParticipation(coursePhaseID string) string {
+	participationID := uuid.NewString()
+	s.identity.Participations[coursePhaseID] = append(s.identity.Participations[coursePhaseID], participationID)
+	return participationID
+}
+
 func serviceHeaders() map[string]string {
 	return map[string]string{ai.ServiceHeader: testService, ai.ServiceTokenHeader: testServiceKey}
 }
@@ -274,6 +281,37 @@ func (s *AIServerSuite) TestProviderKeyIsForwardedButNeverStored() {
 	s.NotContains(stored, testLogosKey, "the AI server keeps no key")
 }
 
+func (s *AIServerSuite) TestSubjectOutsideThePhaseIsDenied() {
+	coursePhaseID := s.newPhase("Assessment")
+	participant := s.newParticipation(coursePhaseID)
+	outsider := s.newParticipation(s.newPhase("Assessment"))
+
+	response, body := s.chat(coursePhaseID, s.lecturer(coursePhaseID), completion(testutils.TestModel, summaryPrompt, false),
+		map[string]string{ai.SubjectsHeader: participant + "," + outsider})
+
+	s.Equal(http.StatusBadRequest, response.StatusCode, string(body))
+	row := s.call(response.Header.Get(ai.CallIDHeader))
+	s.Equal(calls.OutcomeDenied, row.Outcome)
+	s.Equal("invalid_subjects", *row.ErrorCode)
+	s.Zero(row.Subjects, "a denied call is attached to nobody")
+	s.Empty(s.providerRequests(), "the call never reaches the provider")
+}
+
+func (s *AIServerSuite) TestSubjectWhoJoinedAfterTheFirstCallIsAccepted() {
+	coursePhaseID := s.newPhase("Assessment")
+	first := s.newParticipation(coursePhaseID)
+	response, body := s.chat(coursePhaseID, s.lecturer(coursePhaseID), completion(testutils.TestModel, summaryPrompt, false),
+		map[string]string{ai.SubjectsHeader: first})
+	s.Require().Equal(http.StatusOK, response.StatusCode, string(body))
+
+	late := s.newParticipation(coursePhaseID)
+	response, body = s.chat(coursePhaseID, s.lecturer(coursePhaseID), completion(testutils.TestModel, summaryPrompt, false),
+		map[string]string{ai.SubjectsHeader: late})
+
+	s.Equal(http.StatusOK, response.StatusCode, string(body))
+	s.Equal(1, s.call(response.Header.Get(ai.CallIDHeader)).Subjects)
+}
+
 func (s *AIServerSuite) TestInferenceNeedsAServiceKey() {
 	coursePhaseID := s.newPhase("Assessment")
 	chat := completion(testutils.TestModel, summaryPrompt, false)
@@ -334,7 +372,7 @@ func (s *AIServerSuite) TestCallWithoutProviderKeyIsDenied() {
 
 func (s *AIServerSuite) TestNonStreamedCompletionIsRecorded() {
 	coursePhaseID := s.newPhase("Assessment")
-	subject := uuid.NewString()
+	subject := s.newParticipation(coursePhaseID)
 
 	response, body := s.chat(coursePhaseID, s.lecturer(coursePhaseID),
 		completion(testutils.TestModel, summaryPrompt, false), map[string]string{
@@ -609,7 +647,7 @@ func (s *AIServerSuite) TestAuditReadsAndEvents() {
 func (s *AIServerSuite) TestAuditTablesAreAppendOnly() {
 	coursePhaseID := s.newPhase("Assessment")
 	response, _ := s.chat(coursePhaseID, s.lecturer(coursePhaseID), completion(testutils.TestModel, summaryPrompt, false),
-		map[string]string{"X-Prompt-Subjects": uuid.NewString()})
+		map[string]string{"X-Prompt-Subjects": s.newParticipation(coursePhaseID)})
 	callID := response.Header.Get(ai.CallIDHeader)
 	eventResponse, _ := s.send(http.MethodPost, phasePath(coursePhaseID)+"/calls/"+callID+"/events", s.lecturer(coursePhaseID),
 		map[string]any{"type": "shown"}, serviceHeaders())

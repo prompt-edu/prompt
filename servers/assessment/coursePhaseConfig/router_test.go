@@ -14,7 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
@@ -192,18 +192,23 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigReportsTh
 	suite.False(getConfig().AIAvailable, "an unhealthy AI server")
 
 	serverHealthy = true
-	editorRouter := gin.New()
-	RegisterRoutes(editorRouter.Group("/api/course_phase/:coursePhaseID"), suite.coursePhaseConfigService, func(...string) gin.HandlerFunc {
-		return sdkTestUtils.MockAuthMiddleware([]string{promptSDK.CourseEditor})
-	})
-	req, _ := http.NewRequest("GET", fmt.Sprintf("/api/course_phase/%s/config", coursePhaseID), nil)
-	resp := httptest.NewRecorder()
-	editorRouter.ServeHTTP(resp, req)
-	suite.Require().Equal(http.StatusOK, resp.Code, resp.Body.String())
-	var editorConfig coursePhaseConfigDTO.CoursePhaseConfig
-	suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &editorConfig))
-	suite.False(editorConfig.AIAvailable, "tutors cannot request suggestions yet (#2510)")
+	configAs := func(tokenUser keycloakTokenVerifier.TokenUser) coursePhaseConfigDTO.CoursePhaseConfig {
+		router := gin.New()
+		RegisterRoutes(router.Group("/api/course_phase/:coursePhaseID"), suite.coursePhaseConfigService, func(...string) gin.HandlerFunc {
+			return func(c *gin.Context) { keycloakTokenVerifier.SetTokenUser(c, tokenUser) }
+		})
+		req, _ := http.NewRequest("GET", fmt.Sprintf("/api/course_phase/%s/config", coursePhaseID), nil)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		suite.Require().Equal(http.StatusOK, resp.Code, resp.Body.String())
+		var config coursePhaseConfigDTO.CoursePhaseConfig
+		suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &config))
+		return config
+	}
+	editorConfig := configAs(keycloakTokenVerifier.TokenUser{IsEditor: true})
+	suite.True(editorConfig.AIAvailable, "tutors request suggestions for their own teams")
 	suite.True(editorConfig.AIProviderKeyConfigured)
+	suite.False(configAs(keycloakTokenVerifier.TokenUser{IsStudentOfCourse: true}).AIAvailable, "students get no AI feature")
 
 	suite.T().Setenv("AI_ENABLED", "false")
 	suite.False(getConfig().AIAvailable, "AI switched off")

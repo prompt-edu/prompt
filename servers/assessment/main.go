@@ -132,11 +132,16 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 		}
 		aiProviderKey.RegisterRoutes(coursePhaseApi, aiProviderKey.NewAIProviderKeyService(*query, box), promptSDK.AuthenticationMiddleware)
 
-		// Without a client (no SERVER_AI_HOST, AI_SERVICE_KEY or ASSESSMENT_AI_MODEL) the phase can
-		// still store its key, but reports AI as unavailable and offers no AI feature.
+		// Without a client (no SERVER_AI_HOST, AI_SERVICE_KEY or ASSESSMENT_AI_MODEL) or without the
+		// key the redaction needs, the phase can still store its key, but reports AI as unavailable
+		// and offers no AI feature.
 		if gateway := aiGateway.NewFromEnv(*query, box); gateway != nil {
-			coursePhaseConfigService.SetAIAvailability(gateway.Available)
-			actionItemSuggestion.RegisterRoutes(coursePhaseApi, actionItemSuggestion.NewActionItemSuggestionService(*query, gateway, actionItemSuggestion.FetchPeople), promptSDK.AuthenticationMiddleware)
+			if directoryKey := promptSDK.GetEnv("REDACTION_DIRECTORY_KEY", ""); directoryKey == "" {
+				log.Warn("ai: AI_ENABLED is true, but REDACTION_DIRECTORY_KEY is not set, so the assessment server has no AI")
+			} else {
+				coursePhaseConfigService.SetAIAvailability(gateway.Available)
+				actionItemSuggestion.RegisterRoutes(coursePhaseApi, actionItemSuggestion.NewActionItemSuggestionService(*query, gateway, actionItemSuggestion.NewPeopleFetcher(directoryKey)), promptSDK.AuthenticationMiddleware)
+			}
 		}
 	}
 

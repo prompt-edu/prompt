@@ -1,12 +1,20 @@
 import { apiContextFor, expect, test } from '../../src/fixtures/api'
-import { ASSESSMENT_FIXTURE_PHASES } from '../../src/data/constants'
-import { AIMOCK_URL, ASSESSMENT_API, BASE_URL } from '../../src/env'
+import { ASSESSMENT_FIXTURE_PHASES, TEAM_ALLOCATION_TUTOR_SCOPE } from '../../src/data/constants'
+import {
+  AIMOCK_URL,
+  ASSESSMENT_API,
+  BASE_URL,
+  CORE_API_URL,
+  TEAM_ALLOCATION_API,
+} from '../../src/env'
 import { aiUrl } from './helpers'
 
 const PHASE = ASSESSMENT_FIXTURE_PHASES.aiSuggestions
 // Seeded in seed/assessment.sql: Stan's assessment is complete, Selma's is not.
 const STAN = 'a0000001-0000-0000-0000-000000000001'
 const SELMA = 'ca000008-0000-4000-8000-000000000008'
+// Test Test is in Team Hamilton of TEAM_ALLOCATION_TUTOR_SCOPE, which course-editor does not lead.
+const OTHER_TEAM_STUDENT = 'a0000004-0000-0000-0000-000000000004'
 const SELF_ITEM = '6a00001c-0000-0000-0000-000000000002'
 const PEER_ITEM = '6a00001c-0000-0000-0000-000000000001'
 // Matches the fixture in e2e/fixtures/aimock/chat-completions.json.
@@ -128,19 +136,35 @@ test.describe('AI action item suggestions', () => {
     expect(await res.text()).toContain('once the assessment is complete')
   })
 
-  // Tutors cannot get a complete redaction directory yet (#2510): the config hides the action and
-  // the route refuses them before anything reaches the AI server.
-  test('is not offered to tutors yet', async ({ apiAs }) => {
+  // course-editor leads Stan's team in TEAM_ALLOCATION_TUTOR_SCOPE. The assessment server builds
+  // the redaction directory for them with its service key, since their own token cannot read it.
+  test('offers a tutor suggestions for the students of their own teams', async ({ apiAs }) => {
     const editor = await apiAs('course-editor')
 
     const config = await (await editor.get(assessmentUrl('config'))).json()
-    expect(config).toMatchObject({ aiProviderKeyConfigured: true, aiAvailable: false })
+    expect(config).toMatchObject({ aiProviderKeyConfigured: true, aiAvailable: true })
 
     const res = await editor.post(suggestionUrl(STAN))
-    expect(res.status()).toBe(403)
-    expect(await res.json()).toEqual({
-      error: 'action item suggestions are not available to tutors yet',
-    })
+    expect(res.status()).toBe(200)
+    expect(streamedText(await res.text())).toContain('[F1]')
+
+    const outsider = await editor.post(suggestionUrl(OTHER_TEAM_STUDENT))
+    expect(outsider.status()).toBe(403)
+    expect(await outsider.json()).toEqual({ error: 'access restricted to assigned team' })
+  })
+
+  test('keeps the redaction directory routes to the assessment server', async ({ apiAs }) => {
+    for (const role of ['course-editor', 'course-lecturer'] as const) {
+      const api = await apiAs(role)
+      for (const url of [
+        `${CORE_API_URL}/api/course_phases/${PHASE}/redaction-directory`,
+        `${BASE_URL}${TEAM_ALLOCATION_API}/course_phase/${TEAM_ALLOCATION_TUTOR_SCOPE.phaseId}/team/redaction-directory`,
+      ]) {
+        const res = await api.get(url)
+        expect(res.status(), `${role} ${url}`).toBe(401)
+        expect(await res.text()).not.toContain('co69edt')
+      }
+    }
   })
 
   test('is not offered to students', async ({ apiAs }) => {

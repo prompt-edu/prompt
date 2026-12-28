@@ -3925,6 +3925,58 @@ paths:
       summary: Get students of a course phase
       tags:
       - course_phase_participation
+  /course_phases/{uuid}/redaction-directory:
+    get:
+      description: 'Server to server only: the lecturers and editors of the phase''s
+        course with names, emails and logins, so a phase service can redact text before
+        it reaches a model. Needs a service key from REDACTION_DIRECTORY_KEYS on top
+        of the caller''s token.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Calling service
+        in: header
+        name: X-Prompt-Service
+        required: true
+        type: string
+      - description: Service key
+        in: header
+        name: X-Prompt-Service-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/keycloakRealmDTO.CourseStaff'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+      summary: Get the course staff of a course phase for redaction
+      tags:
+      - keycloak
   /course_phases/course/{courseID}:
     post:
       consumes:

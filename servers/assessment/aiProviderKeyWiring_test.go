@@ -71,22 +71,30 @@ func TestAuditMiddlewareDescribesTheAIProviderKeyRoutes(t *testing.T) {
 	}
 }
 
-// The suggestion routes need the whole AI client configuration; without it the phase can still
-// store its key but offers no AI feature.
-func TestActionItemSuggestionRoutesNeedTheAIClient(t *testing.T) {
+// The suggestion routes need the whole AI client configuration and the key of the redaction
+// directory; without them the phase can still store its key but offers no AI feature.
+func TestActionItemSuggestionRoutesNeedTheAIClientAndTheDirectoryKey(t *testing.T) {
 	t.Setenv("AI_ENABLED", "true")
 	t.Setenv("ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS", testProviderKeyEncryption)
 	t.Setenv("SERVER_AI_HOST", "http://server-ai:8080")
 	t.Setenv("AI_SERVICE_KEY", "assessment-service-key")
 	route := auditCoursePhaseRoute + "/ai/action-item-suggestions" + auditParticipationSegment
 
-	for name, status := range map[string]int{"": http.StatusNotFound, "test-model": http.StatusUnauthorized} {
-		t.Setenv("ASSESSMENT_AI_MODEL", name)
+	for name, test := range map[string]struct {
+		model, directoryKey string
+		status              int
+	}{
+		"no model":         {"", "assessment-directory-key", http.StatusNotFound},
+		"no directory key": {"test-model", "", http.StatusNotFound},
+		"complete":         {"test-model", "assessment-directory-key", http.StatusUnauthorized},
+	} {
+		t.Setenv("ASSESSMENT_AI_MODEL", test.model)
+		t.Setenv("REDACTION_DIRECTORY_KEY", test.directoryKey)
 		router, _, _ := newServiceRouter(t, &recordingSink{})
 
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, route, nil))
-		require.Equal(t, status, resp.Code, "model %q", name)
+		require.Equal(t, test.status, resp.Code, name)
 	}
 }
 
@@ -97,6 +105,7 @@ func TestAuditMiddlewareSkipsTheAIFeatureRoutes(t *testing.T) {
 	t.Setenv("SERVER_AI_HOST", "http://server-ai:8080")
 	t.Setenv("AI_SERVICE_KEY", "assessment-service-key")
 	t.Setenv("ASSESSMENT_AI_MODEL", "test-model")
+	t.Setenv("REDACTION_DIRECTORY_KEY", "assessment-directory-key")
 	sink := &recordingSink{}
 	router, _, _ := newServiceRouter(t, sink)
 

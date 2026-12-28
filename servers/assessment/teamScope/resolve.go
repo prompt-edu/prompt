@@ -147,11 +147,15 @@ func ResolveOwnTutorID(authHeader string, coursePhaseID uuid.UUID) (tutorID uuid
 // getAsCaller forwards the caller's own token, so the other phase applies the caller's
 // permissions. The body is only read for a 200.
 func getAsCaller(targetURL, authHeader string) (int, []byte, error) {
+	return getWithHeader(targetURL, http.Header{"Authorization": {authHeader}})
+}
+
+func getWithHeader(targetURL string, header http.Header) (int, []byte, error) {
 	req, err := http.NewRequest(http.MethodGet, targetURL, nil)
 	if err != nil {
 		return 0, nil, err
 	}
-	req.Header.Set("Authorization", authHeader)
+	req.Header = header
 
 	resp, err := httpClient.Do(req)
 	if err != nil {

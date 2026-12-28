@@ -32,7 +32,12 @@ const (
 func (suite *TeamRouterTestSuite) routerAs(tokenUser keycloakTokenVerifier.TokenUser) *gin.Engine {
 	router := gin.Default()
 	api := router.Group("/api/course_phase/:coursePhaseID")
-	RegisterRoutes(api, suite.teamsService, suite.assignmentService, func(allowedRoles ...string) gin.HandlerFunc {
+	RegisterRoutes(api, suite.teamsService, suite.assignmentService, roleAuth(tokenUser))
+	return router
+}
+
+func roleAuth(tokenUser keycloakTokenVerifier.TokenUser) func(allowedRoles ...string) gin.HandlerFunc {
+	return func(allowedRoles ...string) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			admits := func(role string, held bool) bool { return held && slices.Contains(allowedRoles, role) }
 			if !admits(promptSDK.CourseLecturer, tokenUser.IsLecturer) &&
@@ -44,8 +49,7 @@ func (suite *TeamRouterTestSuite) routerAs(tokenUser keycloakTokenVerifier.Token
 			keycloakTokenVerifier.SetTokenUser(c, tokenUser)
 			c.Next()
 		}
-	})
-	return router
+	}
 }
 
 func tutor(login string) keycloakTokenVerifier.TokenUser {

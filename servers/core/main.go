@@ -10,6 +10,7 @@ import (
 	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prompt-edu/prompt-sdk/serviceAuth"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/ai"
 	"github.com/prompt-edu/prompt/servers/core/announcement"
@@ -242,6 +243,7 @@ func main() {
 	courseCopyService := copy.NewCourseCopyService(*query, conn, coursePhaseService, keycloakRealmService.CreateCourseGroupsAndRoles, keycloakRealmService.DeleteCourseGroupsAndRolesByName)
 	copy.RegisterRoutes(api, courseCopyService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePermission)
 	coursePhase.RegisterRoutes(api, coursePhaseService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePhasePermission, validationService.CheckCoursePermission)
+	keycloakRealmManager.RegisterRedactionDirectoryRoute(api, keycloakRealmService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePhasePermission, serviceAuth.ParseKeys(sdkUtils.GetEnv("REDACTION_DIRECTORY_KEYS", "")))
 	courseParticipation.RegisterRoutes(api, courseParticipationService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePermission)
 	coursePhaseParticipation.RegisterRoutes(api, coursePhaseParticipationService, tokenVerifier.KeycloakMiddleware, validationService.CheckCoursePhasePermission)
 

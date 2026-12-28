@@ -23,18 +23,23 @@ type staffMember struct {
 	UniversityLogin string `json:"universityLogin"`
 }
 
-// FetchPeople is the PeopleFetcher main wires. It loads the complete redaction directory with the
-// caller's own token: the participants of the phase and of the phase providing its teams, every
-// team member and tutor with the tutors' logins, and the course's lecturers and editors. The
-// tutors and staff routes answer lecturers and admins only, which is why the suggestions refuse
-// tutors (#2510). Any source that does not answer fails the whole directory.
-func FetchPeople(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]Person, error) {
+// NewPeopleFetcher returns the PeopleFetcher main wires. It loads the complete redaction directory
+// with the caller's own token: the participants of the phase and of the phase providing its teams,
+// and, together with the service key, every team member and tutor with the tutors' logins and the
+// course's lecturers and editors. Any source that does not answer fails the whole directory.
+func NewPeopleFetcher(serviceKey string) PeopleFetcher {
+	return func(_ context.Context, authHeader string, coursePhaseID uuid.UUID) ([]Person, error) {
+		return fetchPeople(authHeader, serviceKey, coursePhaseID)
+	}
+}
+
+func fetchPeople(authHeader, serviceKey string, coursePhaseID uuid.UUID) ([]Person, error) {
 	people, err := fetchParticipants(authHeader, coursePhaseID)
 	if err != nil {
 		return nil, err
 	}
 
-	directory, err := teamScope.FetchTeamDirectory(authHeader, coursePhaseID)
+	directory, err := teamScope.FetchTeamDirectory(authHeader, serviceKey, coursePhaseID)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +58,7 @@ func FetchPeople(ctx context.Context, authHeader string, coursePhaseID uuid.UUID
 		}
 	}
 
-	staff, err := fetchCourseStaff(authHeader, coursePhaseID)
+	staff, err := fetchCourseStaff(authHeader, serviceKey, coursePhaseID)
 	if err != nil {
 		return nil, err
 	}
@@ -81,22 +86,16 @@ func fetchParticipants(authHeader string, coursePhaseID uuid.UUID) ([]Person, er
 	return people, nil
 }
 
-func fetchCourseStaff(authHeader string, coursePhaseID uuid.UUID) ([]Person, error) {
-	var phase struct {
-		CourseID uuid.UUID `json:"courseID"`
+func fetchCourseStaff(authHeader, serviceKey string, coursePhaseID uuid.UUID) ([]Person, error) {
+	staffURL, err := url.JoinPath(sdkUtils.GetCoreUrl(), "api/course_phases", coursePhaseID.String(), "redaction-directory")
+	if err != nil {
+		return nil, err
 	}
-	if err := fetchCore(authHeader, &phase, "api/course_phases", coursePhaseID.String()); err != nil {
-		return nil, fmt.Errorf("could not fetch the course of phase %s: %w", coursePhaseID, err)
-	}
-	if phase.CourseID == uuid.Nil {
-		return nil, fmt.Errorf("phase %s names no course", coursePhaseID)
-	}
-
 	var staff struct {
 		Lecturers []staffMember `json:"lecturers"`
 		Editors   []staffMember `json:"editors"`
 	}
-	if err := fetchCore(authHeader, &staff, "api/keycloak", phase.CourseID.String(), "group/staff"); err != nil {
+	if err := teamScope.GetWithServiceKey(staffURL, authHeader, serviceKey, &staff); err != nil {
 		return nil, fmt.Errorf("could not fetch the course staff: %w", err)
 	}
 

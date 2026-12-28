@@ -5,6 +5,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
+	"github.com/prompt-edu/prompt-sdk/serviceAuth"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/allocation"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/self_team_allocation/config"
@@ -75,6 +76,7 @@ func registerRoutes(api, coursePhaseApi *gin.RouterGroup, conn *pgxpool.Pool) er
 	coursePhaseDeletionService := coursePhaseDeletion.NewCoursePhaseDeletionService(*query, conn)
 
 	teams.RegisterRoutes(coursePhaseApi, teamsService, assignmentService, promptSDK.AuthenticationMiddleware)
+	teams.RegisterRedactionDirectoryRoute(coursePhaseApi, teamsService, promptSDK.AuthenticationMiddleware, serviceAuth.ParseKeys(promptSDK.GetEnv("REDACTION_DIRECTORY_KEYS", "")))
 	timeframe.RegisterRoutes(coursePhaseApi, timeframeService, promptSDK.AuthenticationMiddleware)
 	allocation.RegisterRoutes(coursePhaseApi, allocationService, promptSDK.AuthenticationMiddleware)
 	copy.RegisterRoutes(api)

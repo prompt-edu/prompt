@@ -77,7 +77,7 @@ const docTemplate = `{
         },
         "/course_phase/{coursePhaseID}/ai/action-item-suggestions/course-participation/{courseParticipationID}": {
             "post": {
-                "description": "Condenses the student's self and peer feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete, and only for lecturers and admins.",
+                "description": "Condenses the student's self and peer feedback items into action item suggestions and streams the model's answer as OpenAI server-sent events. Only once the assessment is complete. A course editor only gets them for the students of their own teams.",
                 "produces": [
                     "text/event-stream"
                 ],
@@ -128,7 +128,7 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "Also for course editors, who cannot request suggestions yet",
+                        "description": "Also for a course editor asking about a student outside their teams",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {

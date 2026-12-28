@@ -70,6 +70,7 @@ services:
       # Audit log enabled for e2e coverage of the audit-log pages.
       - AUDIT_ENABLED=true
       - AUDIT_INGEST_KEYS
+      - REDACTION_DIRECTORY_KEYS=assessment:e2e-assessment-directory-key
       - S3_BUCKET
       - S3_REGION
       - S3_ENDPOINT
@@ -205,6 +206,7 @@ services:
       # Audit key provisioned so this phase reports to core once it wires a sink.
       - AUDIT_ENABLED=true
       - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_SELF_TEAM_ALLOCATION}
+      - REDACTION_DIRECTORY_KEYS=assessment:e2e-assessment-directory-key
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /self-team-allocation/api/info through the client-core proxy.
@@ -359,6 +361,8 @@ services:
       # The AI server only runs in the ai shard; it lists this key in its AI_SERVICE_KEYS.
       - SERVER_AI_HOST=http://server-ai:8080
       - AI_SERVICE_KEY=e2e-assessment-ai-key
+      # Core and both team allocation servers list this key in their REDACTION_DIRECTORY_KEYS.
+      - REDACTION_DIRECTORY_KEY=e2e-assessment-directory-key
       - ASSESSMENT_AI_MODEL=prompt-test-model
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
@@ -759,6 +763,7 @@ services:
       # Audit key provisioned so this phase reports to core once it wires a sink.
       - AUDIT_ENABLED=true
       - AUDIT_INGEST_KEY=${AUDIT_INGEST_KEY_TEAM_ALLOCATION}
+      - REDACTION_DIRECTORY_KEYS=assessment:e2e-assessment-directory-key
     # Distroless image (no shell/wget), so no container healthcheck.
     # Readiness is polled by the runner's global-setup via
     # /team-allocation/api/info through the client-core proxy.

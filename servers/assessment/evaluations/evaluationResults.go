@@ -3,7 +3,9 @@ package evaluations
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentType"
@@ -101,7 +103,8 @@ func (s *EvaluationService) GetStudentEvaluationResults(ctx context.Context, cou
 
 // BuildTutorEvaluationResults anonymizes the tutor evaluations written about one tutor: averages
 // per competency rated by at least MinTutorRaters students, and the feedback texts of a type
-// (positive or negative) only once at least MinTutorRaters students wrote that type. The floor
+// (positive or negative) only once at least MinTutorRaters students wrote that type. Blank items
+// never count, because the form saves an empty item as soon as a student clicks Add. The floor
 // applies per type because the tutor sees the types apart, so a type written by one student only
 // would point to them. The texts are sorted by type and text, so their order does not hint at who
 // wrote them or when.
@@ -120,6 +123,10 @@ func BuildTutorEvaluationResults(coursePhaseID, tutorID uuid.UUID, evals []evalu
 		Results:        AggregateEvaluations(evals, assessmentType.Tutor, MinTutorRaters),
 		FeedbackItems:  []evaluationDTO.AnonymousFeedbackItem{},
 	}
+
+	feedbackItems = slices.DeleteFunc(slices.Clone(feedbackItems), func(item db.FeedbackItem) bool {
+		return strings.TrimSpace(item.FeedbackText) == ""
+	})
 
 	authorsByType := make(map[db.FeedbackType]map[uuid.UUID]struct{})
 	for _, item := range feedbackItems {

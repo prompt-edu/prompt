@@ -151,3 +151,33 @@ func TestBuildTutorEvaluationResultsHidesAFeedbackTypeOfASingleAuthor(t *testing
 		{FeedbackType: db.FeedbackTypePositive, FeedbackText: "Patient"},
 	}, results.FeedbackItems, "a feedback type written by one student only would identify them")
 }
+
+func TestBuildTutorEvaluationResultsIgnoresBlankFeedback(t *testing.T) {
+	firstAuthor := uuid.New()
+	secondAuthor := uuid.New()
+
+	results := BuildTutorEvaluationResults(uuid.New(), uuid.New(), nil, []db.FeedbackItem{
+		tutorFeedback(firstAuthor, db.FeedbackTypePositive, "Patient"),
+		tutorFeedback(secondAuthor, db.FeedbackTypePositive, ""),
+		tutorFeedback(firstAuthor, db.FeedbackTypeNegative, "Slow replies"),
+		tutorFeedback(secondAuthor, db.FeedbackTypeNegative, " \n\t"),
+	})
+
+	assert.Empty(t, results.FeedbackItems, "a blank item must not count as a second author")
+}
+
+func TestBuildTutorEvaluationResultsOmitsBlankFeedback(t *testing.T) {
+	firstAuthor := uuid.New()
+	secondAuthor := uuid.New()
+
+	results := BuildTutorEvaluationResults(uuid.New(), uuid.New(), nil, []db.FeedbackItem{
+		tutorFeedback(firstAuthor, db.FeedbackTypePositive, "Patient"),
+		tutorFeedback(secondAuthor, db.FeedbackTypePositive, "Helpful reviews"),
+		tutorFeedback(secondAuthor, db.FeedbackTypePositive, ""),
+	})
+
+	assert.Equal(t, []evaluationDTO.AnonymousFeedbackItem{
+		{FeedbackType: db.FeedbackTypePositive, FeedbackText: "Helpful reviews"},
+		{FeedbackType: db.FeedbackTypePositive, FeedbackText: "Patient"},
+	}, results.FeedbackItems)
+}

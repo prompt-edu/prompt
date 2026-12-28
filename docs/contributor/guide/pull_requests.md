@@ -118,6 +118,19 @@ Keep all headings, helper text, and checklist items, and tick the boxes that app
 | **Screenshots**                | Before/after images for any visual change.                                 |
 | **PR Checklist**               | Tick what is true: tested, clean code, tests updated, screenshots, docs.   |
 
+## Draft and ready for review
+
+The draft status says whether a PR wants a review. There is no review label.
+
+- **Open a PR as a draft** while you are still working on it. Nobody is notified, and you can run
+  `make lint` and `make test` locally instead of waiting for CI.
+- **Mark it ready for review** once it is complete. Every PR that is not a draft counts as ready
+  for review.
+
+The maintainers' Discord channel gets one short message when a PR is opened as ready or leaves
+draft. Drafts, bot PRs and PRs from forks post nothing, so ask for a review of a fork PR in the
+channel yourself.
+
 ## Before you open the PR
 
 - `make lint` and `make test` pass.

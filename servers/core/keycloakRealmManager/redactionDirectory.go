@@ -62,7 +62,7 @@ func (s *KeycloakRealmService) getRedactionDirectory(c *gin.Context) {
 		return
 	}
 
-	staff, err := s.GetCourseStaff(c, coursePhase.CourseID)
+	staff, err := s.GetCompleteCourseStaff(c, coursePhase.CourseID)
 	if err != nil {
 		log.Error("Failed to get the course staff of a redaction directory: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get the course staff"))

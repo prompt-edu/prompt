@@ -31,7 +31,7 @@ func TestRedactionDirectoryNeedsTheServiceKeyOnTopOfTheCallersRole(t *testing.T)
 	)
 	realm := newFakeRealm()
 	realm.addGroup("Prompt/ios24245-iPraktikum/Lecturer", lecturerLogin)
-	realm.addGroup("Prompt/ios24245-iPraktikum/Editor", editorLogin)
+	editorGroupID := realm.addGroup("Prompt/ios24245-iPraktikum/Editor", editorLogin)
 
 	callerHasRole := true
 	var checkedRoles []string
@@ -83,4 +83,17 @@ func TestRedactionDirectoryNeedsTheServiceKeyOnTopOfTheCallersRole(t *testing.T)
 	assert.Equal(t, editorLogin, staff.Editors[0].UniversityLogin)
 
 	assert.Equal(t, http.StatusNotFound, get(uuid.NewString(), "assessment", serviceKey).Code)
+
+	realm.deleteGroup(editorGroupID)
+	w = get(coursePhaseID, "assessment", serviceKey)
+	assert.Equal(t, http.StatusInternalServerError, w.Code, "a missing staff group is not a course without editors")
+	assert.NotContains(t, w.Body.String(), lecturerLogin)
+
+	realm.addGroup("Prompt/ios24245-iPraktikum/Editor")
+	w = get(coursePhaseID, "assessment", serviceKey)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	staff = keycloakRealmDTO.CourseStaff{}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &staff))
+	assert.Len(t, staff.Lecturers, 1)
+	assert.Empty(t, staff.Editors, "an existing group without members is a valid empty list")
 }

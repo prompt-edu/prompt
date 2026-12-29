@@ -53,6 +53,34 @@ func TestBuildSourcesCapsTheItems(t *testing.T) {
 	assert.Len(t, BuildSources(items, NewRedactor(subjectID, nil)), maxSources)
 }
 
+func TestBuildSourcesCutsALongItemAtAWord(t *testing.T) {
+	filler := strings.Repeat("a ", (maxItemBytes-2)/2)
+	items := []db.FeedbackItem{feedbackItem(db.AssessmentTypePeer, db.FeedbackTypeNegative, uuid.New(), filler+"Ada was late")}
+
+	text := BuildSources(items, NewRedactor(subjectID, testPeople()))[0].Text
+
+	assert.Equal(t, strings.TrimSpace(filler), text, "the cut may not leave a part of the name behind")
+}
+
+func TestBuildSourcesBoundsTheWholeFeedback(t *testing.T) {
+	items := make([]db.FeedbackItem, maxSources)
+	for i := range items {
+		items[i] = feedbackItem(db.AssessmentTypePeer, db.FeedbackTypePositive, uuid.New(), strings.Repeat("a ", maxItemBytes))
+	}
+
+	sources := BuildSources(items, NewRedactor(subjectID, nil))
+
+	total := 0
+	for i, source := range sources {
+		assert.LessOrEqual(t, len(source.Text), maxItemBytes)
+		assert.Equal(t, fmt.Sprintf("F%d", i+1), source.Label)
+		total += len(source.Text)
+	}
+	assert.LessOrEqual(t, total, maxFeedbackBytes)
+	assert.Less(t, len(sources), len(items))
+	assert.NotEmpty(t, sources)
+}
+
 func decodeChatBody(t *testing.T, body []byte) chatRequest {
 	t.Helper()
 	var request chatRequest

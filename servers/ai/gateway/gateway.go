@@ -33,13 +33,14 @@ const (
 var errMissingKey = errors.New("the request must carry the phase's Logos key in " + ai.ProviderKeyHeader)
 
 type Gateway struct {
-	providerURL   *url.URL
-	allowedModels map[string]bool
-	phaseTypes    *phaseTypes
-	calls         *calls.Service
-	modelsClient  *http.Client
-	totalTimeout  time.Duration
-	idleTimeout   time.Duration
+	providerURL    *url.URL
+	allowedModels  map[string]bool
+	phaseTypes     *phaseTypes
+	participations *phaseParticipations
+	calls          *calls.Service
+	modelsClient   *http.Client
+	totalTimeout   time.Duration
+	idleTimeout    time.Duration
 }
 
 func New(providerURL *url.URL, allowedModels []string, coreURL string, callService *calls.Service) *Gateway {
@@ -48,13 +49,14 @@ func New(providerURL *url.URL, allowedModels []string, coreURL string, callServi
 		allowed[model] = true
 	}
 	return &Gateway{
-		providerURL:   providerURL,
-		allowedModels: allowed,
-		phaseTypes:    &phaseTypes{coreURL: coreURL},
-		calls:         callService,
-		modelsClient:  &http.Client{Timeout: 10 * time.Second},
-		totalTimeout:  totalTimeout,
-		idleTimeout:   idleTimeout,
+		providerURL:    providerURL,
+		allowedModels:  allowed,
+		phaseTypes:     &phaseTypes{coreURL: coreURL},
+		participations: &phaseParticipations{coreURL: coreURL},
+		calls:          callService,
+		modelsClient:   &http.Client{Timeout: 10 * time.Second},
+		totalTimeout:   totalTimeout,
+		idleTimeout:    idleTimeout,
 	}
 }
 
@@ -133,6 +135,18 @@ func (g *Gateway) chatCompletions(c *gin.Context) {
 	if err := feature.CheckFor(request.Feature, phaseType, request.CallerService); err != nil {
 		g.deny(c, request, http.StatusBadRequest, "feature_not_allowed", err.Error())
 		return
+	}
+	if len(request.Subjects) > 0 {
+		inPhase, err := g.participations.containsAll(c.Request.Context(), coursePhaseID, c.GetHeader("Authorization"), request.Subjects)
+		if err != nil {
+			log.WithError(err).Error("Could not resolve the participations of the course phase")
+			c.JSON(http.StatusBadGateway, sdkUtils.ErrorResponse{Error: "could not resolve the participations of the course phase"})
+			return
+		}
+		if !inPhase {
+			g.deny(c, request, http.StatusBadRequest, "invalid_subjects", ai.SubjectsHeader+" must only name course participations of the course phase")
+			return
+		}
 	}
 
 	callID, err := g.calls.Begin(c.Request.Context(), request)

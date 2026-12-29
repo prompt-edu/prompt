@@ -16,11 +16,12 @@ import (
 
 // Identity fakes Keycloak and core, so tests run the SDK's real AuthenticationMiddleware.
 type Identity struct {
-	CoreURL    string
-	PhaseTypes map[string]string
-	issuer     *httptest.Server
-	core       *httptest.Server
-	signer     jose.Signer
+	CoreURL        string
+	PhaseTypes     map[string]string
+	Participations map[string][]string
+	issuer         *httptest.Server
+	core           *httptest.Server
+	signer         jose.Signer
 }
 
 func StartIdentity() (*Identity, func(), error) {
@@ -35,7 +36,7 @@ func StartIdentity() (*Identity, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	identity := &Identity{PhaseTypes: map[string]string{}, signer: signer}
+	identity := &Identity{PhaseTypes: map[string]string{}, Participations: map[string][]string{}, signer: signer}
 
 	identity.issuer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		issuerURL := identity.IssuerURL()
@@ -65,6 +66,14 @@ func StartIdentity() (*Identity, func(), error) {
 				"courseEditorRole":   EditorRole(phaseID),
 				"customRolePrefix":   phaseID + "-cg-",
 			})
+			return
+		}
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/course_phases/"); ok && strings.HasSuffix(rest, "/participations") {
+			participations := []map[string]string{}
+			for _, id := range identity.Participations[strings.TrimSuffix(rest, "/participations")] {
+				participations = append(participations, map[string]string{"courseParticipationID": id})
+			}
+			writeJSON(w, map[string]any{"participations": participations})
 			return
 		}
 		if phaseID, ok := strings.CutPrefix(r.URL.Path, "/api/course_phases/"); ok {

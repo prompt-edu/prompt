@@ -38,9 +38,7 @@ import { handleQuestionUpdate } from './handlers/handleQuestionUpdate'
 import { handleSubmitAllQuestions } from './handlers/handleSubmitAllQuestions'
 
 type ApplicationQuestion =
-  | ApplicationQuestionText
-  | ApplicationQuestionMultiSelect
-  | ApplicationQuestionFileUpload
+  ApplicationQuestionText | ApplicationQuestionMultiSelect | ApplicationQuestionFileUpload
 
 const isPersistedQuestionID = (questionID: string): boolean => {
   return !questionID.startsWith('not-valid-id-question-') && !questionID.startsWith('no-valid-id')

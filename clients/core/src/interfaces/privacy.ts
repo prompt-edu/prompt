@@ -107,5 +107,4 @@ export interface AuditorDecisionRequest {
 }
 
 export type LatestDeletionResponse =
-  | { status: 'exists'; request: PrivacyDeletionRequest }
-  | { status: 'ready' }
+  { status: 'exists'; request: PrivacyDeletionRequest } | { status: 'ready' }

@@ -5,9 +5,7 @@ import type {
 } from '../../../interfaces/coursePhaseConfig'
 
 export type EvaluationAssessmentType =
-  | AssessmentType.SELF
-  | AssessmentType.PEER
-  | AssessmentType.TUTOR
+  AssessmentType.SELF | AssessmentType.PEER | AssessmentType.TUTOR
 
 interface EvaluationStateSnapshot {
   enabled: boolean

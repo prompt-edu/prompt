@@ -126,6 +126,8 @@ type SuggestionRouterTestSuite struct {
 
 	peopleErr   error
 	peopleCalls *int
+	// people, when set, replaces the fixed directory with a real fetcher.
+	people PeopleFetcher
 }
 
 func (s *SuggestionRouterTestSuite) SetupSuite() {
@@ -152,12 +154,15 @@ func (s *SuggestionRouterTestSuite) SetupSuite() {
 	s.Require().NoError(err)
 	gateway := aiGateway.New(client, testModel, *testDB.Queries, s.box)
 
-	people := func(context.Context, string, uuid.UUID) ([]Person, error) {
+	people := func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]Person, error) {
 		if s.peopleCalls != nil {
 			*s.peopleCalls++
 		}
 		if s.peopleErr != nil {
 			return nil, s.peopleErr
+		}
+		if s.people != nil {
+			return s.people(ctx, authHeader, coursePhaseID)
 		}
 		return testPeople(), nil
 	}
@@ -175,6 +180,7 @@ func (s *SuggestionRouterTestSuite) SetupTest() {
 	s.ai.reset()
 	s.peopleErr = nil
 	s.peopleCalls = nil
+	s.people = nil
 }
 
 func TestSuggestionRouterTestSuite(t *testing.T) {
@@ -417,19 +423,53 @@ func (s *SuggestionRouterTestSuite) TestAuthorizationMatrix() {
 	s.Len(s.ai.recorded(), before, "no refused request may reach the AI server")
 }
 
-// Tutors cannot get a complete redaction directory yet (#2510), so they are refused before anything
-// is loaded or sent, whatever team the student is in.
-func (s *SuggestionRouterTestSuite) TestRefusesTutorsBeforeAnyAICall() {
+// A tutor gets suggestions for a student of a team they lead. Their own token cannot read the
+// tutors' logins or the course staff, so both directory routes get it together with the service key.
+func (s *SuggestionRouterTestSuite) TestTutorGetsSuggestionsForAStudentOfTheirOwnTeam() {
 	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
+	var directoryCallers []string
+	startDirectorySources(s.T(), directorySources{hasTeams: true, directoryStatus: http.StatusOK, staffStatus: http.StatusOK, directoryCallers: &directoryCallers})
+	s.people = NewPeopleFetcher(testDirectoryKey)
+	token := s.identity.Token(uuid.NewString(), testutils.EditorRole(phaseID.String()))
+
+	response := s.post(suggestionPath(phaseID, subjectID), token, "")
+
+	s.Require().Equal(http.StatusOK, response.Code, response.Body.String())
+	s.Equal(streamedAnswer, response.Body.String())
+	s.Equal([]string{token, token}, directoryCallers, "the team phase and core each answered the tutor's token")
+	requests := s.ai.recorded()
+	s.Require().Len(requests, 1)
+	for _, identifier := range []string{"Ada", "Lovelace", "Grace", teammateID.String(), subjectID.String()} {
+		s.NotContains(string(requests[0].body), identifier)
+	}
+}
+
+// The team scope confines a tutor to the students of their own teams before anything is loaded or
+// sent. A lecturer asking for the same unknown student gets 409 instead.
+func (s *SuggestionRouterTestSuite) TestRefusesATutorForAStudentOutsideTheirTeams() {
+	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
+	startDirectorySources(s.T(), directorySources{hasTeams: true, directoryStatus: http.StatusOK, staffStatus: http.StatusOK})
 	peopleCalls := 0
 	s.peopleCalls = &peopleCalls
 
-	response := s.post(suggestionPath(phaseID, subjectID), s.identity.Token(uuid.NewString(), testutils.EditorRole(phaseID.String())), "")
+	response := s.post(suggestionPath(phaseID, uuid.New()), s.identity.Token(uuid.NewString(), testutils.EditorRole(phaseID.String())), "")
 
 	s.Equal(http.StatusForbidden, response.Code)
-	s.JSONEq(`{"error":"action item suggestions are not available to tutors yet"}`, response.Body.String())
+	s.JSONEq(`{"error":"access restricted to assigned team"}`, response.Body.String())
 	s.Zero(peopleCalls, "the directory is not even loaded")
 	s.Empty(s.ai.recorded(), "no request reaches the AI server")
+}
+
+// With a source of the directory down the tutor's request fails closed, like a lecturer's.
+func (s *SuggestionRouterTestSuite) TestTutorRequestFailsClosedWithoutACompleteDirectory() {
+	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
+	startDirectorySources(s.T(), directorySources{hasTeams: true, directoryStatus: http.StatusOK, staffStatus: http.StatusServiceUnavailable})
+	s.people = NewPeopleFetcher(testDirectoryKey)
+
+	response := s.post(suggestionPath(phaseID, subjectID), s.identity.Token(uuid.NewString(), testutils.EditorRole(phaseID.String())), "")
+
+	s.Equal(http.StatusBadGateway, response.Code)
+	s.Empty(s.ai.recorded(), "nothing is sent without the complete directory")
 }
 
 func (s *SuggestionRouterTestSuite) TestForwardsOversightEvents() {

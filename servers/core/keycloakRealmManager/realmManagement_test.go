@@ -44,7 +44,7 @@ func TestCourseStaffGroupIsNotCappedAtAPage(t *testing.T) {
 		members:  map[string][]string{"editor-group": userIDs},
 	}
 
-	members, err := keycloak.start(t).getCourseGroupMembers(context.Background(), "token", uuid.New(), "ws2627-iPraktikum", "Editor")
+	members, err := keycloak.start(t).getCourseGroupMembers(context.Background(), "token", uuid.New(), "ws2627-iPraktikum", "Editor", false)
 
 	require.NoError(t, err)
 	assert.Len(t, members, len(userIDs))

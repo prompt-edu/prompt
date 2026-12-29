@@ -315,6 +315,13 @@ func (f *fakeRealm) startWithQueries(t *testing.T, queries db.Queries) *Keycloak
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	handle("GET /admin/realms/prompt/groups/{id}/members", func(w http.ResponseWriter, r *http.Request) {
+		users := []gocloak.User{}
+		for _, member := range f.groups[r.PathValue("id")].members {
+			users = append(users, gocloak.User{ID: &member, Username: &member})
+		}
+		writeJSON(w, http.StatusOK, users)
+	})
 	handle("PUT /admin/realms/prompt/users/{user}/groups/{group}", func(w http.ResponseWriter, r *http.Request) {
 		group := f.groups[r.PathValue("group")]
 		if group == nil {

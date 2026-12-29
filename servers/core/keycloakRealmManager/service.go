@@ -239,6 +239,15 @@ func (s *KeycloakRealmService) GetStudentsInGroup(ctx context.Context, courseID 
 // Lecturer + Editor lookups run concurrently so wall-clock time is bounded by
 // the slower of the two Keycloak calls.
 func (s *KeycloakRealmService) GetCourseStaff(ctx context.Context, courseID uuid.UUID) (keycloakRealmDTO.CourseStaff, error) {
+	return s.courseStaff(ctx, courseID, true)
+}
+
+// GetCompleteCourseStaff fails on a missing Lecturer or Editor group instead of reporting no members.
+func (s *KeycloakRealmService) GetCompleteCourseStaff(ctx context.Context, courseID uuid.UUID) (keycloakRealmDTO.CourseStaff, error) {
+	return s.courseStaff(ctx, courseID, false)
+}
+
+func (s *KeycloakRealmService) courseStaff(ctx context.Context, courseID uuid.UUID, missingGroupIsEmpty bool) (keycloakRealmDTO.CourseStaff, error) {
 	token, err := s.LoginClient(ctx)
 	if err != nil {
 		return keycloakRealmDTO.CourseStaff{}, err
@@ -252,7 +261,7 @@ func (s *KeycloakRealmService) GetCourseStaff(ctx context.Context, courseID uuid
 	var lecturers, editors []keycloakRealmDTO.StaffMember
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		members, err := s.getCourseGroupMembers(gctx, token.AccessToken, courseID, courseGroupName, permissionValidation.CourseLecturer)
+		members, err := s.getCourseGroupMembers(gctx, token.AccessToken, courseID, courseGroupName, permissionValidation.CourseLecturer, missingGroupIsEmpty)
 		if err != nil {
 			return err
 		}
@@ -260,7 +269,7 @@ func (s *KeycloakRealmService) GetCourseStaff(ctx context.Context, courseID uuid
 		return nil
 	})
 	g.Go(func() error {
-		members, err := s.getCourseGroupMembers(gctx, token.AccessToken, courseID, courseGroupName, permissionValidation.CourseEditor)
+		members, err := s.getCourseGroupMembers(gctx, token.AccessToken, courseID, courseGroupName, permissionValidation.CourseEditor, missingGroupIsEmpty)
 		if err != nil {
 			return err
 		}
@@ -277,7 +286,7 @@ func (s *KeycloakRealmService) GetCourseStaff(ctx context.Context, courseID uuid
 	}, nil
 }
 
-func (s *KeycloakRealmService) getCourseGroupMembers(ctx context.Context, accessToken string, courseID uuid.UUID, courseGroupName, groupName string) ([]keycloakRealmDTO.StaffMember, error) {
+func (s *KeycloakRealmService) getCourseGroupMembers(ctx context.Context, accessToken string, courseID uuid.UUID, courseGroupName, groupName string, missingGroupIsEmpty bool) ([]keycloakRealmDTO.StaffMember, error) {
 	groupPath := "/" + TOP_LEVEL_GROUP_NAME + "/" + courseGroupName + "/" + groupName
 	group, err := s.GetGroupByPath(ctx, accessToken, groupPath, groupName)
 	if err != nil {
@@ -285,7 +294,7 @@ func (s *KeycloakRealmService) getCourseGroupMembers(ctx context.Context, access
 		// should not blank out the other group's table. Treat 404 as "no members
 		// yet" and let the caller render the other group normally. Genuine
 		// permission/transport failures still bubble up as 500.
-		if strings.Contains(err.Error(), "404") {
+		if missingGroupIsEmpty && strings.Contains(err.Error(), "404") {
 			log.Warnf("course %s %s group not found in Keycloak; treating as empty", courseID, groupName)
 			return []keycloakRealmDTO.StaffMember{}, nil
 		}

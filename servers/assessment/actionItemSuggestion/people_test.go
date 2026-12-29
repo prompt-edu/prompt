@@ -9,25 +9,44 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+const testDirectoryKey = "assessment-directory-key"
+
 var (
 	directoryPhaseID = uuid.MustParse("5c000000-0000-0000-0000-000000000001")
 	teamPhaseID      = uuid.MustParse("5c000000-0000-0000-0000-000000000002")
-	courseID         = uuid.MustParse("5c000000-0000-0000-0000-000000000003")
 	// otherTutorID leads a team the student is not in and is no participant of either phase.
 	otherTutorID = uuid.MustParse("5c000000-0000-0000-0000-000000000004")
 	lecturerID   = uuid.MustParse("5c000000-0000-0000-0000-000000000005")
 )
 
-// directorySources stands in for core and the team phase. A status other than 200 makes that
-// source refuse, as it would for a caller without the lecturer role.
+// directorySources stands in for core and the team phase. Both directory routes answer 401
+// without the assessment server's service key, and a status other than 200 makes that source fail.
 type directorySources struct {
-	hasTeams     bool
-	tutorsStatus int
-	staffStatus  int
+	hasTeams        bool
+	directoryStatus int
+	staffStatus     int
+	// directoryCallers collects the Authorization header of every answered directory request.
+	directoryCallers *[]string
+}
+
+func (sources directorySources) admits(c *gin.Context, status int) bool {
+	if c.GetHeader(ai.ServiceHeader) != "assessment" || c.GetHeader(ai.ServiceTokenHeader) != testDirectoryKey {
+		c.Status(http.StatusUnauthorized)
+		return false
+	}
+	if status != http.StatusOK {
+		c.Status(status)
+		return false
+	}
+	if sources.directoryCallers != nil {
+		*sources.directoryCallers = append(*sources.directoryCallers, c.GetHeader("Authorization"))
+	}
+	return true
 }
 
 func startDirectorySources(t *testing.T, sources directorySources) {
@@ -52,12 +71,8 @@ func startDirectorySources(t *testing.T, sources directorySources) {
 		}
 		c.JSON(http.StatusOK, gin.H{"prevData": gin.H{}, "resolutions": resolutions})
 	})
-	router.GET("/api/course_phases/:id", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"id": c.Param("id"), "courseID": courseID})
-	})
-	router.GET("/api/keycloak/:courseID/group/staff", func(c *gin.Context) {
-		if sources.staffStatus != http.StatusOK {
-			c.Status(sources.staffStatus)
+	router.GET("/api/course_phases/:id/redaction-directory", func(c *gin.Context) {
+		if !sources.admits(c, sources.staffStatus) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
@@ -65,28 +80,29 @@ func startDirectorySources(t *testing.T, sources directorySources) {
 			"editors":   []gin.H{},
 		})
 	})
+	teams := []gin.H{
+		{"id": uuid.New(), "name": "Ours", "members": []gin.H{{"id": subjectID, "firstName": "Ada", "lastName": "Lovelace"}, {"id": teammateID, "firstName": "Grace", "lastName": "Hopper"}}, "tutors": []gin.H{{"id": tutorID, "firstName": "Ömer", "lastName": "Şahin"}}},
+		{"id": uuid.New(), "name": "Theirs", "members": []gin.H{}, "tutors": []gin.H{{"id": otherTutorID, "firstName": "Wei", "lastName": "He"}}},
+	}
+	// The scoped team list a tutor's own token gets: only the team they lead.
 	router.GET("/team-phase/api/course_phase/:id/team", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"teams": []gin.H{
-			{"id": uuid.New(), "name": "Ours", "members": []gin.H{{"id": subjectID, "firstName": "Ada", "lastName": "Lovelace"}, {"id": teammateID, "firstName": "Grace", "lastName": "Hopper"}}, "tutors": []gin.H{{"id": tutorID, "firstName": "Ömer", "lastName": "Şahin"}}},
-			{"id": uuid.New(), "name": "Theirs", "members": []gin.H{}, "tutors": []gin.H{{"id": otherTutorID, "firstName": "Wei", "lastName": "He"}}},
-		}})
+		c.JSON(http.StatusOK, gin.H{"teams": teams[:1]})
 	})
-	router.GET("/team-phase/api/course_phase/:id/team/tutors", func(c *gin.Context) {
-		if sources.tutorsStatus != http.StatusOK {
-			c.Status(sources.tutorsStatus)
+	router.GET("/team-phase/api/course_phase/:id/team/redaction-directory", func(c *gin.Context) {
+		if !sources.admits(c, sources.directoryStatus) {
 			return
 		}
-		c.JSON(http.StatusOK, []gin.H{
+		c.JSON(http.StatusOK, gin.H{"teams": teams, "tutors": []gin.H{
 			{"id": tutorID, "universityLogin": "ge90oms", "teamID": uuid.New()},
 			{"id": otherTutorID, "universityLogin": "ge56wei", "teamID": uuid.New()},
-		})
+		}})
 	})
 }
 
 func TestFetchPeopleBuildsTheCompleteDirectory(t *testing.T) {
-	startDirectorySources(t, directorySources{hasTeams: true, tutorsStatus: http.StatusOK, staffStatus: http.StatusOK})
+	startDirectorySources(t, directorySources{hasTeams: true, directoryStatus: http.StatusOK, staffStatus: http.StatusOK})
 
-	people, err := FetchPeople(context.Background(), "Bearer lecturer", directoryPhaseID)
+	people, err := NewPeopleFetcher(testDirectoryKey)(context.Background(), "Bearer editor", directoryPhaseID)
 	require.NoError(t, err)
 
 	redactor := NewRedactor(subjectID, people)
@@ -107,25 +123,31 @@ func TestFetchPeopleBuildsTheCompleteDirectory(t *testing.T) {
 func TestFetchPeopleWithoutTeamsStillLoadsTheStaff(t *testing.T) {
 	startDirectorySources(t, directorySources{staffStatus: http.StatusOK})
 
-	people, err := FetchPeople(context.Background(), "Bearer lecturer", directoryPhaseID)
+	people, err := NewPeopleFetcher(testDirectoryKey)(context.Background(), "Bearer editor", directoryPhaseID)
 	require.NoError(t, err)
 
 	assert.Equal(t, "[another person] and [the student]", NewRedactor(subjectID, people).Redact("Babbage and Ada"))
 }
 
-// The tutors and staff routes answer lecturers and admins only. Anyone else gets no directory
-// instead of a partial one.
+// A directory that misses a source could let a name through, so any source that does not answer
+// fails the whole directory, and so does a missing or wrong service key.
 func TestFetchPeopleFailsClosedWhenASourceRefuses(t *testing.T) {
-	tests := map[string]directorySources{
-		"tutors refused": {hasTeams: true, tutorsStatus: http.StatusForbidden, staffStatus: http.StatusOK},
-		"staff refused":  {hasTeams: true, tutorsStatus: http.StatusOK, staffStatus: http.StatusForbidden},
-		"tutors missing": {hasTeams: true, tutorsStatus: http.StatusNotFound, staffStatus: http.StatusOK},
+	tests := map[string]struct {
+		sources directorySources
+		key     string
+	}{
+		"team directory refused": {directorySources{hasTeams: true, directoryStatus: http.StatusForbidden, staffStatus: http.StatusOK}, testDirectoryKey},
+		"team directory missing": {directorySources{hasTeams: true, directoryStatus: http.StatusNotFound, staffStatus: http.StatusOK}, testDirectoryKey},
+		"staff refused":          {directorySources{hasTeams: true, directoryStatus: http.StatusOK, staffStatus: http.StatusForbidden}, testDirectoryKey},
+		"staff down":             {directorySources{directoryStatus: http.StatusOK, staffStatus: http.StatusInternalServerError}, testDirectoryKey},
+		"wrong service key":      {directorySources{hasTeams: true, directoryStatus: http.StatusOK, staffStatus: http.StatusOK}, "guessed"},
+		"no service key":         {directorySources{directoryStatus: http.StatusOK, staffStatus: http.StatusOK}, ""},
 	}
-	for name, sources := range tests {
+	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			startDirectorySources(t, sources)
+			startDirectorySources(t, test.sources)
 
-			people, err := FetchPeople(context.Background(), "Bearer editor", directoryPhaseID)
+			people, err := NewPeopleFetcher(test.key)(context.Background(), "Bearer editor", directoryPhaseID)
 
 			assert.Error(t, err)
 			assert.Nil(t, people)

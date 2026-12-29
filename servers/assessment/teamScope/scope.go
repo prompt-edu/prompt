@@ -76,9 +76,9 @@ func Filter[T any](c *gin.Context, items []T, courseParticipationID func(T) uuid
 	return filtered
 }
 
-// LecturerOrAdmin reports whether the caller is a lecturer of the course or a PromptAdmin, the
-// callers the team scope never confines and the lecturer-only routes of other services answer.
-func LecturerOrAdmin(c *gin.Context) bool {
+// Reviewer reports whether the caller assesses students: a lecturer or editor of the course, or a
+// PromptAdmin.
+func Reviewer(c *gin.Context) bool {
 	tokenUser, ok := keycloakTokenVerifier.GetTokenUser(c)
-	return ok && (tokenUser.IsLecturer || tokenUser.Roles[promptSDK.PromptAdmin])
+	return ok && (tokenUser.IsLecturer || tokenUser.IsEditor || tokenUser.Roles[promptSDK.PromptAdmin])
 }

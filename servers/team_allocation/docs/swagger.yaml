@@ -210,6 +210,17 @@ definitions:
           type: string
         type: array
     type: object
+  teamDTO.RedactionDirectory:
+    properties:
+      teams:
+        items:
+          $ref: '#/definitions/promptTypes.Team'
+        type: array
+      tutors:
+        items:
+          $ref: '#/definitions/teamDTO.TutorAssignment'
+        type: array
+    type: object
   teamDTO.StudentName:
     properties:
       firstName:
@@ -1221,6 +1232,64 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: Remove a tutor from a team
+      tags:
+      - team
+  /course_phase/{coursePhaseID}/team/redaction-directory:
+    get:
+      description: 'Server to server only: every team with its members and tutors,
+        and every tutor''s university login, so the assessment server can redact feedback
+        before it reaches a model. Needs a service key from REDACTION_DIRECTORY_KEYS
+        on top of the caller''s token.'
+      parameters:
+      - description: Course Phase UUID
+        in: path
+        name: coursePhaseID
+        required: true
+        type: string
+      - description: Calling service
+        in: header
+        name: X-Prompt-Service
+        required: true
+        type: string
+      - description: Service key
+        in: header
+        name: X-Prompt-Service-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/teamDTO.RedactionDirectory'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: Get the redaction directory
       tags:
       - team
   /course_phase/{coursePhaseID}/team/student-names:

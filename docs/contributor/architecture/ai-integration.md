@@ -154,15 +154,26 @@ to `servers/ai/feature/registry.go`.
 into action item suggestions once the assessment is complete. Tutor feedback items rate the tutor,
 not the student, so they are left out. Before the prompt is built, the assessment server replaces
 every direct identifier in the feedback with `[the student]` or `[another person]`, from a
-directory it loads with the caller's token: the participants of the phase and of the phase that
+directory it loads on the caller's behalf: the participants of the phase and of the phase that
 provides its teams, every team member and tutor with the tutors' logins, and the course's lecturers
 and editors. If any of these sources does not answer, the request fails with `502` and nothing
 reaches the AI server.
 
-The tutors' logins and the course staff come from routes only lecturers and admins may read, so a
-tutor's request could not build a complete directory. Until a service-only directory route lands
-(#2510), course editors get `403` from the suggestion route and `aiAvailable: false` from the
-assessment config, so the client hides the action from them.
+A course editor may read neither the tutors' logins nor the course staff, and only sees the teams
+they lead. The directory therefore comes from routes that answer the caller's token only together
+with a service key the assessment server alone holds (`REDACTION_DIRECTORY_KEYS`, checked with
+prompt-sdk `serviceAuth` like `AI_SERVICE_KEYS`), so the data reaches the assessment server on
+behalf of an editor and is never returned to the editor:
+
+| Route | Returns |
+| --- | --- |
+| Team Allocation and Self Team Allocation: `GET /course_phase/:coursePhaseID/team/redaction-directory` | Every team with its members and tutors, and every tutor's login, without tutor scoping |
+| Core: `GET /api/course_phases/:uuid/redaction-directory` | The lecturers and editors of the phase's course with names, emails and logins |
+
+Both need the role PromptAdmin, CourseLecturer or CourseEditor for the phase on top of the key,
+and lecturers and admins get their directory the same way. A course editor stays confined to the
+students of the teams they lead: the team scope refuses any other student with `403` before
+anything is loaded.
 
 ## Audit Records
 
@@ -207,6 +218,8 @@ privacy request reports the AI part as failed.
 | `AI_SERVICE_KEYS` | Phase services allowed to call the model, `service1:key1,service2:key2` like `AUDIT_INGEST_KEYS` |
 | `AI_SERVICE_KEY_ASSESSMENT` | The assessment server's key in `AI_SERVICE_KEYS`, passed to it as `AI_SERVICE_KEY` |
 | `ASSESSMENT_AI_MODEL` | The model the assessment's AI features request, one of `AI_ALLOWED_MODELS` |
+| `REDACTION_DIRECTORY_KEYS` | Services allowed to read the redaction directory routes of core, Team Allocation and Self Team Allocation, in the format of `AI_SERVICE_KEYS`: `assessment:<key>` |
+| `REDACTION_DIRECTORY_KEY_ASSESSMENT` | The assessment server's key in `REDACTION_DIRECTORY_KEYS`, passed to it as `REDACTION_DIRECTORY_KEY`. Without it the assessment server offers no AI feature |
 | `ASSESSMENT_PROVIDER_KEY_ENCRYPTION_KEYS` | Keys the assessment server seals the Logos keys of its phases with, in the format of `AI_ENCRYPTION_KEYS`. Required with `AI_ENABLED=true`, which also adds the key routes and the settings card |
 | `AI_HOST` | Where the core client and the AI client reach the AI server; the core host in production |
 | `DB_HOST_AI`, `DB_PORT_AI` | The service's own database (local default port 5442) |
@@ -215,6 +228,10 @@ Provision `AI_SERVICE_KEYS` like the audit ingest keys: one key per calling serv
 with `openssl rand -hex 32` and never the same as that service's audit ingest key. The service name
 is the slug its features start with (`assessment`), so a key only reaches its own phase type. To
 rotate a key, list the new one next to the old one, switch the service over, then drop the old one.
+`REDACTION_DIRECTORY_KEYS` holds one more key of that kind for the assessment server, never the
+same as its other keys. In production both variables are secrets of the deployment environment: a
+secret missing there renders as an empty variable without an error, and the assessment config then
+reports `aiAvailable: false`.
 
 To rotate the content key, add a new version to `AI_ENCRYPTION_KEYS` (for example `1:<old>,2:<new>`)
 and redeploy. Every ciphertext starts with its key version, so new content is sealed with version 2
@@ -227,8 +244,9 @@ set `AI_ENABLED=true`, `AI_ALLOWED_MODELS` and an `AI_SERVICE_KEYS` entry for ev
 in `.env` (without one, every inference call answers `401`): `make db` then starts the AI database,
 `make server-ai` the server on port 8092 and `make client-ai` the AI client on port 3013. For the
 assessment's AI features, also set `AI_SERVICE_KEY_ASSESSMENT` to the key its `assessment:<key>`
-entry names and `ASSESSMENT_AI_MODEL` to a model in `AI_ALLOWED_MODELS`, then enter the phase's Logos
-key in the phase's Settings. Logos answers only from the TUM network or through eduVPN. The e2e
+entry names, `REDACTION_DIRECTORY_KEYS` and `REDACTION_DIRECTORY_KEY_ASSESSMENT` the same way, and
+`ASSESSMENT_AI_MODEL` to a model in `AI_ALLOWED_MODELS`, then enter the phase's Logos key in the
+phase's Settings. Logos answers only from the TUM network or through eduVPN. The e2e
 shard `ai` runs the stack with the AI server, the AI client and aimock as the provider.
 
 ## Open Items
@@ -239,5 +257,5 @@ shard `ai` runs the stack with the AI server, the AI client and aimock as the pr
   the AI Act's logging duties; restricting instead of deleting high-risk content during its
   retention; a pseudonymized study export, only if the aggregate is not enough.
 - Follow-ups: prompt-mcp (#2285), the AI chat (#2286), a shared key for configuration tasks
-  (#2289), the role model and per-request role lookups (#2288), the assessment key pilot
-  (#2291), and action item suggestions for tutors (#2510).
+  (#2289), the role model and per-request role lookups (#2288), and the assessment key pilot
+  (#2291).

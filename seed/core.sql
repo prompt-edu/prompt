@@ -781,7 +781,8 @@ BEGIN
             ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teamAllocation', 'd0000018-0000-0000-0000-000000000018'::uuid, 'Assessment',   'teamAllocation'),
             ('b3000005-0000-0000-0000-000000000005'::uuid, 'Team Allocation', 'teamAllocation', 'd0000019-0000-0000-0000-000000000019'::uuid, 'Assessment',   'teamAllocation'),
             ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teamAllocation', 'd000001a-0000-0000-0000-00000000001a'::uuid, 'Assessment',   'teamAllocation'),
-            ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teamAllocation', 'd000001b-0000-0000-0000-00000000001b'::uuid, 'Assessment',   'teamAllocation')
+            ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teamAllocation', 'd000001b-0000-0000-0000-00000000001b'::uuid, 'Assessment',   'teamAllocation'),
+            ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teamAllocation', 'd000001c-0000-0000-0000-00000000001c'::uuid, 'Assessment',   'teamAllocation')
          ) AS edge(from_phase, from_type, from_dto, to_phase, to_type, to_dto)
     JOIN course_phase_type from_type ON from_type.name = edge.from_type
     JOIN course_phase_type to_type   ON to_type.name = edge.to_type
@@ -808,7 +809,8 @@ BEGIN
             ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teams', 'd0000018-0000-0000-0000-000000000018'::uuid, 'Assessment',   'teams'),
             ('b3000005-0000-0000-0000-000000000005'::uuid, 'Team Allocation', 'teams', 'd0000019-0000-0000-0000-000000000019'::uuid, 'Assessment',   'teams'),
             ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teams', 'd000001a-0000-0000-0000-00000000001a'::uuid, 'Assessment',   'teams'),
-            ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teams', 'd000001b-0000-0000-0000-00000000001b'::uuid, 'Assessment',   'teams')
+            ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teams', 'd000001b-0000-0000-0000-00000000001b'::uuid, 'Assessment',   'teams'),
+            ('b3000004-0000-0000-0000-000000000004'::uuid, 'Team Allocation', 'teams', 'd000001c-0000-0000-0000-00000000001c'::uuid, 'Assessment',   'teams')
          ) AS edge(from_phase, from_type, from_dto, to_phase, to_type, to_dto)
     JOIN course_phase_type from_type ON from_type.name = edge.from_type
     JOIN course_phase_type to_type   ON to_type.name = edge.to_type

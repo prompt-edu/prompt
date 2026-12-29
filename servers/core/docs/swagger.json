@@ -2399,6 +2399,79 @@
                 }
             }
         },
+        "/course_phases/{uuid}/redaction-directory": {
+            "get": {
+                "description": "Server to server only: the lecturers and editors of the phase's course with names, emails and logins, so a phase service can redact text before it reaches a model. Needs a service key from REDACTION_DIRECTORY_KEYS on top of the caller's token.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "keycloak"
+                ],
+                "summary": "Get the course staff of a course phase for redaction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course Phase UUID",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Calling service",
+                        "name": "X-Prompt-Service",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Service key",
+                        "name": "X-Prompt-Service-Token",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/keycloakRealmDTO.CourseStaff"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/courses/": {
             "get": {
                 "description": "Get all courses accessible to the user",

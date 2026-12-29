@@ -3,6 +3,7 @@ package teamDTO
 import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	db "github.com/prompt-edu/prompt/servers/team_allocation/db/sqlc"
 )
 
@@ -53,4 +54,10 @@ type TeamTutor struct {
 	FirstName             string    `json:"firstName"`
 	LastName              string    `json:"lastName"`
 	UniversityLogin       string    `json:"universityLogin"`
+}
+
+// RedactionDirectory is everyone the phase knows by name or login, for the assessment server only.
+type RedactionDirectory struct {
+	Teams  []promptTypes.Team `json:"teams"`
+	Tutors []TutorAssignment  `json:"tutors"`
 }

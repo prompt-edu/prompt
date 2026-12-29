@@ -71,11 +71,6 @@ var (
 	ErrUserNotFound     = errors.New("keycloak user not found")
 )
 
-// maxStaffMembers caps how many users are fetched per Lecturer/Editor group.
-// Keycloak's default page size is 100; we explicitly request a higher value to
-// avoid silently truncating larger course staffs.
-const maxStaffMembers = 200
-
 // maxSearchResults caps a user search response. Larger values are clamped down.
 const maxSearchResults = 50
 
@@ -297,21 +292,9 @@ func (s *KeycloakRealmService) getCourseGroupMembers(ctx context.Context, access
 		return nil, fmt.Errorf("failed to resolve %s group: %w", groupName, err)
 	}
 
-	first := 0
-	max := maxStaffMembers
-	// The full representation carries the user attributes, which hold the university login.
-	brief := false
-	members, err := s.client.GetGroupMembers(ctx, accessToken, s.Realm, *group.ID, gocloak.GetGroupsParams{
-		First:               &first,
-		Max:                 &max,
-		BriefRepresentation: &brief,
-	})
+	members, err := s.GetGroupMembers(ctx, accessToken, *group.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch members of %s group: %w", groupName, err)
-	}
-
-	if len(members) == maxStaffMembers {
-		log.Warnf("course %s %s group hit the %d-member fetch cap; some members are not shown", courseID, groupName, maxStaffMembers)
 	}
 
 	result := make([]keycloakRealmDTO.StaffMember, 0, len(members))

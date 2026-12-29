@@ -157,7 +157,8 @@ func BuildTutorEvaluationResults(coursePhaseID, tutorID uuid.UUID, evals []evalu
 }
 
 // GetTutorEvaluationResults loads the tutor evaluations and tutor feedback written about one
-// tutor and anonymizes them with BuildTutorEvaluationResults.
+// tutor and anonymizes them with BuildTutorEvaluationResults. Only students who submitted their
+// tutor evaluation count: a draft is neither shown nor counted.
 func (s *EvaluationService) GetTutorEvaluationResults(ctx context.Context, coursePhaseID, tutorID uuid.UUID) (evaluationDTO.TutorEvaluationResults, error) {
 	evals, err := s.GetEvaluationsForTutorInPhase(ctx, tutorID, coursePhaseID)
 	if err != nil {
@@ -171,6 +172,28 @@ func (s *EvaluationService) GetTutorEvaluationResults(ctx context.Context, cours
 	if err != nil {
 		return evaluationDTO.TutorEvaluationResults{}, fmt.Errorf("could not get feedback items for tutor in phase: %w", err)
 	}
+
+	completions, err := s.queries.GetEvaluationCompletionsForParticipantInPhase(ctx, db.GetEvaluationCompletionsForParticipantInPhaseParams{
+		CourseParticipationID: tutorID,
+		CoursePhaseID:         coursePhaseID,
+	})
+	if err != nil {
+		return evaluationDTO.TutorEvaluationResults{}, fmt.Errorf("could not get evaluation completions for tutor in phase: %w", err)
+	}
+	submitted := make(map[uuid.UUID]struct{})
+	for _, completion := range completions {
+		if completion.Completed && completion.Type == db.AssessmentTypeTutor {
+			submitted[completion.AuthorCourseParticipationID] = struct{}{}
+		}
+	}
+	evals = slices.DeleteFunc(evals, func(eval evaluationDTO.Evaluation) bool {
+		_, ok := submitted[eval.AuthorCourseParticipationID]
+		return !ok
+	})
+	feedbackItems = slices.DeleteFunc(feedbackItems, func(item db.FeedbackItem) bool {
+		_, ok := submitted[item.AuthorCourseParticipationID]
+		return !ok
+	})
 
 	return BuildTutorEvaluationResults(coursePhaseID, tutorID, evals, feedbackItems), nil
 }

@@ -169,7 +169,8 @@ tutors listed there.
 > 🔒 **Tutor results are anonymized.** A tutor sees the number of students who evaluated them, the
 > average score of each competency that at least two students rated, and the written feedback
 > without names. Positive and negative feedback are each shown only once at least two students wrote
-> that kind, so no text points to a single student. Unreleasing the results hides the page again.
+> that kind, so no text points to a single student. Only submitted tutor evaluations count: a draft
+> a student never submitted is neither shown nor counted. Unreleasing the results hides the page again.
 
 > ⏰ **Set a tutor evaluation deadline.** Tutors only see their results after the tutor evaluation
 > deadline, even when the results are already released. While students can still submit, a tutor

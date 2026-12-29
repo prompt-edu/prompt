@@ -104,7 +104,7 @@ func (s *EvaluationService) getEvaluationsForTutorInPhase(c *gin.Context) {
 
 // getTutorEvaluationResults godoc
 // @Summary Get anonymized tutor evaluation results
-// @Description Get the same anonymized results of the tutor evaluations written about a tutor that the tutor sees about themselves: averages per competency rated by at least two students, the number of evaluators, and the positive or negative feedback texts without authors once at least two students wrote feedback of that type. Lecturers export these, so the files they pass on do not reveal who rated what.
+// @Description Get the same anonymized results of the submitted tutor evaluations written about a tutor that the tutor sees about themselves: averages per competency rated by at least two students, the number of evaluators, and the positive or negative feedback texts without authors once at least two students wrote feedback of that type. Lecturers export these, so the files they pass on do not reveal who rated what.
 // @Tags evaluations
 // @Produce json
 // @Param coursePhaseID path string true "Course phase ID"
@@ -367,7 +367,7 @@ func evaluationErrorStatus(err error) int {
 
 // getMyTutorEvaluationResults godoc
 // @Summary Get own tutor evaluation results
-// @Description Get the anonymized results of the tutor evaluations written about the caller: averages per competency rated by at least two students, the number of evaluators, and the positive or negative feedback texts without authors once at least two students wrote feedback of that type. Only served once the tutor evaluation is enabled, its deadline has passed, the results are released, and the phase providing the teams lists the caller as a tutor.
+// @Description Get the anonymized results of the submitted tutor evaluations written about the caller: averages per competency rated by at least two students, the number of evaluators, and the positive or negative feedback texts without authors once at least two students wrote feedback of that type. Only served once the tutor evaluation is enabled, its deadline has passed, the results are released, and the phase providing the teams lists the caller as a tutor.
 // @Tags evaluations
 // @Produce json
 // @Param coursePhaseID path string true "Course phase ID"

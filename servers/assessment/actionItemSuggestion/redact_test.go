@@ -44,6 +44,25 @@ func TestRedactReplacesTheStudentAndEveryoneElse(t *testing.T) {
 	}
 }
 
+func TestRedactReplacesEachPartOfAMultiPartName(t *testing.T) {
+	redactor := NewRedactor(subjectID, []Person{
+		{ID: subjectID, FirstName: "Anna-Lena Marie", LastName: "von der Heide"},
+		{ID: teammateID, FirstName: "Jean Luc", LastName: "De Luca-Meyer"},
+	})
+
+	tests := map[string]string{
+		"Anna is very motivated":                 "[the student] is very motivated",
+		"Lena's energy and Marie's ideas":        "[the student]'s energy and [the student]'s ideas",
+		"Anna-Lena Marie von der Heide was late": "[the student] was late",
+		"Feedback von Heide, not von der team":   "Feedback von [the student], not von der team",
+		"Luc and Meyer reviewed it with De":      "[another person] and [another person] reviewed it with [another person]",
+		"anna and LUC are not names here":        "anna and LUC are not names here",
+	}
+	for input, expected := range tests {
+		assert.Equal(t, expected, redactor.Redact(input), input)
+	}
+}
+
 // A name the student shares with someone else is read as the student, whatever the order.
 func TestRedactPrefersTheStudentForASharedName(t *testing.T) {
 	people := []Person{

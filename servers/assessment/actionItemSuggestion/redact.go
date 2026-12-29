@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 )
@@ -51,6 +52,11 @@ func (p Person) terms() []term {
 		{text: p.MatriculationNumber},
 		{text: p.Username},
 	}
+	for _, name := range []string{p.FirstName, p.LastName} {
+		for _, part := range nameParts(name) {
+			terms = append(terms, term{text: part, caseSensitive: true})
+		}
+	}
 	// Only a name with both parts is a full name: a lone part keeps its exact case.
 	if strings.TrimSpace(p.FirstName) != "" && strings.TrimSpace(p.LastName) != "" {
 		terms = append(terms, term{text: strings.TrimSpace(p.FirstName) + " " + strings.TrimSpace(p.LastName)})
@@ -59,6 +65,17 @@ func (p Person) terms() []term {
 		terms = append(terms, term{text: p.ID.String()})
 	}
 	return terms
+}
+
+// Lowercase particles such as "von" are skipped: they are ordinary words in feedback text.
+func nameParts(name string) []string {
+	var parts []string
+	for _, part := range strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == '-' }) {
+		if runes := []rune(part); len(runes) >= 2 && unicode.IsUpper(runes[0]) {
+			parts = append(parts, part)
+		}
+	}
+	return parts
 }
 
 type redaction struct {

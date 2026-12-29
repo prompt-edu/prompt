@@ -26,6 +26,7 @@ export interface CoursePhaseConfig {
   // Reported by the server, not part of the saved config
   aiEnabled: boolean
   aiProviderKeyConfigured: boolean
+  aiAvailable: boolean
 }
 
 export interface CreateOrUpdateCoursePhaseConfigRequest {

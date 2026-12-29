@@ -27,6 +27,7 @@ type ActionItemServiceTestSuite struct {
 	testCoursePhaseID         uuid.UUID
 	testCourseParticipationID uuid.UUID
 	testActionItemID          uuid.UUID
+	conn                      *pgxpool.Pool
 }
 
 func (suite *ActionItemServiceTestSuite) SetupSuite() {
@@ -36,6 +37,7 @@ func (suite *ActionItemServiceTestSuite) SetupSuite() {
 		suite.T().Fatalf("Failed to set up test database: %v", err)
 	}
 	suite.cleanup = cleanup
+	suite.conn = testDB.Conn
 	coursePhaseConfigService := coursePhaseConfig.NewCoursePhaseConfigService(*testDB.Queries, testDB.Conn, assessmentSchemas.NewAssessmentSchemaService(*testDB.Queries, testDB.Conn))
 	suite.actionItemService = NewActionItemService(*testDB.Queries, assessmentCompletion.NewAssessmentCompletionService(*testDB.Queries, testDB.Conn, coursePhaseConfigService, testutils.CheckTestParticipant), coursePhaseConfigService, testutils.CheckTestParticipant)
 
@@ -75,6 +77,39 @@ func (suite *ActionItemServiceTestSuite) TestCreateActionItemForParticipantOutsi
 	items, err := suite.actionItemService.ListActionItemsForStudentInPhase(suite.suiteCtx, testutils.OutsideParticipationID, suite.testCoursePhaseID)
 	assert.NoError(suite.T(), err)
 	assert.Empty(suite.T(), items)
+}
+
+// Action items are written once the assessment decision is made, so completing the assessment no
+// longer locks them; releasing the results does.
+func (suite *ActionItemServiceTestSuite) TestActionItemsStayEditableAfterCompletionUntilRelease() {
+	coursePhaseID, participationID := uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		_, err := suite.conn.Exec(suite.suiteCtx, sql, args...)
+		suite.Require().NoError(err)
+	}
+	exec(`INSERT INTO course_phase_config (course_phase_id) VALUES ($1)`, coursePhaseID)
+	exec(`INSERT INTO assessment_completion (course_participation_id, course_phase_id, completed_at, author, completed)
+		VALUES ($1, $2, now(), 'Lecturer', true)`, participationID, coursePhaseID)
+	create := func(action string) error {
+		return suite.actionItemService.CreateActionItem(suite.suiteCtx, "", coursePhaseID, actionItemDTO.CreateActionItemRequest{
+			CourseParticipationID: participationID, Action: action, Author: "Lecturer",
+		})
+	}
+
+	suite.Require().NoError(create("Written after completion"))
+	items, err := suite.actionItemService.ListActionItemsForStudentInPhase(suite.suiteCtx, participationID, coursePhaseID)
+	suite.Require().NoError(err)
+	suite.Require().Len(items, 1)
+	update := actionItemDTO.UpdateActionItemRequest{ID: items[0].ID, CourseParticipationID: participationID, Action: "Edited after completion"}
+	suite.NoError(suite.actionItemService.UpdateActionItem(suite.suiteCtx, coursePhaseID, update))
+
+	exec(`UPDATE course_phase_config SET results_released = true WHERE course_phase_id = $1`, coursePhaseID)
+	suite.ErrorIs(create("Written after the release"), assessmentCompletion.ErrResultsReleased)
+	suite.ErrorIs(suite.actionItemService.UpdateActionItem(suite.suiteCtx, coursePhaseID, update), assessmentCompletion.ErrResultsReleased)
+	suite.ErrorIs(suite.actionItemService.DeleteActionItem(suite.suiteCtx, coursePhaseID, items[0].ID, teamScope.Scope{}), assessmentCompletion.ErrResultsReleased)
+
+	exec(`UPDATE course_phase_config SET results_released = false WHERE course_phase_id = $1`, coursePhaseID)
+	suite.NoError(suite.actionItemService.DeleteActionItem(suite.suiteCtx, coursePhaseID, items[0].ID, teamScope.Scope{}))
 }
 
 func (suite *ActionItemServiceTestSuite) TestGetActionItemNonExistent() {

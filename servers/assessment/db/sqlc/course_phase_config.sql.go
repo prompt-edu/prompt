@@ -12,6 +12,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const areResultsReleased = `-- name: AreResultsReleased :one
+SELECT EXISTS (SELECT 1
+               FROM course_phase_config
+               WHERE course_phase_id = $1
+                 AND results_released)
+`
+
+// A phase without a config has released nothing.
+func (q *Queries) AreResultsReleased(ctx context.Context, coursePhaseID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, areResultsReleased, coursePhaseID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const checkAssessmentSchemaUsageInOtherPhases = `-- name: CheckAssessmentSchemaUsageInOtherPhases :one
 SELECT EXISTS(
     SELECT 1

@@ -77,7 +77,7 @@ func (s *ActionItemSuggestionService) streamSuggestions(c *gin.Context) {
 	}
 
 	authHeader := c.GetHeader("Authorization")
-	prepared, err := s.Prepare(c, authHeader, coursePhaseID, courseParticipationID)
+	prepared, err := s.Prepare(c.Request.Context(), authHeader, coursePhaseID, courseParticipationID)
 	switch {
 	case errors.Is(err, ErrNotAvailable), errors.Is(err, ErrAssessmentNotCompleted), errors.Is(err, ErrNoFeedback):
 		sdkUtils.HandleError(c, http.StatusConflict, err)

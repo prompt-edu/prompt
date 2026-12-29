@@ -16,9 +16,12 @@ const (
 	// Instruction opens the user message. The e2e aimock fixture matches on it.
 	Instruction = "Condense the feedback below into action item suggestions."
 	// maxSources bounds the prompt and the header that maps the citations to feedback items.
-	maxSources  = 100
-	temperature = 0.2
-	maxTokens   = 1024
+	maxSources = 100
+	// maxItemBytes and maxFeedbackBytes bound the text that is redacted and sent, whatever was stored.
+	maxItemBytes     = 4 << 10
+	maxFeedbackBytes = 64 << 10
+	temperature      = 0.2
+	maxTokens        = 1024
 )
 
 // systemPrompt is version 1 of the template. A change to it is a new TemplateVersion, so recorded
@@ -62,17 +65,39 @@ func BuildSources(items []db.FeedbackItem, redactor *Redactor) []Source {
 	}
 	peers := map[uuid.UUID]string{}
 	sources := make([]Source, 0, len(items))
+	budget := maxFeedbackBytes
 	for i, item := range items {
+		if budget < maxItemBytes {
+			break
+		}
+		text := boundedText(item.FeedbackText, maxItemBytes)
+		budget -= len(text)
 		sources = append(sources, Source{
 			Label:  fmt.Sprintf("F%d", i+1),
 			ItemID: item.ID,
 			Kind:   kindNames[item.Type],
 			Tone:   string(item.FeedbackType),
 			Author: pseudonym(item, peers),
-			Text:   redactor.Redact(cleanText(item.FeedbackText)),
+			Text:   redactor.Redact(text),
 		})
 	}
 	return sources
+}
+
+// boundedText cuts at a word, so the redactor never sees a part of a name without the rest of it.
+func boundedText(text string, limit int) string {
+	cut := len(text) > limit
+	if cut {
+		text = text[:limit]
+	}
+	cleaned := cleanText(text)
+	if len(cleaned) > limit {
+		cleaned, cut = cleaned[:limit], true
+	}
+	if cut {
+		cleaned = cleaned[:max(strings.LastIndexByte(cleaned, ' '), 0)]
+	}
+	return cleaned
 }
 
 func pseudonym(item db.FeedbackItem, peers map[uuid.UUID]string) string {

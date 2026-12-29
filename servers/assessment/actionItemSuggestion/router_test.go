@@ -329,9 +329,21 @@ func (s *SuggestionRouterTestSuite) TestPassesTheAIServersRefusalOn() {
 	s.JSONEq(`{"error":"model not allowed"}`, response.Body.String())
 }
 
+// firstWrite closes started when the handler writes its first streamed bytes.
+type firstWrite struct {
+	*httptest.ResponseRecorder
+	once    sync.Once
+	started chan struct{}
+}
+
+func (w *firstWrite) Write(body []byte) (int, error) {
+	w.once.Do(func() { close(w.started) })
+	return w.ResponseRecorder.Write(body)
+}
+
 // streamWarnings runs a suggestion request whose stream ends as streamEnd says, cancels the request
-// after cancelAfter when it is set, and returns the warnings logged.
-func (s *SuggestionRouterTestSuite) streamWarnings(streamEnd string, cancelAfter time.Duration) []*logrus.Entry {
+// once the stream has started when abort is set, and returns the warnings logged.
+func (s *SuggestionRouterTestSuite) streamWarnings(streamEnd string, abort bool) []*logrus.Entry {
 	phaseID, _ := s.newPhase(phaseOptions{completed: true, feedback: true, key: true})
 	s.ai.mu.Lock()
 	s.ai.streamEnd = streamEnd
@@ -341,13 +353,25 @@ func (s *SuggestionRouterTestSuite) streamWarnings(streamEnd string, cancelAfter
 
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
-	if cancelAfter > 0 {
-		time.AfterFunc(cancelAfter, cancel)
+	recorder := &firstWrite{ResponseRecorder: httptest.NewRecorder(), started: make(chan struct{})}
+	if abort {
+		go func() {
+			select {
+			case <-recorder.started:
+			case <-time.After(10 * time.Second):
+			}
+			cancel()
+		}()
 	}
 	request := httptest.NewRequestWithContext(ctx, http.MethodPost, suggestionPath(phaseID, subjectID), nil)
 	request.Header.Set("Authorization", s.lecturer(phaseID))
-	s.router.ServeHTTP(httptest.NewRecorder(), request)
+	s.router.ServeHTTP(recorder, request)
 
+	select {
+	case <-recorder.started:
+	default:
+		s.Fail("the stream never started")
+	}
 	var warnings []*logrus.Entry
 	for _, entry := range hook.AllEntries() {
 		if entry.Level == logrus.WarnLevel {
@@ -358,11 +382,11 @@ func (s *SuggestionRouterTestSuite) streamWarnings(streamEnd string, cancelAfter
 }
 
 func (s *SuggestionRouterTestSuite) TestStaysQuietWhenTheReviewerAborts() {
-	s.Empty(s.streamWarnings("hang", 300*time.Millisecond))
+	s.Empty(s.streamWarnings("hang", true))
 }
 
 func (s *SuggestionRouterTestSuite) TestWarnsWhenTheAIServerBreaksOffTheStream() {
-	warnings := s.streamWarnings("break", 0)
+	warnings := s.streamWarnings("break", false)
 
 	s.Require().Len(warnings, 1)
 	s.Equal("The AI server's stream ended early", warnings[0].Message)

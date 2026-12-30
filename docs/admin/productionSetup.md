@@ -284,7 +284,18 @@ PROMPT now stores uploaded files in an S3-compatible bucket (SeaweedFS S3 gatewa
 
 ---
 
-### 3.4 Start the Docker Containers
+### 3.4 Browser Security Headers
+
+Both production Compose files send these headers without further setup:
+
+- Traefik adds `Strict-Transport-Security` (one year), `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin` to every response.
+- The core client sends a `Content-Security-Policy` with its entry document. Scripts load only from the app's own origin.
+
+The policy allows requests to the origins in the `*_HOST` variables passed to the core client and in `S3_PUBLIC_ENDPOINT`. If the browser reports a blocked request to one of your services, check that its host is set in one of them. A client that needs another origin, for example an image host, must add it to the policy in `clients/core/docker-entrypoint.sh`.
+
+---
+
+### 3.5 Start the Docker Containers
 
 To start the docker containers, run the following command (adjust `<path to your env file>` as needed):
 

@@ -9,6 +9,7 @@ services:
       - "--entrypoints.websecure.address=:443"
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.http.middlewares=security-headers@docker"
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
       - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
@@ -22,6 +23,13 @@ services:
       - ./letsencrypt:/letsencrypt
     networks:
       - prompt-network
+    labels:
+      # Applied to every router on websecure through the entrypoint above. The
+      # Content-Security-Policy is not here: the core client's nginx sends it.
+      - "traefik.enable=true"
+      - "traefik.http.middlewares.security-headers.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.security-headers.headers.contentTypeNosniff=true"
+      - "traefik.http.middlewares.security-headers.headers.referrerPolicy=strict-origin-when-cross-origin"
 
   server:
     image: "ghcr.io/prompt-edu/prompt/prompt-server-core:${SERVER_IMAGE_TAG}"

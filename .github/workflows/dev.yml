@@ -117,6 +117,8 @@ jobs:
     uses: ./.github/workflows/quality-clients.yml
     with:
       clients: ${{ needs.changes.outputs.clients }}
+  quality-chart:
+    uses: ./.github/workflows/quality-chart.yml
   # A PR that touches no client skips quality-clients, which must not skip the
   # e2e shards its server changes select.
   e2e-tests:

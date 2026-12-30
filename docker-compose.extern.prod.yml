@@ -35,7 +35,10 @@ services:
       - "traefik.http.routers.server.tls.certresolver=letsencrypt"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=300"
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=100"
-      - "traefik.http.routers.server.middlewares=api-ratelimit"
+      # Trace context from outside is not trusted: a caller could force its requests to be recorded.
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.traceparent="
+      - "traefik.http.middlewares.no-trace-context.headers.customrequestheaders.tracestate="
+      - "traefik.http.routers.server.middlewares=api-ratelimit,no-trace-context"
     depends_on:
       db:
         condition: service_healthy
@@ -62,8 +65,6 @@ services:
       - SMTP_PASSWORD
       - SENDER_EMAIL
       - SENDER_NAME
-      - SENTRY_DSN_CORE
-      - SENTRY_ENABLED
       - GITHUB_SHA
     networks:
       - prompt-network

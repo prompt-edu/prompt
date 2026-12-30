@@ -37,7 +37,7 @@ func CheckParticipantInPhase(ctx context.Context, authHeader string, coursePhase
 		log.Error("could not build course phase participations url: ", err)
 		return ErrParticipantLookup
 	}
-	data, err := promptSDK.FetchJSON(requestURL, authHeader)
+	data, err := promptSDK.FetchJSON(ctx, requestURL, authHeader)
 	if err != nil {
 		log.Error("could not fetch course phase participations: ", err)
 		return ErrParticipantLookup
@@ -58,7 +58,7 @@ func CheckParticipantInPhase(ctx context.Context, authHeader string, coursePhase
 
 func GetParticipationsForCoursePhase(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]coursePhaseConfigDTO.AssessmentParticipationWithStudent, error) {
 	coreURL := sdkUtils.GetCoreUrl()
-	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(coreURL, authHeader, coursePhaseID)
+	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		log.Error("could not fetch course phase participations with students: ", err)
 		return nil, errors.New("could not fetch course phase participations with students")
@@ -69,7 +69,7 @@ func GetParticipationsForCoursePhase(ctx context.Context, authHeader string, cou
 
 func GetParticipationForStudent(ctx context.Context, authHeader string, coursePhaseID uuid.UUID, courseParticipationID uuid.UUID) (coursePhaseConfigDTO.AssessmentParticipationWithStudent, error) {
 	coreURL := sdkUtils.GetCoreUrl()
-	participation, err := promptSDK.FetchAndMergeCourseParticipationWithResolution(coreURL, authHeader, coursePhaseID, courseParticipationID)
+	participation, err := promptSDK.FetchAndMergeCourseParticipationWithResolution(ctx, coreURL, authHeader, coursePhaseID, courseParticipationID)
 	if err != nil {
 		log.Error("could not fetch course phase participation with student: ", err)
 		return coursePhaseConfigDTO.AssessmentParticipationWithStudent{}, errors.New("could not fetch course phase participation with student")
@@ -214,7 +214,7 @@ func parseTeams(teamsRaw interface{}) ([]promptTypes.Team, error) {
 
 func GetTeamsForCoursePhase(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]promptTypes.Team, error) {
 	coreURL := sdkUtils.GetCoreUrl()
-	cpWithResoultion, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(coreURL, authHeader, coursePhaseID)
+	cpWithResoultion, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		log.Error("could not fetch course phase with resolution: ", err)
 		return nil, errors.New("could not fetch course phase with resolution")

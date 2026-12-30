@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -21,8 +22,8 @@ type teamTarget struct {
 	Name string    `json:"name"`
 }
 
-func (s *Service) fetchIndividualTargets(authHeader string, coursePhaseID uuid.UUID) ([]TargetResponse, error) {
-	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(s.coreURL, authHeader, coursePhaseID)
+func (s *Service) fetchIndividualTargets(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]TargetResponse, error) {
+	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, s.coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		return nil, fmt.Errorf("fetch course phase participations: %w", err)
 	}
@@ -39,8 +40,8 @@ func (s *Service) fetchIndividualTargets(authHeader string, coursePhaseID uuid.U
 	return targets, nil
 }
 
-func (s *Service) fetchTeamTargets(authHeader string, coursePhaseID uuid.UUID) ([]TargetResponse, error) {
-	phaseData, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(s.coreURL, authHeader, coursePhaseID)
+func (s *Service) fetchTeamTargets(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) ([]TargetResponse, error) {
+	phaseData, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(ctx, s.coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		return nil, fmt.Errorf("fetch course phase team data: %w", err)
 	}
@@ -63,9 +64,9 @@ func (s *Service) fetchTeamTargets(authHeader string, coursePhaseID uuid.UUID) (
 	return targets, nil
 }
 
-func (s *Service) fetchOwnTeamID(authHeader string, coursePhaseID, courseParticipationID uuid.UUID) (uuid.UUID, error) {
+func (s *Service) fetchOwnTeamID(ctx context.Context, authHeader string, coursePhaseID, courseParticipationID uuid.UUID) (uuid.UUID, error) {
 	url := strings.TrimRight(s.coreURL, "/") + "/api/course_phases/" + coursePhaseID.String() + "/participations/self"
-	data, err := promptSDK.FetchJSON(url, authHeader)
+	data, err := promptSDK.FetchJSON(ctx, url, authHeader)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("fetch own course phase participation: %w", err)
 	}
@@ -80,7 +81,7 @@ func (s *Service) fetchOwnTeamID(authHeader string, coursePhaseID, coursePartici
 		if resolution.DtoName != "teamAllocation" {
 			continue
 		}
-		resolved, err := promptSDK.ResolveParticipation(authHeader, resolution, courseParticipationID)
+		resolved, err := promptSDK.ResolveParticipation(ctx, authHeader, resolution, courseParticipationID)
 		if err != nil {
 			return uuid.Nil, fmt.Errorf("resolve current team allocation: %w", err)
 		}

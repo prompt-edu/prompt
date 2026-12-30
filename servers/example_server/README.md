@@ -42,7 +42,7 @@ sqlc.yaml            sqlc config (postgresql, pgx/v5, output db/sqlc)
 
 ## What the code demonstrates
 
-- **SDK bootstrap**: `promptSDK.Bootstrap` runs Sentry, migrations, the DB pool, CORS, audit,
+- **SDK bootstrap**: `promptSDK.Bootstrap` sets up logging and tracing, runs migrations, the DB pool, CORS, audit,
   Keycloak, the `/info` endpoint and graceful shutdown; `main.go` only passes the service's
   options and a `registerRoutes` callback, which protects each route with
   `promptSDK.AuthenticationMiddleware(promptSDK.PromptAdmin, ...)`.

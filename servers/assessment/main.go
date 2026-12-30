@@ -62,7 +62,6 @@ func main() {
 		BasePath:       "/assessment/api",
 		DBEnvPrefix:    "ASSESSMENT",
 		DefaultDBPort:  "5435",
-		SentryDSNEnv:   "SENTRY_DSN_ASSESSMENT",
 		DefaultAddress: "localhost:8085",
 		Capabilities: map[string]bool{
 			promptTypes.CapabilityPrivacyExport:   true,

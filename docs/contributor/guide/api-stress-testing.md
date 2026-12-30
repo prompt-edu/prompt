@@ -53,7 +53,7 @@ stack you already have running:
 - Postgres/SeaweedFS data live in named volumes (the worktree stays clean).
 - Compose **concatenates** `ports`/`volumes` across files, so the override uses the
   `!override` YAML tag to *replace* them.
-- Sentry is disabled; Keycloak's access-token lifespan is raised to 1h (a full run
+- Tracing is off; Keycloak's access-token lifespan is raised to 1h (a full run
   outlasts the 300s default).
 
 ## Running it

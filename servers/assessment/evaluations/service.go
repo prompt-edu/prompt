@@ -31,7 +31,7 @@ type coursePhaseConfigProvider interface {
 
 // OwnTutorResolver returns the tutor id the caller has in the phase providing the teams, and
 // whether the caller is a tutor there at all.
-type OwnTutorResolver func(authHeader string, coursePhaseID uuid.UUID) (tutorID uuid.UUID, found bool, err error)
+type OwnTutorResolver func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (tutorID uuid.UUID, found bool, err error)
 
 type EvaluationService struct {
 	queries              db.Queries

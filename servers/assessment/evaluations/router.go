@@ -360,7 +360,7 @@ func (s *EvaluationService) getMyTutorEvaluationResults(c *gin.Context) {
 		return
 	}
 
-	tutorID, found, err := s.resolveOwnTutor(c.GetHeader("Authorization"), coursePhaseID)
+	tutorID, found, err := s.resolveOwnTutor(c.Request.Context(), c.GetHeader("Authorization"), coursePhaseID)
 	if err != nil {
 		log.WithError(err).Error("could not resolve the caller's tutor record")
 		sdkUtils.HandleError(c, http.StatusBadGateway, errors.New("could not resolve the caller's tutor record"))

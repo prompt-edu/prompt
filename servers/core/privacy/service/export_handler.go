@@ -93,7 +93,7 @@ func (s *PrivacyService) RunDataExport(ctx context.Context, authHeader string, e
 		i := i
 
 		wg.Go(func() {
-			result := RequestExportFromCPM(exportState.ExternalExports[i], authHeader)
+			result := RequestExportFromCPM(ctx, exportState.ExternalExports[i], authHeader)
 
 			if setErr := s.SetExportDocStatus(context.WithoutCancel(ctx), exportState.ExternalExports[i].ExportDoc.ID, exportResultToDBStatus(result)); setErr != nil {
 				log.WithError(setErr).Error("failed to set export doc status")

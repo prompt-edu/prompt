@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"io"
 	"net/http"
 	"strings"
@@ -59,6 +60,9 @@ func (s *CoursePhaseConfigService) SendEvaluationReminderManualTrigger(
 	coursePhaseID uuid.UUID,
 	evaluationType assessmentType.AssessmentType,
 ) (coursePhaseConfigDTO.EvaluationReminderSendReport, error) {
+	ctx, span := tracing.Start(ctx, "send evaluation reminders")
+	defer span.End()
+
 	report := coursePhaseConfigDTO.EvaluationReminderSendReport{
 		SuccessfulEmails:    make([]string, 0),
 		FailedEmails:        make([]string, 0),
@@ -180,7 +184,7 @@ func getCoreCoursePhase(ctx context.Context, authHeader string, coursePhaseID uu
 		req.Header.Set("Authorization", authHeader)
 	}
 
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := tracing.NewHTTPClient(15 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return coreCoursePhaseResponse{}, fmt.Errorf("failed to fetch course phase from core: %w", err)
@@ -231,7 +235,7 @@ func sendManualMail(
 		req.Header.Set("Authorization", authHeader)
 	}
 
-	client := &http.Client{Timeout: coreManualMailTimeout}
+	client := tracing.NewHTTPClient(coreManualMailTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return coreManualMailReport{}, fmt.Errorf("failed to send manual mails via core: %w", err)

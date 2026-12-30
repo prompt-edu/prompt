@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"math/rand"
 	"net/http"
 	"strings"
@@ -69,9 +70,10 @@ func NewWorkerWithResolver(pool *pgxpool.Pool, resolver TargetResolver) *Worker 
 
 // RunPendingInstances processes all pending instances for the given course phase.
 // Spawning is done in a goroutine so the HTTP handler returns immediately.
-func (w *Worker) RunPendingInstances(authHeader string, coursePhaseID uuid.UUID) {
+func (w *Worker) RunPendingInstances(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) {
+	background := tracing.Detach(ctx)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), workerTimeout)
+		ctx, cancel := context.WithTimeout(background, workerTimeout)
 		defer cancel()
 
 		if err := w.processPhase(ctx, authHeader, coursePhaseID); err != nil {

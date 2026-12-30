@@ -115,7 +115,7 @@ func (r *CoreTargetResolver) ResolveTargets(ctx context.Context, authHeader stri
 }
 
 func (r *CoreTargetResolver) resolveStudentTargets(ctx context.Context, authHeader string, cfg db.CoursePhaseConfig, coursePhaseID uuid.UUID) ([]ProvisioningTarget, error) {
-	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(r.coreURL, authHeader, coursePhaseID)
+	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, r.coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		return nil, fmt.Errorf("fetch participations: %w", err)
 	}
@@ -154,7 +154,7 @@ func (r *CoreTargetResolver) resolveStudentTargets(ctx context.Context, authHead
 }
 
 func (r *CoreTargetResolver) resolveTeamTargets(ctx context.Context, authHeader string, cfg db.CoursePhaseConfig, coursePhaseID uuid.UUID) ([]ProvisioningTarget, error) {
-	phaseData, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(r.coreURL, authHeader, coursePhaseID)
+	phaseData, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(ctx, r.coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		return nil, fmt.Errorf("fetch phase data with resolution: %w", err)
 	}
@@ -237,7 +237,7 @@ func personLabel(firstName, lastName string, id uuid.UUID) string {
 }
 
 func (r *CoreTargetResolver) studentsByParticipationID(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]promptTypes.Student, error) {
-	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(r.coreURL, authHeader, coursePhaseID)
+	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, r.coreURL, authHeader, coursePhaseID)
 	if err != nil {
 		return nil, fmt.Errorf("fetch source participations: %w", err)
 	}

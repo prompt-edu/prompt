@@ -130,7 +130,7 @@ func TestSendManualMailTriggerServiceError(t *testing.T) {
 	router.ServeHTTP(resp, req)
 
 	assert.Equal(t, http.StatusInternalServerError, resp.Code)
-	assert.Contains(t, resp.Body.String(), "sending failed")
+	assert.NotContains(t, resp.Body.String(), "sending failed", "the cause of a 5xx stays out of the response")
 }
 
 func TestSendManualMailTriggerValidationError(t *testing.T) {

@@ -1,6 +1,7 @@
 package coreRequests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -11,7 +12,7 @@ import (
 
 // GetCourses fetches courses from the core service.
 // It returns a slice of Course objects containing course information including phases.
-func GetCourses(coreURL string, authHeader string) ([]coreRequestDTO.Course, error) {
+func GetCourses(ctx context.Context, coreURL string, authHeader string) ([]coreRequestDTO.Course, error) {
 	if coreURL == "" {
 		return nil, fmt.Errorf("coreURL cannot be empty")
 	}
@@ -20,7 +21,7 @@ func GetCourses(coreURL string, authHeader string) ([]coreRequestDTO.Course, err
 	// Ensure proper URL concatenation by trimming trailing slash from base URL
 	url := strings.TrimRight(coreURL, "/") + path
 
-	data, err := promptSDK.FetchJSON(url, authHeader)
+	data, err := promptSDK.FetchJSON(ctx, url, authHeader)
 	if err != nil {
 		return nil, err
 	}

@@ -29,12 +29,12 @@ var (
 
 // participantResolver returns the participants of a course phase keyed by course
 // participation ID. It is a field on the service so tests can stub the core call.
-type participantResolver func(authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error)
+type participantResolver func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error)
 
 // DefaultParticipantResolver resolves participants against the core service.
 func DefaultParticipantResolver() participantResolver {
-	return func(authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error) {
-		return coreRequests.GetCoursePhaseParticipants(sdkUtils.GetCoreUrl(), authHeader, coursePhaseID)
+	return func(ctx context.Context, authHeader string, coursePhaseID uuid.UUID) (map[uuid.UUID]coreRequests.Participant, error) {
+		return coreRequests.GetCoursePhaseParticipants(ctx, sdkUtils.GetCoreUrl(), authHeader, coursePhaseID)
 	}
 }
 
@@ -81,7 +81,7 @@ func (s *AllocationService) GetAllocationByCourseParticipationID(ctx context.Con
 
 // UpsertAllocation assigns a participant to a team.
 func (s *AllocationService) UpsertAllocation(ctx context.Context, authHeader string, coursePhaseID, courseParticipationID, teamID uuid.UUID) error {
-	participants, err := s.resolveParticipants(authHeader, coursePhaseID)
+	participants, err := s.resolveParticipants(ctx, authHeader, coursePhaseID)
 	if err != nil {
 		log.Error("could not fetch course phase participants from core: ", err)
 		return ErrParticipantLookup

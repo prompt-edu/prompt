@@ -16,10 +16,7 @@ export type CreateOrUpdateAssessmentCompletionRequest = {
 }
 
 export type AssessmentCompletionSkipReason =
-  | 'no_completion'
-  | 'remaining_assessments'
-  | 'already_completed'
-  | 'not_completed'
+  'no_completion' | 'remaining_assessments' | 'already_completed' | 'not_completed'
 
 export interface SkippedAssessmentCompletion {
   courseParticipationID: string // UUID

@@ -140,7 +140,7 @@ resp, err := tracing.NewHTTPClient(10 * time.Second).Do(req)
 `http.Get`, `http.DefaultClient` or a bare `&http.Client{}`: the call still works, but the called
 service starts a new trace.
 
-**3. Detach before you start a goroutine.** A request's context is cancelled, and its gin context
+**3. Detach before you start a goroutine.** A request's context is canceled, and its gin context
 is reused, as soon as the handler returns. Work that outlives the request takes a detached context:
 
 ```go

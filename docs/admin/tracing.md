@@ -23,8 +23,16 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
 
 `COMPOSE_PROFILES` is a list. If you already use a profile, keep it: `COMPOSE_PROFILES=ai,tracing`.
 
-To turn it off again, set `TRACING_ENABLED=false` and deploy. The stored traces stay in the
-`jaeger_data` volume. Jaeger deletes expired traces only while it runs, so a stopped Jaeger keeps
+To turn it off again, set `TRACING_ENABLED=false` and deploy. With plain `docker compose`, remove
+`tracing` from `COMPOSE_PROFILES` and empty `OTEL_EXPORTER_OTLP_ENDPOINT` in `.env`, then recreate
+the servers and stop Jaeger:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml stop jaeger
+```
+
+The stored traces stay in the `jaeger_data` volume. Jaeger deletes expired traces only while it runs, so a stopped Jaeger keeps
 them. To delete them, remove the stopped container and list the matching volumes:
 
 ```bash

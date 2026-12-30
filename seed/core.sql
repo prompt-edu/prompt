@@ -11,6 +11,10 @@
 -- file with --single-transaction, so the file itself carries no BEGIN/COMMIT.
 
 
+-- The failed deletion request of the privacy retry spec is seed-owned, so it goes
+-- before the guard below, which refuses deletion requests on seeded students.
+DELETE FROM privacy_deletion_request WHERE id = 'de000011-0000-0000-0000-000000000011';
+
 -- Deleting a seeded student is the one destructive step: student rows are global
 -- and course_participation.student_id is ON DELETE CASCADE, so a participation
 -- created outside the seeded courses would be silently destroyed. Notes cascade
@@ -42,6 +46,7 @@ DECLARE
         'a5000007-0000-4000-8000-000000000007',
         'e0000009-0000-0000-0000-000000000009',
         'e0000010-0000-0000-0000-000000000010',
+        'e0000011-0000-0000-0000-000000000011',
         'e1000001-0000-0000-0000-000000000001',
         'e1000002-0000-0000-0000-000000000002',
         'e1000003-0000-0000-0000-000000000003',
@@ -114,6 +119,7 @@ DELETE FROM student WHERE id IN (
     'a5000007-0000-4000-8000-000000000007',
     'e0000009-0000-0000-0000-000000000009',
     'e0000010-0000-0000-0000-000000000010',
+    'e0000011-0000-0000-0000-000000000011',
     'e1000001-0000-0000-0000-000000000001',
     'e1000002-0000-0000-0000-000000000002',
     'e1000003-0000-0000-0000-000000000003',
@@ -198,6 +204,20 @@ INSERT INTO student (id, first_name, last_name, email, matriculation_number, uni
 -- created during the run never can. No Keycloak account: admins delete this one.
 INSERT INTO student (id, first_name, last_name, email, matriculation_number, university_login, has_university_account, gender, nationality, study_program, study_degree, current_semester, last_modified)
     VALUES ('e0000010-0000-0000-0000-000000000010', 'Ida', 'Inactive', 'inactive_subject@example.com', '00000010', 'ii10tum', true, 'female', 'DE', 'Computer Science', 'bachelor', 3, '2015-01-01 12:00:00.000000');
+-- Subject of the privacy retry spec: an admin-initiated deletion whose core part failed,
+-- so the student still exists while another module already succeeded. Retrying it
+-- deletes this student. No Keycloak account.
+INSERT INTO student (id, first_name, last_name, email, matriculation_number, university_login, has_university_account, gender, nationality, study_program, study_degree, current_semester, last_modified)
+    VALUES ('e0000011-0000-0000-0000-000000000011', 'Rita', 'Retry', 'retry_subject@example.com', '00000011', 'rr11tum', true, 'female', 'DE', 'Computer Science', 'bachelor', 3, '2025-01-09 12:00:00.000000');
+INSERT INTO privacy_deletion_request (id, user_id, student_id, requested_at, status, auditor_id, auditor_name, auditor_email, auditor_responded_at, auditor_note, completed_at, subject_identifiers)
+    VALUES ('de000011-0000-0000-0000-000000000011', NULL, 'e0000011-0000-0000-0000-000000000011', '2026-01-12 09:00:00+00', 'failed',
+            NULL, 'Seeded Admin', 'admin@example.com', '2026-01-12 09:00:00+00', 'Admin-initiated bulk deletion', '2026-01-12 09:01:00+00',
+            '{"userID": "00000000-0000-0000-0000-000000000000", "studentID": "e0000011-0000-0000-0000-000000000011", "courseParticipationIDs": []}');
+INSERT INTO privacy_deletion_subrequest (id, deletion_request_id, source_name, api_url, status, created_at, completed_at, error_message)
+    VALUES ('de000011-0000-0000-0000-0000000000c1', 'de000011-0000-0000-0000-000000000011', 'Core', '', 'failed',
+            '2026-01-12 09:00:00+00', '2026-01-12 09:01:00+00', 'begin deletion transaction: connection refused'),
+           ('de000011-0000-0000-0000-0000000000c2', 'de000011-0000-0000-0000-000000000011', 'Interview', '', 'succeeded',
+            '2026-01-12 09:00:00+00', '2026-01-12 09:01:00+00', '');
 
 -- The demo org. Its Keycloak groups /Orgs/demo-chair/{Admin,Member}, its client roles
 -- org-demo-chair-{Admin,Member} and the users org-admin and org-member are part of both

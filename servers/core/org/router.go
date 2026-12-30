@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt-sdk/audit"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/keycloakRealmManager"
 	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
@@ -460,8 +461,9 @@ func handleServiceError(c *gin.Context, err error, fallbackMessage string) {
 	case errors.Is(err, ErrDuplicateOrgSlug), errors.Is(err, ErrOrgHasChildOrgs), errors.Is(err, ErrOrgHasCourses), errors.Is(err, ErrAlreadyOrgMember), errors.Is(err, ErrMembershipBusy):
 		sdkUtils.HandleError(c, http.StatusConflict, err)
 	case errors.Is(err, ErrOrgMembersRemoved):
-		log.Error(err)
-		sdkUtils.HandleError(c, http.StatusInternalServerError, ErrOrgMembersRemoved)
+		// HandleError hides the cause of a 5xx, but the admin has to act on this one.
+		tracing.SetRequestError(c, err)
+		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: ErrOrgMembersRemoved.Error()})
 	default:
 		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New(fallbackMessage))

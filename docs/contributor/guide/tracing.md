@@ -16,8 +16,11 @@ A service that starts through `promptSDK.Bootstrap` is traced completely:
 - every request is a span, named after its route
 - every database query is a child span (the SQL text, never the arguments)
 - every call to another PROMPT service through the SDK helpers or `tracing.NewHTTPClient` is a
-  child span, and the called service continues the same trace (see rule 2 below)
-- a request that ends with a 5xx is marked as failed and carries the error
+  child span, and the called service continues the same trace (see rule 2 below). In production,
+  calls from core to a phase server are the exception: they go through the public proxy, which
+  [removes the trace headers](/admin/tracing#requests-from-outside)
+- a request that ends with a 5xx is marked as failed and carries the error that the handler passed to
+  `sdkUtils.HandleError`
 - spans carry the user ID, the roles and the course phase ID, never names or e-mail addresses
 
 `/info`, `/hello`, `/health` and CORS preflights are not traced.
@@ -84,7 +87,8 @@ so you can follow the red spans down to the service where the error started.
 ### What traces are good for
 
 - **"Why does this request return a 500?"** Take the `X-Trace-Id` of the response, open the trace
-  and follow the red spans. The error text is on the deepest one.
+  and follow the red spans. The error text is on the deepest one. If that span has none, search the
+  server log for the `trace_id`.
 - **"Why is this page slow?"** Open the trace of the slow request and look for the widest span.
   Many short query spans of the same kind in a row are a query in a loop.
 - **"Which services does this feature touch?"** One trace shows every service and every query of
@@ -98,14 +102,15 @@ so you can follow the red spans down to the service where the error started.
 | --- | --- |
 | No trace at all | Jaeger is not running (`make db`), or `OTEL_EXPORTER_OTLP_ENDPOINT` is empty in `.env.dev`. With an empty endpoint the responses carry no `X-Trace-Id` either. Restart the server after you change it. |
 | The response has no `X-Trace-Id` | The route is `/info`, `/hello` or `/health`, or the request is a CORS preflight. |
-| The called service shows up as a trace of its own | The call did not use `tracing.NewHTTPClient`, or it did not get the request's context. See rule 2 below. |
+| The called service shows up as a trace of its own | The call did not use `tracing.NewHTTPClient`, or it did not get the request's context. See rule 2 below. In production it is expected for calls from core to a phase server, because the public proxy removes the trace headers. |
 | Queries show up as traces of their own | The code passed `context.Background()` instead of the request's context. See rule 1 below. |
 | Work in a goroutine is missing | The goroutine used the request's context after the handler returned. See rule 3 below. |
 
 ### Turn it off
 
 Set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env.dev` and restart the servers. This covers the
-servers that `make` starts on the host. Servers in Docker get `http://jaeger:4318` from
+servers that `make` starts on the host. If your shell sets `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, unset
+it as well: tracing is off only when both are empty. Servers in Docker get `http://jaeger:4318` from
 `docker-compose.yml`; without the `jaeger` container they export to nowhere, which is harmless.
 Tests do not need Jaeger.
 
@@ -195,7 +200,7 @@ router.Use(tracing.Middleware("core")...) // request span, request log line, pan
 
 | Variable | Meaning |
 | --- | --- |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where traces go, for example `http://jaeger:4318`. Empty or unset: tracing is off. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where traces go, for example `http://jaeger:4318`. Tracing is off when this and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are both empty or unset. |
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | How much is recorded. Unset records every request. |
 | `TRACE_RETENTION` | How long Jaeger keeps a trace, default `168h`. |
 

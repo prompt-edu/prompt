@@ -2,27 +2,44 @@ name: Discord PR Notification
 
 on:
   pull_request:
-    types: [labeled]
+    types: [opened, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
   notify:
-    if: github.event.label.name == 'schau mi o'
+    # Fork PRs get no secrets, so the webhook call would fail there.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Send Discord Notification
-        uses: appleboy/discord-action@v1.2.0
-        with:
-          webhook_id: ${{ secrets.DISCORD_WEBHOOK_ID }}
-          webhook_token: ${{ secrets.DISCORD_WEBHOOK_TOKEN }}
-          username: "PROMPT Review Bot"
-          avatar_url: "https://prompt.aet.cit.tum.de/img/prompt_logo.svg"
-          message: |
-            🚀 **New Review Request!**
-            
-            **PR:** [${{ github.event.pull_request.title }}](${{ github.event.pull_request.html_url }})
-            **Author:** ${{ github.event.pull_request.user.login }}
-            
-            @Maintainers, please have a look! (schau mi o! 😉)
+      - name: Send Discord notification
+        env:
+          WEBHOOK_ID: ${{ secrets.DISCORD_WEBHOOK_ID }}
+          WEBHOOK_TOKEN: ${{ secrets.DISCORD_WEBHOOK_TOKEN }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+
+          payload=$(jq -n \
+            --arg title "$PR_TITLE" \
+            --arg url "$PR_URL" \
+            --arg author "$PR_AUTHOR" \
+            '{
+              username: "PROMPT Review Bot",
+              avatar_url: "https://prompt.aet.cit.tum.de/img/prompt_logo.svg",
+              flags: 4,
+              allowed_mentions: { parse: [] },
+              content: "New PR: [\($title)](\($url)) by \($author)"
+            }')
+
+          curl "https://discord.com/api/webhooks/$WEBHOOK_ID/$WEBHOOK_TOKEN" \
+            --silent --show-error --fail-with-body \
+            --retry 3 --retry-delay 2 --retry-max-time 60 \
+            --header "Content-Type: application/json" \
+            --data-binary "$payload"

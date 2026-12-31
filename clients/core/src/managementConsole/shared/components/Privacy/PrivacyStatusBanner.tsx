@@ -2,12 +2,7 @@ import { Ban, CircleCheck, CircleX, Clock, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 export type PrivacyStatusBannerState =
-  | 'success'
-  | 'partial'
-  | 'failure'
-  | 'in_progress'
-  | 'pending_approval'
-  | 'rejected'
+  'success' | 'partial' | 'failure' | 'in_progress' | 'pending_approval' | 'rejected'
 
 interface PrivacyStatusBannerProps {
   subject: string

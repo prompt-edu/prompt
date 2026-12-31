@@ -13,9 +13,7 @@ import {
 } from '../../../utils/applicationCsvExportSettings'
 
 type ApplicationQuestion =
-  | ApplicationQuestionText
-  | ApplicationQuestionMultiSelect
-  | ApplicationQuestionFileUpload
+  ApplicationQuestionText | ApplicationQuestionMultiSelect | ApplicationQuestionFileUpload
 
 interface CsvColumn {
   header: string

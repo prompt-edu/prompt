@@ -19,7 +19,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/ai/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/ai/calls"
 	db "github.com/prompt-edu/prompt/servers/ai/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/ai/encryption"
 	"github.com/prompt-edu/prompt/servers/ai/gateway"
 	"github.com/prompt-edu/prompt/servers/ai/privacy"
 	"github.com/prompt-edu/prompt/servers/ai/retention"
@@ -55,7 +54,6 @@ type config struct {
 	coreURL               string
 	clientHost            string
 	serviceKeys           serviceAuth.Keys
-	box                   *encryption.Box
 }
 
 func loadConfig() (config, error) {
@@ -83,10 +81,6 @@ func loadConfig() (config, error) {
 	if len(serviceKeys) == 0 {
 		log.Warn("AI_SERVICE_KEYS is empty, so no phase service can call the inference routes")
 	}
-	box, err := encryption.New()
-	if err != nil {
-		return config{}, err
-	}
 	return config{
 		providerURL:           providerURL,
 		allowedModels:         allowedModels,
@@ -95,7 +89,6 @@ func loadConfig() (config, error) {
 		coreURL:               sdkUtils.GetCoreUrl(),
 		clientHost:            promptSDK.GetEnv("CORE_HOST", "http://localhost:3000"),
 		serviceKeys:           serviceKeys,
-		box:                   box,
 	}, nil
 }
 
@@ -109,8 +102,8 @@ func newRouter() *gin.Engine {
 // No audit middleware: AI calls are audited in this service's own database, never in core's.
 func setupRouter(router *gin.Engine, conn *pgxpool.Pool, cfg config) {
 	queries := db.New(conn)
-	callService := calls.NewService(queries, conn, cfg.providerURL.Host, cfg.serverVersion, cfg.box)
-	privacyService := privacy.NewService(queries, conn, cfg.box)
+	callService := calls.NewService(queries, conn, cfg.providerURL.Host, cfg.serverVersion)
+	privacyService := privacy.NewService(queries, conn)
 
 	router.Use(promptSDK.CORSMiddleware(cfg.clientHost))
 	api := router.Group("/ai/api")

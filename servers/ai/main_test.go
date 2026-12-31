@@ -23,21 +23,19 @@ import (
 	"github.com/prompt-edu/prompt/servers/ai/calls"
 	"github.com/prompt-edu/prompt/servers/ai/calls/callDTO"
 	db "github.com/prompt-edu/prompt/servers/ai/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/ai/encryption"
 	"github.com/prompt-edu/prompt/servers/ai/testutils"
 	"github.com/stretchr/testify/suite"
 )
 
 const (
-	testEncryptionKey = "ZTJlLWFpLXRlc3Qta2V5LW5vdC1hLXJlYWwtc2VjcmU="
-	testLogosKey      = "logos-test-key-7f3a"
-	testFeature       = "assessment.action_item_suggestions"
-	testService       = "assessment"
-	testServiceKey    = "assessment-service-key"
-	otherService      = "interview"
-	otherServiceKey   = "interview-service-key"
-	summaryPrompt     = "Summarize the peer feedback"
-	summaryAnswer     = "The team communicates well and should record its decisions earlier."
+	testLogosKey    = "logos-test-key-7f3a"
+	testFeature     = "assessment.action_item_suggestions"
+	testService     = "assessment"
+	testServiceKey  = "assessment-service-key"
+	otherService    = "interview"
+	otherServiceKey = "interview-service-key"
+	summaryPrompt   = "Summarize the peer feedback"
+	summaryAnswer   = "The team communicates well and should record its decisions earlier."
 )
 
 type AIServerSuite struct {
@@ -55,7 +53,6 @@ type AIServerSuite struct {
 
 func (s *AIServerSuite) SetupSuite() {
 	s.ctx = context.Background()
-	s.T().Setenv("AI_ENCRYPTION_KEYS", "1:"+testEncryptionKey)
 	gin.SetMode(gin.TestMode)
 
 	testDB, stopDB, err := sdkTestUtils.SetupTestDBWithMigrations(s.ctx, "db/migration", func(conn *pgxpool.Pool) *db.Queries { return db.New(conn) })
@@ -75,8 +72,6 @@ func (s *AIServerSuite) SetupSuite() {
 
 	providerURL, err := url.Parse(aimock.BaseURL + "/v1")
 	s.Require().NoError(err)
-	box, err := encryption.New()
-	s.Require().NoError(err)
 	// The same middleware as main, since gin's recovery decides how a broken stream ends.
 	router := newRouter()
 	setupRouter(router, testDB.Conn, config{
@@ -87,7 +82,6 @@ func (s *AIServerSuite) SetupSuite() {
 		coreURL:               identity.CoreURL,
 		clientHost:            "http://localhost:3000",
 		serviceKeys:           serviceAuth.ParseKeys(testService + ":" + testServiceKey + "," + otherService + ":" + otherServiceKey),
-		box:                   box,
 	})
 	s.server = httptest.NewServer(router)
 	s.cleanups = append(s.cleanups, s.server.Close)
@@ -360,6 +354,13 @@ func (s *AIServerSuite) TestNonStreamedCompletionIsRecorded() {
 	s.False(row.Streamed)
 	s.Equal(1, row.Subjects)
 	s.True(row.HasContent)
+
+	var storedRequest, storedResponse string
+	s.Require().NoError(s.db.Conn.QueryRow(s.ctx,
+		"SELECT convert_from(request, 'UTF8'), convert_from(response, 'UTF8') FROM ai_call_content WHERE call_id = $1",
+		response.Header.Get(ai.CallIDHeader)).Scan(&storedRequest, &storedResponse))
+	s.Contains(storedRequest, summaryPrompt, "the request is stored in plain form")
+	s.Contains(storedResponse, summaryAnswer, "the response is stored in plain form")
 
 	requests := s.providerRequests()
 	s.Require().Len(requests, 1)

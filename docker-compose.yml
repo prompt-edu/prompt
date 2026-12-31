@@ -374,7 +374,6 @@ services:
       - DEBUG
       - AI_PROVIDER_BASE_URL
       - AI_ALLOWED_MODELS
-      - AI_ENCRYPTION_KEYS
       - AI_AUDIT_METADATA_RETENTION_DAYS
       - AI_SERVICE_KEYS
       # Traces go to the jaeger service of this stack, see docs/contributor/guide/tracing.md.

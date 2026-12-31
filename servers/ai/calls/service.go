@@ -15,8 +15,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/ai"
 	"github.com/prompt-edu/prompt/servers/ai/calls/callDTO"
 	db "github.com/prompt-edu/prompt/servers/ai/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/ai/encryption"
-	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -38,11 +36,10 @@ type Service struct {
 	conn          *pgxpool.Pool
 	provider      string
 	serverVersion string
-	box           *encryption.Box
 }
 
-func NewService(queries *db.Queries, conn *pgxpool.Pool, provider, serverVersion string, box *encryption.Box) *Service {
-	return &Service{queries: queries, conn: conn, provider: provider, serverVersion: serverVersion, box: box}
+func NewService(queries *db.Queries, conn *pgxpool.Pool, provider, serverVersion string) *Service {
+	return &Service{queries: queries, conn: conn, provider: provider, serverVersion: serverVersion}
 }
 
 type Request struct {
@@ -83,11 +80,7 @@ func (s *Service) Begin(ctx context.Context, request Request) (uuid.UUID, error)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create call: %w", err)
 	}
-	encryptedRequest, err := s.box.Encrypt(callID, encryption.Request, request.Body)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("encrypt request: %w", err)
-	}
-	if err := qtx.CreateCallContent(ctx, db.CreateCallContentParams{CallID: callID, Request: encryptedRequest}); err != nil {
+	if err := qtx.CreateCallContent(ctx, db.CreateCallContentParams{CallID: callID, Request: request.Body}); err != nil {
 		return uuid.Nil, fmt.Errorf("create call content: %w", err)
 	}
 	if len(request.Subjects) > 0 {
@@ -111,10 +104,6 @@ func (s *Service) Deny(ctx context.Context, request Request, httpStatus int, err
 
 func (s *Service) Finish(ctx context.Context, callID uuid.UUID, completion Completion) error {
 	summary := Summarize(completion.Response, completion.Streamed)
-	encryptedResponse, err := s.box.Encrypt(callID, encryption.Response, completion.Response)
-	if err != nil {
-		return fmt.Errorf("encrypt response: %w", err)
-	}
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin completion transaction: %w", err)
@@ -140,7 +129,7 @@ func (s *Service) Finish(ctx context.Context, callID uuid.UUID, completion Compl
 	if completed == 0 {
 		return fmt.Errorf("call %s was already completed, most likely as abandoned", callID)
 	}
-	if err := qtx.SetCallResponse(ctx, db.SetCallResponseParams{CallID: callID, Response: encryptedResponse}); err != nil {
+	if err := qtx.SetCallResponse(ctx, db.SetCallResponseParams{CallID: callID, Response: completion.Response}); err != nil {
 		return fmt.Errorf("store call response: %w", err)
 	}
 	return tx.Commit(ctx)
@@ -206,11 +195,7 @@ func (s *Service) Get(ctx context.Context, coursePhaseID, callID uuid.UUID, view
 	case row.Restricted:
 		detail.ContentState = callDTO.ContentRestricted
 	case row.Request != nil:
-		content, err := s.decryptContent(callID, row.Request, row.Response, row.AiCall.Streamed, row.AiCall.Outcome)
-		if err != nil {
-			log.WithError(err).WithField("callID", callID).Error("Could not decrypt AI call content")
-			break
-		}
+		content := contentOf(row.Request, row.Response, row.AiCall.Streamed, row.AiCall.Outcome)
 		if _, err := s.recordEvent(ctx, coursePhaseID, callID, viewerID, "", true, callDTO.EventContentViewed, nil); err != nil {
 			return callDTO.Detail{}, fmt.Errorf("record content view: %w", err)
 		}
@@ -271,24 +256,16 @@ func (s *Service) recordEvent(ctx context.Context, coursePhaseID, callID uuid.UU
 	return callDTO.GetEventDTOFromDBModel(row), nil
 }
 
-func (s *Service) decryptContent(callID uuid.UUID, encryptedRequest, encryptedResponse []byte, streamed bool, outcome string) (callDTO.Content, error) {
-	request, err := s.box.Decrypt(callID, encryption.Request, encryptedRequest)
-	if err != nil {
-		return callDTO.Content{}, fmt.Errorf("decrypt request: %w", err)
-	}
+func contentOf(request, response []byte, streamed bool, outcome string) callDTO.Content {
 	content := callDTO.Content{Request: request, Choices: []callDTO.Choice{}}
-	if encryptedResponse != nil {
-		response, err := s.box.Decrypt(callID, encryption.Response, encryptedResponse)
-		if err != nil {
-			return callDTO.Content{}, fmt.Errorf("decrypt response: %w", err)
-		}
+	if response != nil {
 		if choices := Summarize(response, streamed).Choices; choices != nil {
 			content.Choices = choices
 		} else if outcome != OutcomeSuccess {
 			content.ProviderResponse = string(response)
 		}
 	}
-	return content, nil
+	return content
 }
 
 func optionalText(value string) pgtype.Text {

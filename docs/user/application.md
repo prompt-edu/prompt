@@ -157,7 +157,7 @@ Use this for open-ended answers such as motivation, experience, or personal info
 
   > If ≤100 characters → single-line input
   > If >100 characters → textarea
-* **Export Settings → Accessible for Other Phases**: Toggle to make answers available in future phases. Enter a key, with which the answer will be accessible in the following course phases (if configured in the course configurator)
+* **Export Settings → Accessible for Other Phases**: Toggle to make answers available in later phases (if configured in the course configurator). Later phases show the answer under the question's title.
 
 ---
 

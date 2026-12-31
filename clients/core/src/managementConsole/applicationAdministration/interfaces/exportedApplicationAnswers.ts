@@ -1,6 +1,5 @@
 export interface ExportedAnswerColumn {
   questionID: string
-  key: string
   title: string
   orderNum: number
   type: 'text' | 'multiselect'

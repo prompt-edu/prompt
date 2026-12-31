@@ -100,13 +100,13 @@ INSERT INTO participation_data_dependency_graph VALUES ('bd727106-2dc0-4c44-a804
 
 INSERT INTO participation_data_dependency_graph VALUES ('0bf6eb6c-ff6f-40f4-af63-a005e2c8d123', '93693f81-9c49-4183-ae70-c0ee3742560d', '57f45359-3fd6-47b7-822e-74e57b5f530c', '0dfdb01d-fffd-4ebc-b191-3201aa2d0fc3');
 
-INSERT INTO application_question_multi_select VALUES ('9df42ab6-1607-4c78-a1bd-28c58399ed55', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Where are you saved?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 2, false, '');
+INSERT INTO application_question_multi_select VALUES ('9df42ab6-1607-4c78-a1bd-28c58399ed55', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Where are you saved?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 2, false);
 
-INSERT INTO application_question_multi_select VALUES ('a540c8d0-b5ee-4510-a671-2368a5997b66', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Are you copied with the course?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 1, false, '');
+INSERT INTO application_question_multi_select VALUES ('a540c8d0-b5ee-4510-a671-2368a5997b66', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Are you copied with the course?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 1, false);
 
-INSERT INTO application_question_multi_select VALUES ('e9abbd7f-f7ae-4096-911c-c62fe33105fa', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Where are you saved?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 2, false, '');
+INSERT INTO application_question_multi_select VALUES ('e9abbd7f-f7ae-4096-911c-c62fe33105fa', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Where are you saved?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 2, false);
 
-INSERT INTO application_question_multi_select VALUES ('c20829f9-d1d2-4952-95ee-1ebbff01a432', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Are you copied with the course?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 1, false, '');
+INSERT INTO application_question_multi_select VALUES ('c20829f9-d1d2-4952-95ee-1ebbff01a432', 'bd727106-2dc0-4c44-a804-2efde26101ae', 'Are you copied with the course?', '', 'CheckBoxQuestion', '', true, 0, 1, '{Yes}', 1, false);
 
 -- Two orgs for the org rules of creating, copying, and assigning courses. The org ase owns a template
 -- and a course, the org aet owns nothing. Both were created on 2026-01-01.

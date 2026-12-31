@@ -7,15 +7,13 @@ import (
 )
 
 type CreateQuestionFileUpload struct {
-	CoursePhaseID            uuid.UUID   `json:"coursePhaseID"`
-	Title                    string      `json:"title"`
-	Description              string      `json:"description"`
-	IsRequired               bool        `json:"isRequired"`
-	AllowedFileTypes         string      `json:"allowedFileTypes"`
-	MaxFileSizeMB            int         `json:"maxFileSizeMB"`
-	OrderNum                 int         `json:"orderNum"`
-	AccessibleForOtherPhases pgtype.Bool `json:"accessibleForOtherPhases" swaggertype:"boolean"`
-	AccessKey                pgtype.Text `json:"accessKey" swaggertype:"string"`
+	CoursePhaseID    uuid.UUID `json:"coursePhaseID"`
+	Title            string    `json:"title"`
+	Description      string    `json:"description"`
+	IsRequired       bool      `json:"isRequired"`
+	AllowedFileTypes string    `json:"allowedFileTypes"`
+	MaxFileSizeMB    int       `json:"maxFileSizeMB"`
+	OrderNum         int       `json:"orderNum"`
 }
 
 func (a CreateQuestionFileUpload) GetDBModel() db.CreateApplicationQuestionFileUploadParams {
@@ -35,14 +33,12 @@ func (a CreateQuestionFileUpload) GetDBModel() db.CreateApplicationQuestionFileU
 	}
 
 	return db.CreateApplicationQuestionFileUploadParams{
-		CoursePhaseID:            a.CoursePhaseID,
-		Title:                    a.Title,
-		Description:              description,
-		IsRequired:               a.IsRequired,
-		AllowedFileTypes:         allowedFileTypes,
-		MaxFileSizeMb:            maxFileSizeMB,
-		OrderNum:                 int32(a.OrderNum),
-		AccessibleForOtherPhases: a.AccessibleForOtherPhases.Bool,
-		AccessKey:                a.AccessKey,
+		CoursePhaseID:    a.CoursePhaseID,
+		Title:            a.Title,
+		Description:      description,
+		IsRequired:       a.IsRequired,
+		AllowedFileTypes: allowedFileTypes,
+		MaxFileSizeMb:    maxFileSizeMB,
+		OrderNum:         int32(a.OrderNum),
 	}
 }

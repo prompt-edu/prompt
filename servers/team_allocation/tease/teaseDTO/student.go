@@ -7,11 +7,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-const (
-	KEY_LANGUAGE_EN = "language_proficiency_english"
-	KEY_LANGUAGE_DE = "language_proficiency_german"
-)
-
 // Student is the TEASE representation of a student's data.
 type Student struct {
 	CourseParticipationID  uuid.UUID              `json:"id"` // use the coursePhaseID, though in TEASE it's called StudentID
@@ -55,20 +50,11 @@ func ConvertCourseParticipationToTeaseStudent(
 	cp promptTypes.CoursePhaseParticipationWithStudent,
 	projectPreferences []ProjectPreference,
 	skillResponses []StudentSkillResponse,
-) (Student, error) {
-	// 1) Read the application answers from meta data
-	_, multiSelectAnswers, err := promptTypes.ReadApplicationAnswersFromMetaData(cp.PrevData["applicationAnswers"])
-	if err != nil {
-		log.WithField("courseParticipationID", cp.CourseParticipationID).
-			WithError(err).
-			Error("Could not read application answers from metadata")
-		return Student{}, err
-	}
-
-	// 2) Attempt to read the "devices" field as []string
+) Student {
+	// 1) Attempt to read the "devices" field as []string
 	devices := parseDeviceData(cp.PrevData["devices"])
 
-	// 3) Attempt to read the scoreLevel field as a string
+	// 2) Attempt to read the scoreLevel field as a string
 	scoreLevel, ok := cp.PrevData["scoreLevel"].(string)
 	if !ok {
 		log.WithField("courseParticipationID", cp.CourseParticipationID).
@@ -80,15 +66,18 @@ func ConvertCourseParticipationToTeaseStudent(
 
 	// 3) Build a Student object
 	student := Student{
-		CourseParticipationID:  cp.CourseParticipationID,
-		FirstName:              cp.Student.FirstName,
-		LastName:               cp.Student.LastName,
-		Gender:                 convertPromptGenderToTease(cp.Student.Gender),
-		Nationality:            cp.Student.Nationality,
-		Email:                  cp.Student.Email,
-		StudyDegree:            string(cp.Student.StudyDegree),
-		StudyProgram:           cp.Student.StudyProgram,
-		Semester:               cp.Student.CurrentSemester,
+		CourseParticipationID: cp.CourseParticipationID,
+		FirstName:             cp.Student.FirstName,
+		LastName:              cp.Student.LastName,
+		Gender:                convertPromptGenderToTease(cp.Student.Gender),
+		Nationality:           cp.Student.Nationality,
+		Email:                 cp.Student.Email,
+		StudyDegree:           string(cp.Student.StudyDegree),
+		StudyProgram:          cp.Student.StudyProgram,
+		Semester:              cp.Student.CurrentSemester,
+		// Language proficiencies came from application questions exported under a fixed access key.
+		// Application answers are referenced by question id now and TEASE has no question
+		// selection, so it receives no languages.
 		Languages:              []Language{},
 		Devices:                devices,
 		Skills:                 skillResponses,
@@ -99,38 +88,7 @@ func ConvertCourseParticipationToTeaseStudent(
 		IntroSelfEvaluation:    teaseProficiency, // we currently use the same for both as we do not yet have a self-assessment
 	}
 
-	// 4) Process multi-select answers for language proficiency
-	for _, ans := range multiSelectAnswers {
-		switch ans.Key {
-		case KEY_LANGUAGE_EN:
-			addLanguageProficiency(&student, cp, ans, "en")
-		case KEY_LANGUAGE_DE:
-			addLanguageProficiency(&student, cp, ans, "de")
-		}
-	}
-
-	return student, nil
-}
-
-// addLanguageProficiency is a helper that checks that the multi-select answer
-// has exactly one item, and then appends it to the student's Languages slice.
-func addLanguageProficiency(
-	stud *Student,
-	cp promptTypes.CoursePhaseParticipationWithStudent,
-	answer promptTypes.AnswersMultiSelect,
-	langCode string,
-) {
-	if len(answer.Answer) != 1 {
-		log.WithField("courseParticipationID", cp.CourseParticipationID).
-			WithField("key", answer.Key).
-			Error("Unexpected number of answers for language proficiency: ", answer.Answer)
-		return
-	}
-	proficiency := LanguageProficiency(answer.Answer[0])
-	stud.Languages = append(stud.Languages, Language{
-		Language:    langCode,
-		Proficiency: proficiency,
-	})
+	return student
 }
 
 func parseDeviceData(rawDevices interface{}) []string {

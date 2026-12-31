@@ -9,13 +9,12 @@ const baseQuestionSchema = z.object({
   placeholder: z.string().optional(),
   errorMessage: z.string().optional(),
   isRequired: z.boolean(),
-  accessibleForOtherPhases: z.boolean(),
-  accessKey: z.string().optional(),
 })
 
 // Schema for text questions
 export const textQuestionSchema = baseQuestionSchema.extend({
   type: z.literal('text'), // Ensure the type is 'text'
+  accessibleForOtherPhases: z.boolean(),
   validationRegex: z
     .string()
     .optional()
@@ -39,6 +38,7 @@ export const textQuestionSchema = baseQuestionSchema.extend({
 // Schema for multi-select questions
 export const multiSelectQuestionSchema = baseQuestionSchema.extend({
   type: z.literal('multi-select'), // Ensure the type is 'multi-select'
+  accessibleForOtherPhases: z.boolean(),
   minSelect: z.number().min(0, 'Minimum selection must be at least 0').optional(),
   maxSelect: z.number().min(1, 'Maximum selection must be at least 1').optional(),
   options: z
@@ -54,30 +54,11 @@ export const fileUploadQuestionSchema = baseQuestionSchema.extend({
 })
 
 // Combine schemas using discriminated union
-export const questionConfigSchema = z
-  .discriminatedUnion('type', [
-    multiSelectQuestionSchema,
-    textQuestionSchema,
-    fileUploadQuestionSchema,
-  ])
-  .refine(
-    (data) => {
-      // If accessibleForOtherPhases = false, no validation needed.
-      if (!data.accessibleForOtherPhases) return true
-
-      // Otherwise, require accessKey to exist and to have no spaces:
-      return (
-        typeof data.accessKey === 'string' &&
-        data.accessKey.trim().length > 0 && // optional: require it to be non-empty
-        !/\s/.test(data.accessKey) // no spaces
-      )
-    },
-    {
-      message:
-        'If "accessibleForOtherPhases" is checked, "accessKey" must be provided and cannot contain spaces.',
-      path: ['accessKey'], // Attach the error to "accessKey"
-    },
-  )
+export const questionConfigSchema = z.discriminatedUnion('type', [
+  multiSelectQuestionSchema,
+  textQuestionSchema,
+  fileUploadQuestionSchema,
+])
 
 // Export TypeScript types
 export type QuestionConfigFormData = z.infer<typeof questionConfigSchema>

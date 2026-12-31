@@ -18,7 +18,6 @@ type CreateQuestionText struct {
 	OrderNum        int       `json:"orderNum"`
 	// using pgtype as this allows for optional values
 	AccessibleForOtherPhases pgtype.Bool `json:"accessibleForOtherPhases" swaggertype:"boolean"`
-	AccessKey                pgtype.Text `json:"accessKey" swaggertype:"string"`
 }
 
 func (a CreateQuestionText) GetDBModel() db.CreateApplicationQuestionTextParams {
@@ -33,6 +32,5 @@ func (a CreateQuestionText) GetDBModel() db.CreateApplicationQuestionTextParams 
 		AllowedLength:            pgtype.Int4{Int32: int32(a.AllowedLength), Valid: true},
 		OrderNum:                 pgtype.Int4{Int32: int32(a.OrderNum), Valid: true},
 		AccessibleForOtherPhases: a.AccessibleForOtherPhases,
-		AccessKey:                a.AccessKey,
 	}
 }

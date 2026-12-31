@@ -56,10 +56,7 @@ export const questionsEqual = (
     question1.title === question2.title &&
     question1.description === question2.description &&
     question1.isRequired === question2.isRequired &&
-    question1.orderNum === question2.orderNum &&
-    question1.accessibleForOtherPhases === question2.accessibleForOtherPhases &&
-    // key will be ignored if accessibleForOtherPhases is false
-    (question1.accessibleForOtherPhases ? question1.accessKey === question2.accessKey : true)
+    question1.orderNum === question2.orderNum
 
   if (!basicEqual) return false
 
@@ -74,7 +71,12 @@ export const questionsEqual = (
       ? question1.errorMessage === question2.errorMessage
       : true
 
-  if (!placeholderEqual || !errorMessageEqual) return false
+  const accessibleForOtherPhasesEqual =
+    'accessibleForOtherPhases' in question1 && 'accessibleForOtherPhases' in question2
+      ? question1.accessibleForOtherPhases === question2.accessibleForOtherPhases
+      : true
+
+  if (!placeholderEqual || !errorMessageEqual || !accessibleForOtherPhasesEqual) return false
 
   if (question1IsMultiSelect && question2IsMultiSelect) {
     return (

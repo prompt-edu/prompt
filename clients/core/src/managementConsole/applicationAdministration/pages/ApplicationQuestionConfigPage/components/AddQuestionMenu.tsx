@@ -38,7 +38,6 @@ export const AddQuestionMenu = ({
       isRequired: false,
       orderNum: applicationQuestions.length + 1,
       allowedLength: 500,
-      accessKey: '',
       accessibleForOtherPhases: false,
     }
     setApplicationQuestions([...applicationQuestions, newQuestion])
@@ -54,7 +53,6 @@ export const AddQuestionMenu = ({
       minSelect: 0,
       maxSelect: 0,
       options: [],
-      accessKey: '',
       accessibleForOtherPhases: false,
     }
     setApplicationQuestions([...applicationQuestions, newQuestion])
@@ -71,7 +69,6 @@ export const AddQuestionMenu = ({
       minSelect: 0,
       maxSelect: 1,
       options: ['Yes'],
-      accessKey: '',
       accessibleForOtherPhases: false,
     }
     setApplicationQuestions([...applicationQuestions, newQuestion])
@@ -86,8 +83,6 @@ export const AddQuestionMenu = ({
       orderNum: applicationQuestions.length + 1,
       allowedFileTypes: '.pdf',
       maxFileSizeMB: 10,
-      accessKey: '',
-      accessibleForOtherPhases: false,
     }
     setApplicationQuestions([...applicationQuestions, newQuestion])
   }

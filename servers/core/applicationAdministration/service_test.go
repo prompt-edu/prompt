@@ -579,30 +579,26 @@ func (suite *ApplicationAdminServiceTestSuite) TestGetExportedApplicationAnswers
 
 	qTextExported := uuid.MustParse("11111111-1111-1111-1111-111111111111")
 	qTextNonExported := uuid.MustParse("22222222-2222-2222-2222-222222222222")
-	qTextDup1 := uuid.MustParse("33333333-3333-3333-3333-333333333333")
-	qTextDup2 := uuid.MustParse("44444444-4444-4444-4444-444444444444")
-	qTextWhitespaceKey := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	qTextAnswered := uuid.MustParse("33333333-3333-3333-3333-333333333333")
+	qTextUnanswered := uuid.MustParse("44444444-4444-4444-4444-444444444444")
 	qMultiExported := uuid.MustParse("66666666-6666-6666-6666-666666666666")
-	qTextEmptyKey := uuid.MustParse("77777777-7777-7777-7777-777777777777")
 
 	conn := suite.applicationAdminService.conn
-	insertText := func(id uuid.UUID, title string, orderNum int, accessible bool, accessKey interface{}) {
+	insertText := func(id uuid.UUID, title string, orderNum int, accessible bool) {
 		_, err := conn.Exec(suite.ctx,
-			`INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases, access_key)
-			 VALUES ($1, $2, $3, '', '', '', '', false, 500, $4, $5, $6)`,
-			id, coursePhaseID, title, orderNum, accessible, accessKey)
+			`INSERT INTO application_question_text (id, course_phase_id, title, description, placeholder, validation_regex, error_message, is_required, allowed_length, order_num, accessible_for_other_phases)
+			 VALUES ($1, $2, $3, '', '', '', '', false, 500, $4, $5)`,
+			id, coursePhaseID, title, orderNum, accessible)
 		assert.NoError(suite.T(), err)
 	}
-	insertText(qTextExported, "Exported Motivation", 10, true, "motivation_key")
-	insertText(qTextNonExported, "Not Exported", 6, false, nil)
-	insertText(qTextDup1, "Duplicate One", 7, true, "dup_key")
-	insertText(qTextDup2, "Duplicate Two", 8, true, "dup_key")
-	insertText(qTextWhitespaceKey, "Whitespace Key", 9, true, "   ")
-	insertText(qTextEmptyKey, "Empty Key", 11, true, "")
+	insertText(qTextExported, "Exported Motivation", 10, true)
+	insertText(qTextNonExported, "Not Exported", 6, false)
+	insertText(qTextAnswered, "Answered", 7, true)
+	insertText(qTextUnanswered, "Unanswered", 8, true)
 
 	_, err = conn.Exec(suite.ctx,
-		`INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases, access_key)
-		 VALUES ($1, $2, 'Exported Devices', '', '', '', false, 0, 4, $3, 5, true, 'devices_key')`,
+		`INSERT INTO application_question_multi_select (id, course_phase_id, title, description, placeholder, error_message, is_required, min_select, max_select, options, order_num, accessible_for_other_phases)
+		 VALUES ($1, $2, 'Exported Devices', '', '', '', false, 0, 4, $3, 5, true)`,
 		qMultiExported, coursePhaseID, []string{"iPhone", "iPad", "MacBook", "Vision"})
 	assert.NoError(suite.T(), err)
 
@@ -614,15 +610,15 @@ func (suite *ApplicationAdminServiceTestSuite) TestGetExportedApplicationAnswers
 	}
 	insertAnswerText(qTextExported, "My motivation text")
 	insertAnswerText(qTextNonExported, "should not appear")
-	insertAnswerText(qTextDup1, "dup answer 1")
-	// qTextDup2, qTextWhitespaceKey and qTextEmptyKey intentionally left unanswered
+	insertAnswerText(qTextAnswered, "an answer")
+	// qTextUnanswered intentionally left unanswered
 
 	_, err = conn.Exec(suite.ctx,
 		`INSERT INTO application_answer_multi_select (id, application_question_id, course_participation_id, answer) VALUES ($1, $2, $3, $4)`,
 		uuid.New(), qMultiExported, courseParticipationID, []string{"iPhone", "iPad"})
 	assert.NoError(suite.T(), err)
 
-	allQuestionIDs := []uuid.UUID{qTextExported, qTextNonExported, qTextDup1, qTextDup2, qTextWhitespaceKey, qTextEmptyKey, qMultiExported}
+	allQuestionIDs := []uuid.UUID{qTextExported, qTextNonExported, qTextAnswered, qTextUnanswered, qMultiExported}
 	defer func() {
 		_, _ = conn.Exec(suite.ctx, `DELETE FROM application_answer_text WHERE application_question_id = ANY($1)`, allQuestionIDs)
 		_, _ = conn.Exec(suite.ctx, `DELETE FROM application_answer_multi_select WHERE application_question_id = ANY($1)`, allQuestionIDs)
@@ -633,10 +629,9 @@ func (suite *ApplicationAdminServiceTestSuite) TestGetExportedApplicationAnswers
 	response, err := suite.applicationAdminService.GetExportedApplicationAnswers(suite.ctx, coursePhaseID)
 	assert.NoError(suite.T(), err)
 
-	// Columns: only exported questions with a non-empty access_key, one per questionID
-	// (duplicate access_key stays two columns), sorted by order_num.
-	assert.Equal(suite.T(), 5, len(response.Columns))
-	expectedOrder := []uuid.UUID{qMultiExported, qTextDup1, qTextDup2, qTextWhitespaceKey, qTextExported}
+	// Columns: every question accessible for other phases, one per questionID, sorted by order_num.
+	assert.Equal(suite.T(), 4, len(response.Columns))
+	expectedOrder := []uuid.UUID{qMultiExported, qTextAnswered, qTextUnanswered, qTextExported}
 	for i, col := range response.Columns {
 		assert.Equal(suite.T(), expectedOrder[i], col.QuestionID)
 	}
@@ -646,19 +641,11 @@ func (suite *ApplicationAdminServiceTestSuite) TestGetExportedApplicationAnswers
 		columnsByID[col.QuestionID] = col
 	}
 	assert.Equal(suite.T(), "multiselect", columnsByID[qMultiExported].Type)
-	assert.Equal(suite.T(), "devices_key", columnsByID[qMultiExported].Key)
 	assert.Equal(suite.T(), "Exported Devices", columnsByID[qMultiExported].Title)
 	assert.Equal(suite.T(), "text", columnsByID[qTextExported].Type)
-	assert.Equal(suite.T(), "motivation_key", columnsByID[qTextExported].Key)
-	// Non-exported and empty access_key excluded. A whitespace-only key is kept, matching the
-	// applicationAnswers projection in course_phase_participation.sql that actually transfers
-	// answers to later phases; validateExportSettings rejects such keys on the way in.
+	assert.Equal(suite.T(), "Exported Motivation", columnsByID[qTextExported].Title)
 	_, hasNonExported := columnsByID[qTextNonExported]
 	assert.False(suite.T(), hasNonExported)
-	_, hasEmptyKey := columnsByID[qTextEmptyKey]
-	assert.False(suite.T(), hasEmptyKey)
-	_, hasWhitespaceKey := columnsByID[qTextWhitespaceKey]
-	assert.True(suite.T(), hasWhitespaceKey)
 
 	// Answers for the participant we seeded
 	var target *applicationDTO.ParticipationExportedAnswers
@@ -675,10 +662,10 @@ func (suite *ApplicationAdminServiceTestSuite) TestGetExportedApplicationAnswers
 	}
 	assert.Equal(suite.T(), "My motivation text", answersByQuestion[qTextExported])
 	assert.Equal(suite.T(), "iPhone, iPad", answersByQuestion[qMultiExported]) // multiselect joined
-	assert.Equal(suite.T(), "dup answer 1", answersByQuestion[qTextDup1])
+	assert.Equal(suite.T(), "an answer", answersByQuestion[qTextAnswered])
 	// Missing answers are absent (not "-"); non-exported answers excluded
-	_, hasDup2 := answersByQuestion[qTextDup2]
-	assert.False(suite.T(), hasDup2)
+	_, hasUnanswered := answersByQuestion[qTextUnanswered]
+	assert.False(suite.T(), hasUnanswered)
 	_, hasNonExportedAnswer := answersByQuestion[qTextNonExported]
 	assert.False(suite.T(), hasNonExportedAnswer)
 }

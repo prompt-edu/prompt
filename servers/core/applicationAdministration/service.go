@@ -964,7 +964,6 @@ func (s *ApplicationService) GetExportedApplicationAnswers(ctx context.Context, 
 	for _, question := range questions {
 		columns = append(columns, applicationDTO.ExportedAnswerColumn{
 			QuestionID: question.ID,
-			Key:        question.AccessKey,
 			Title:      question.Title,
 			OrderNum:   question.OrderNum,
 			Type:       question.QuestionType,
@@ -1231,11 +1230,10 @@ func (s *ApplicationService) PostApplicationImport(ctx context.Context, coursePh
 			IsRequired:    false,
 			AllowedLength: nq.AllowedLength,
 			OrderNum:      nextOrder,
-			// Set both explicitly so the insert writes the migration-0009 defaults instead of NULL,
+			// Set explicitly so the insert writes the migration-0009 default instead of NULL,
 			// matching the non-import creation path. NULL would break the Questions editor, which
 			// validates accessibleForOtherPhases as a boolean.
 			AccessibleForOtherPhases: pgtype.Bool{Bool: false, Valid: true},
-			AccessKey:                pgtype.Text{String: "", Valid: true},
 		}.GetDBModel()
 		questionDBModel.ID = uuid.New()
 		if err := qtx.CreateApplicationQuestionText(ctx, questionDBModel); err != nil {

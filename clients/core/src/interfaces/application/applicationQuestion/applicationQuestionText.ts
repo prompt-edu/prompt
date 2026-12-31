@@ -10,5 +10,4 @@ export interface ApplicationQuestionText {
   allowedLength?: number
   orderNum: number
   accessibleForOtherPhases?: boolean
-  accessKey?: string
 }

@@ -113,12 +113,8 @@ export const ApplicationQuestionCard = forwardRef<
   function shouldCollapseAdvancedOptions(
     formValues: Partial<
       Pick<
-        QuestionConfigFormData & { validationRegex?: string },
-        | 'placeholder'
-        | 'validationRegex'
-        | 'errorMessage'
-        | 'accessKey'
-        | 'accessibleForOtherPhases'
+        QuestionConfigFormData & { validationRegex?: string; accessibleForOtherPhases?: boolean },
+        'placeholder' | 'validationRegex' | 'errorMessage' | 'accessibleForOtherPhases'
       >
     >,
   ): boolean {
@@ -127,8 +123,7 @@ export const ApplicationQuestionCard = forwardRef<
       !!formValues.accessibleForOtherPhases ||
       !isEmpty(formValues.placeholder) ||
       !isEmpty(formValues.validationRegex) ||
-      !isEmpty(formValues.errorMessage) ||
-      !isEmpty(formValues.accessKey)
+      !isEmpty(formValues.errorMessage)
 
     return !hasAnyAdvanced
   }
@@ -272,6 +267,7 @@ export const ApplicationQuestionCard = forwardRef<
                       onCsvExportEnabledChange={(checked) =>
                         onCsvExportEnabledChange(question.id, checked)
                       }
+                      exportableToOtherPhases={!isFileUploadType}
                     />
                   </CollapsibleContent>
                 </Collapsible>

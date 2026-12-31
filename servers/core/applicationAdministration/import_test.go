@@ -529,8 +529,8 @@ func (suite *ApplicationImportTestSuite) TestImportApplications_ReImportKeepsMan
 }
 
 // TestImportApplications_QuestionDefaultsPersisted verifies imported questions store the column
-// defaults for accessible_for_other_phases and access_key instead of NULL, so the Questions editor
-// (which validates a boolean) is not broken by an import.
+// default for accessible_for_other_phases instead of NULL, so the Questions editor (which validates
+// a boolean) is not broken by an import.
 func (suite *ApplicationImportTestSuite) TestImportApplications_QuestionDefaultsPersisted() {
 	suite.setApplicationMode(importApplicationPhaseID, "import")
 	defer suite.setApplicationMode(importApplicationPhaseID, "")
@@ -548,15 +548,12 @@ func (suite *ApplicationImportTestSuite) TestImportApplications_QuestionDefaults
 	assert.NoError(suite.T(), err)
 
 	var accessible pgtype.Bool
-	var accessKey pgtype.Text
 	err = suite.applicationAdminService.conn.QueryRow(suite.ctx,
-		`SELECT accessible_for_other_phases, access_key FROM application_question_text
-		 WHERE course_phase_id = $1 AND title = 'Defaults Question'`, importApplicationPhaseID).Scan(&accessible, &accessKey)
+		`SELECT accessible_for_other_phases FROM application_question_text
+		 WHERE course_phase_id = $1 AND title = 'Defaults Question'`, importApplicationPhaseID).Scan(&accessible)
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), accessible.Valid)
 	assert.False(suite.T(), accessible.Bool)
-	assert.True(suite.T(), accessKey.Valid)
-	assert.Equal(suite.T(), "", accessKey.String)
 }
 
 // TestImport_RoleNotResolvedForStoredMatriculation verifies the tightened GetStudentRoleStrings

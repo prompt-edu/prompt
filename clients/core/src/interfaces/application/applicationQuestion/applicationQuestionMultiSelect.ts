@@ -11,5 +11,4 @@ export interface ApplicationQuestionMultiSelect {
   options: string[]
   orderNum: number
   accessibleForOtherPhases?: boolean
-  accessKey?: string
 }

@@ -20,7 +20,6 @@ type QuestionMultiSelect struct {
 	OrderNum      int       `json:"orderNum"`
 	// using pgtype as this allows for optional values
 	AccessibleForOtherPhases pgtype.Bool `json:"accessibleForOtherPhases" swaggertype:"boolean"`
-	AccessKey                pgtype.Text `json:"accessKey" swaggertype:"string"`
 }
 
 func (a QuestionMultiSelect) GetDBModel() db.UpdateApplicationQuestionMultiSelectParams {
@@ -36,7 +35,6 @@ func (a QuestionMultiSelect) GetDBModel() db.UpdateApplicationQuestionMultiSelec
 		Options:                  a.Options,
 		OrderNum:                 pgtype.Int4{Int32: int32(a.OrderNum), Valid: true},
 		AccessibleForOtherPhases: a.AccessibleForOtherPhases,
-		AccessKey:                a.AccessKey,
 	}
 
 }
@@ -55,6 +53,5 @@ func GetQuestionMultiSelectDTOFromDBModel(applicationQuestionMultiSelect db.Appl
 		Options:                  applicationQuestionMultiSelect.Options,
 		OrderNum:                 int(applicationQuestionMultiSelect.OrderNum.Int32),
 		AccessibleForOtherPhases: applicationQuestionMultiSelect.AccessibleForOtherPhases,
-		AccessKey:                applicationQuestionMultiSelect.AccessKey,
 	}
 }

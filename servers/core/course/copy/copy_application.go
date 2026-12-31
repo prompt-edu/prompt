@@ -31,7 +31,6 @@ func copyApplicationForm(c *gin.Context, qtx *db.Queries, sourceCoursePhaseID, t
 			AllowedLength:            question.AllowedLength,
 			OrderNum:                 question.OrderNum,
 			AccessibleForOtherPhases: question.AccessibleForOtherPhases,
-			AccessKey:                question.AccessKey,
 		})
 	}
 
@@ -49,22 +48,19 @@ func copyApplicationForm(c *gin.Context, qtx *db.Queries, sourceCoursePhaseID, t
 			Options:                  question.Options,
 			OrderNum:                 question.OrderNum,
 			AccessibleForOtherPhases: question.AccessibleForOtherPhases,
-			AccessKey:                question.AccessKey,
 		})
 	}
 
 	createQuestionsFileUpload := make([]applicationDTO.CreateQuestionFileUpload, 0, len(applicationForm.QuestionsFileUpload))
 	for _, question := range applicationForm.QuestionsFileUpload {
 		createQuestionsFileUpload = append(createQuestionsFileUpload, applicationDTO.CreateQuestionFileUpload{
-			CoursePhaseID:            targetCoursePhaseID,
-			Title:                    question.Title,
-			Description:              question.Description,
-			IsRequired:               question.IsRequired,
-			AllowedFileTypes:         question.AllowedFileTypes,
-			MaxFileSizeMB:            question.MaxFileSizeMB,
-			OrderNum:                 question.OrderNum,
-			AccessibleForOtherPhases: question.AccessibleForOtherPhases,
-			AccessKey:                question.AccessKey,
+			CoursePhaseID:    targetCoursePhaseID,
+			Title:            question.Title,
+			Description:      question.Description,
+			IsRequired:       question.IsRequired,
+			AllowedFileTypes: question.AllowedFileTypes,
+			MaxFileSizeMB:    question.MaxFileSizeMB,
+			OrderNum:         question.OrderNum,
 		})
 	}
 

@@ -3737,6 +3737,75 @@
                 }
             }
         },
+        "/course_phase/{coursePhaseID}/student-assessment/action-item/course-participation/{courseParticipationID}/previous": {
+            "get": {
+                "description": "Get the action items of the student's finalized assessment in the nearest earlier phase of the course. Answers 204 when there is no earlier finalized assessment.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "action_items"
+                ],
+                "summary": "Get action items of the previous assessment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Course phase ID",
+                        "name": "coursePhaseID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Course participation ID",
+                        "name": "courseParticipationID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/actionItemDTO.PreviousAssessment"
+                        }
+                    },
+                    "204": {
+                        "description": "No Content",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/course_phase/{coursePhaseID}/student-assessment/action-item/my-action-items": {
             "get": {
                 "description": "List action items for the current student.",
@@ -5301,6 +5370,23 @@
                     "type": "string"
                 },
                 "courseParticipationID": {
+                    "type": "string"
+                }
+            }
+        },
+        "actionItemDTO.PreviousAssessment": {
+            "type": "object",
+            "properties": {
+                "actionItems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actionItemDTO.ActionItem"
+                    }
+                },
+                "completedAt": {
+                    "type": "string"
+                },
+                "coursePhaseID": {
                     "type": "string"
                 }
             }

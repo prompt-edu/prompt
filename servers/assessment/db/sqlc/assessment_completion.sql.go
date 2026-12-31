@@ -202,6 +202,44 @@ func (q *Queries) GetStudentGrade(ctx context.Context, arg GetStudentGradeParams
 	return grade_suggestion, err
 }
 
+const listCompletedAssessmentPhasesForParticipant = `-- name: ListCompletedAssessmentPhasesForParticipant :many
+SELECT course_phase_id, completed_at
+FROM assessment_completion
+WHERE course_participation_id = $1
+  AND completed = true
+  AND course_phase_id = ANY ($2::uuid[])
+`
+
+type ListCompletedAssessmentPhasesForParticipantParams struct {
+	CourseParticipationID uuid.UUID   `json:"course_participation_id"`
+	CoursePhaseIds        []uuid.UUID `json:"course_phase_ids"`
+}
+
+type ListCompletedAssessmentPhasesForParticipantRow struct {
+	CoursePhaseID uuid.UUID          `json:"course_phase_id"`
+	CompletedAt   pgtype.Timestamptz `json:"completed_at"`
+}
+
+func (q *Queries) ListCompletedAssessmentPhasesForParticipant(ctx context.Context, arg ListCompletedAssessmentPhasesForParticipantParams) ([]ListCompletedAssessmentPhasesForParticipantRow, error) {
+	rows, err := q.db.Query(ctx, listCompletedAssessmentPhasesForParticipant, arg.CourseParticipationID, arg.CoursePhaseIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCompletedAssessmentPhasesForParticipantRow
+	for rows.Next() {
+		var i ListCompletedAssessmentPhasesForParticipantRow
+		if err := rows.Scan(&i.CoursePhaseID, &i.CompletedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markAssessmentAsFinished = `-- name: MarkAssessmentAsFinished :exec
 UPDATE assessment_completion
 SET completed    = true,

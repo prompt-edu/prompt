@@ -33,6 +33,9 @@ export const assessmentKeys = {
     ofParticipant: (phaseId: Id, courseParticipationId: Id) =>
       ['actionItems', phaseId, courseParticipationId] as const,
     mine: (phaseId: Id) => ['myActionItems', phaseId] as const,
+    // Belongs to an earlier phase, so it is not a descendant of `actionItems.inPhase`
+    previousOfParticipant: (phaseId: Id, courseParticipationId: Id) =>
+      ['previousActionItems', phaseId, courseParticipationId] as const,
   },
   teams: (phaseId: Id) => ['teams', phaseId] as const,
   evaluations: {

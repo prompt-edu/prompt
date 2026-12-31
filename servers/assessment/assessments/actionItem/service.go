@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/prompt-edu/prompt/servers/assessment/assessments/actionItem/actionItemDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig"
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
@@ -162,4 +163,41 @@ func (s *ActionItemService) CountActionItemsForStudentInPhase(ctx context.Contex
 		return 0, errors.New("could not count action items for student in phase")
 	}
 	return count, nil
+}
+
+func (s *ActionItemService) GetPreviousAssessment(ctx context.Context, authHeader string, courseParticipationID, coursePhaseID uuid.UUID) (actionItemDTO.PreviousAssessment, bool, error) {
+	earlierPhases, err := fetchEarlierPhaseIDs(authHeader, coursePhaseID)
+	if err != nil {
+		log.Error("could not fetch the course phase order: ", err)
+		return actionItemDTO.PreviousAssessment{}, false, ErrPhaseOrderLookup
+	}
+	if len(earlierPhases) == 0 {
+		return actionItemDTO.PreviousAssessment{}, false, nil
+	}
+
+	completions, err := s.queries.ListCompletedAssessmentPhasesForParticipant(ctx, db.ListCompletedAssessmentPhasesForParticipantParams{
+		CourseParticipationID: courseParticipationID,
+		CoursePhaseIds:        earlierPhases,
+	})
+	if err != nil {
+		log.Error("could not list completed assessments for student: ", err)
+		return actionItemDTO.PreviousAssessment{}, false, errors.New("could not list completed assessments for student")
+	}
+	completedAt := make(map[uuid.UUID]pgtype.Timestamptz, len(completions))
+	for _, completion := range completions {
+		completedAt[completion.CoursePhaseID] = completion.CompletedAt
+	}
+
+	for _, phaseID := range earlierPhases {
+		at, completed := completedAt[phaseID]
+		if !completed {
+			continue
+		}
+		actionItems, err := s.ListActionItemsForStudentInPhase(ctx, courseParticipationID, phaseID)
+		if err != nil {
+			return actionItemDTO.PreviousAssessment{}, false, err
+		}
+		return actionItemDTO.PreviousAssessment{CoursePhaseID: phaseID, CompletedAt: at, ActionItems: actionItems}, true, nil
+	}
+	return actionItemDTO.PreviousAssessment{}, false, nil
 }

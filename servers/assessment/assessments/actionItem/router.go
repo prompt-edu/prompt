@@ -34,6 +34,7 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ActionItemService, gu
 
 	// action item management
 	actionItemRouter.GET("/course-participation/:courseParticipationID", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireParticipant(), service.getActionItemsForStudent)
+	actionItemRouter.GET("/course-participation/:courseParticipationID/previous", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireParticipant(), service.getPreviousAssessmentActionItems)
 	actionItemRouter.POST("", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireBodyParticipants(), guard.RequireAssessmentEnabled(), service.createActionItem)
 	actionItemRouter.PUT("/:id", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.RequireBodyParticipants(), guard.RequireAssessmentEnabled(), service.updateActionItem)
 	actionItemRouter.DELETE("/:id", authMiddleware(promptSDK.PromptAdmin, promptSDK.CourseLecturer, promptSDK.CourseEditor), teamScope.Resolve(), guard.RequireAssessmentEnabled(), service.deleteActionItem)
@@ -253,6 +254,47 @@ func (s *ActionItemService) getActionItemsForStudent(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, actionItems)
+}
+
+// getPreviousAssessmentActionItems godoc
+// @Summary Get action items of the previous assessment
+// @Description Get the action items of the student's finalized assessment in the nearest earlier phase of the course. Answers 204 when there is no earlier finalized assessment.
+// @Tags action_items
+// @Produce json
+// @Param coursePhaseID path string true "Course phase ID"
+// @Param courseParticipationID path string true "Course participation ID"
+// @Success 200 {object} actionItemDTO.PreviousAssessment
+// @Success 204 {string} string "No Content"
+// @Failure 400 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Failure 502 {object} map[string]string
+// @Router /course_phase/{coursePhaseID}/student-assessment/action-item/course-participation/{courseParticipationID}/previous [get]
+func (s *ActionItemService) getPreviousAssessmentActionItems(c *gin.Context) {
+	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+	courseParticipationID, err := uuid.Parse(c.Param("courseParticipationID"))
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusBadRequest, err)
+		return
+	}
+
+	previous, found, err := s.GetPreviousAssessment(c, c.GetHeader("Authorization"), courseParticipationID, coursePhaseID)
+	if errors.Is(err, ErrPhaseOrderLookup) {
+		sdkUtils.HandleError(c, http.StatusBadGateway, err)
+		return
+	}
+	if err != nil {
+		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
+		return
+	}
+	if !found {
+		c.Status(http.StatusNoContent)
+		return
+	}
+	c.JSON(http.StatusOK, previous)
 }
 
 // getMyActionItems godoc

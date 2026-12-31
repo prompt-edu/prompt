@@ -98,7 +98,9 @@ stored records are no longer purged, exported or erased.
     (testcontainers) and in the `ai` e2e shard, with shared fixtures under `e2e/fixtures/aimock`.
 12. **Evaluation study data.** The study gets only an anonymized aggregate (counts, acceptance and
     edit-distance distributions, latency per feature and template version), produced by a
-    documented SQL script run by an admin. Raw audit data never leaves production.
+    documented SQL script run by an admin (`servers/ai/db/study/aggregate.sql`, see the
+    [admin guide](../../admin/ai_study_aggregate)). A row is only printed for at least five
+    distinct callers. Raw audit data never leaves production.
 
 ## Calling the AI Server
 

@@ -1,4 +1,7 @@
+import { usePhaseServerStatus } from '@managementConsole/shared/hooks/usePhaseServerStatus'
 import { useCourseStore } from '@tumaet/prompt-shared-state'
+import { Alert, AlertDescription, AlertTitle } from '@tumaet/prompt-ui-components'
+import { AlertCircle } from 'lucide-react'
 import { Suspense } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApplicationRoutes } from './ExternalRoutes/ApplicationRoutes'
@@ -37,6 +40,7 @@ export const PhaseRouterMapping = () => {
   const selectedPhase = courses
     .find((c) => c.id === courseId)
     ?.coursePhases.find((p) => p.id === phaseId)
+  const serverStatus = usePhaseServerStatus(selectedPhase?.coursePhaseType ?? '')
 
   if (!selectedPhase) {
     return <div>Phase not found</div>
@@ -46,6 +50,20 @@ export const PhaseRouterMapping = () => {
 
   if (!PhaseComponent) {
     return <div>Phase Module not found</div>
+  }
+
+  // Degraded counts as down, as in the sidebar: the phase's requests would fail one by one.
+  if (serverStatus === 'Offline' || serverStatus === 'OnlineUnhealthy') {
+    return (
+      <Alert variant='destructive'>
+        <AlertCircle className='h-4 w-4' />
+        <AlertTitle>Service unavailable</AlertTitle>
+        <AlertDescription>
+          The {selectedPhase.name} service is currently unavailable. Please try again later or
+          contact support if the problem persists.
+        </AlertDescription>
+      </Alert>
+    )
   }
 
   return (

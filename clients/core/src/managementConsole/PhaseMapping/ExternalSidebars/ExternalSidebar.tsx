@@ -11,7 +11,9 @@ import {
 } from '@tumaet/prompt-shared-state'
 import { ErrorPage } from '@tumaet/prompt-ui-components'
 import { useParams } from 'react-router-dom'
+import { DisabledSidebarMenuItem } from '../../layout/Sidebar/InsideSidebar/components/DisabledSidebarMenuItem'
 import { InsideSidebarMenuItem } from '../../layout/Sidebar/InsideSidebar/components/InsideSidebarMenuItem'
+import { usePhaseServerStatus } from '../../shared/hooks/usePhaseServerStatus'
 
 interface ExternalSidebarProps {
   rootPath: string
@@ -32,6 +34,8 @@ export const ExternalSidebarComponent: React.FC<ExternalSidebarProps> = ({
   const courseId = useParams<{ courseId: string }>().courseId
 
   const course = courses.find((c) => c.id === courseId)
+  const coursePhaseType = course?.coursePhases.find((p) => p.id === coursePhaseID)?.coursePhaseType
+  const serverStatus = usePhaseServerStatus(coursePhaseType ?? '')
 
   // get the current progression if the user is a student
   const {
@@ -73,6 +77,21 @@ export const ExternalSidebarComponent: React.FC<ExternalSidebarProps> = ({
       <ErrorPage
         message='Failed to get the course participation data'
         onRetry={refetchCourseParticipation}
+      />
+    )
+  }
+
+  // A degraded server (e.g. its database is down) fails nearly every request, so it counts as down too.
+  // Checked after the permissions, so an outage does not reveal a phase the user cannot see.
+  if (
+    hasComponentPermission &&
+    (serverStatus === 'Offline' || serverStatus === 'OnlineUnhealthy')
+  ) {
+    const phaseTitle = title || sidebarElement.title
+    return (
+      <DisabledSidebarMenuItem
+        title={phaseTitle}
+        warningMessage={`The ${phaseTitle} service is currently unavailable`}
       />
     )
   }

@@ -316,9 +316,11 @@ var (
 	tutorCompetencyID = uuid.MustParse("ca234567-1234-1234-1234-123456789012")
 	firstStudentID    = uuid.MustParse("01234567-1234-1234-1234-123456789012")
 	secondStudentID   = uuid.MustParse("02234567-1234-1234-1234-123456789012")
+	reopenedStudentID = uuid.MustParse("03234567-1234-1234-1234-123456789012")
+	draftingStudentID = uuid.MustParse("04234567-1234-1234-1234-123456789012")
 )
 
-// withTutorEvaluations stores two students' tutor evaluations and feedback about evaluatedTutorID,
+// withTutorEvaluations stores two students' submitted tutor evaluations and feedback about evaluatedTutorID,
 // sets the release state, closes the tutor evaluation with a past deadline, and undoes all of it
 // when the test ends.
 func (suite *EvaluationRouterTestSuite) withTutorEvaluations(resultsReleased bool) {
@@ -340,10 +342,17 @@ func (suite *EvaluationRouterTestSuite) withTutorEvaluations(resultsReleased boo
 		       (gen_random_uuid(), 'negative', 'Answers late', $1, $2, $4, 'tutor')`,
 		evaluatedTutorID, suite.testCoursePhaseID, firstStudentID, secondStudentID)
 	suite.Require().NoError(err)
+	_, err = conn.Exec(ctx, `
+		INSERT INTO evaluation_completion (course_participation_id, course_phase_id, author_course_participation_id, completed_at, completed, type)
+		VALUES ($1, $2, $3, now(), true, 'tutor'),
+		       ($1, $2, $4, now(), true, 'tutor')`,
+		evaluatedTutorID, suite.testCoursePhaseID, firstStudentID, secondStudentID)
+	suite.Require().NoError(err)
 	_, err = conn.Exec(ctx, `UPDATE course_phase_config SET results_released = $2 WHERE course_phase_id = $1`, suite.testCoursePhaseID, resultsReleased)
 	suite.Require().NoError(err)
 
 	suite.T().Cleanup(func() {
+		_, _ = conn.Exec(ctx, `DELETE FROM evaluation_completion WHERE course_participation_id = $1`, evaluatedTutorID)
 		_, _ = conn.Exec(ctx, `DELETE FROM evaluation WHERE course_participation_id = $1`, evaluatedTutorID)
 		_, _ = conn.Exec(ctx, `DELETE FROM feedback_items WHERE course_participation_id = $1`, evaluatedTutorID)
 		_, _ = conn.Exec(ctx, `UPDATE course_phase_config SET results_released = false, tutor_evaluation_deadline = $2 WHERE course_phase_id = $1`, suite.testCoursePhaseID, originalDeadline)
@@ -455,4 +464,62 @@ func (suite *EvaluationRouterTestSuite) TestMyTutorResultsBadGatewayWhenTeamPhas
 	w := suite.getMyTutorResults(suite.testCoursePhaseID)
 
 	assert.Equal(suite.T(), http.StatusBadGateway, w.Code)
+}
+
+func (suite *EvaluationRouterTestSuite) TestTutorResultsForLecturersAreAnonymousBeforeRelease() {
+	suite.withTutorEvaluations(false)
+
+	req, _ := http.NewRequest(http.MethodGet, "/assessment/api/course_phase/"+suite.testCoursePhaseID.String()+"/evaluation/tutor/"+evaluatedTutorID.String()+"/results", nil)
+	w := httptest.NewRecorder()
+	suite.router.ServeHTTP(w, req)
+
+	assert.Equal(suite.T(), http.StatusOK, w.Code)
+	var results evaluationDTO.TutorEvaluationResults
+	assert.NoError(suite.T(), json.Unmarshal(w.Body.Bytes(), &results))
+	assert.Equal(suite.T(), evaluatedTutorID, results.TutorID)
+	assert.Equal(suite.T(), 2, results.EvaluatorCount)
+	assert.Len(suite.T(), results.Results, 1)
+	assert.Len(suite.T(), results.FeedbackItems, 2)
+	for _, author := range []uuid.UUID{firstStudentID, secondStudentID} {
+		assert.NotContains(suite.T(), w.Body.String(), author.String(), "the response must not name an evaluator")
+	}
+}
+
+func (suite *EvaluationRouterTestSuite) TestTutorResultsIgnoreDrafts() {
+	suite.withTutorEvaluations(false)
+	ctx := suite.suiteCtx
+	conn := suite.evaluationService.conn
+	_, err := conn.Exec(ctx, `
+		INSERT INTO evaluation (id, course_participation_id, course_phase_id, competency_id, score_level, author_course_participation_id, type)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'very_bad', $4, 'tutor'),
+		       (gen_random_uuid(), $1, $2, $3, 'very_bad', $5, 'tutor')`,
+		evaluatedTutorID, suite.testCoursePhaseID, tutorCompetencyID, reopenedStudentID, draftingStudentID)
+	suite.Require().NoError(err)
+	_, err = conn.Exec(ctx, `
+		INSERT INTO feedback_items (id, feedback_type, feedback_text, course_participation_id, course_phase_id, author_course_participation_id, type)
+		VALUES (gen_random_uuid(), 'negative', 'Reopened critique', $1, $2, $3, 'tutor'),
+		       (gen_random_uuid(), 'negative', 'Draft critique', $1, $2, $4, 'tutor')`,
+		evaluatedTutorID, suite.testCoursePhaseID, reopenedStudentID, draftingStudentID)
+	suite.Require().NoError(err)
+	_, err = conn.Exec(ctx, `
+		INSERT INTO evaluation_completion (course_participation_id, course_phase_id, author_course_participation_id, completed_at, completed, type)
+		VALUES ($1, $2, $3, now(), false, 'tutor')`,
+		evaluatedTutorID, suite.testCoursePhaseID, reopenedStudentID)
+	suite.Require().NoError(err)
+
+	req, _ := http.NewRequest(http.MethodGet, "/assessment/api/course_phase/"+suite.testCoursePhaseID.String()+"/evaluation/tutor/"+evaluatedTutorID.String()+"/results", nil)
+	w := httptest.NewRecorder()
+	suite.router.ServeHTTP(w, req)
+
+	assert.Equal(suite.T(), http.StatusOK, w.Code)
+	var results evaluationDTO.TutorEvaluationResults
+	assert.NoError(suite.T(), json.Unmarshal(w.Body.Bytes(), &results))
+	assert.Equal(suite.T(), 2, results.EvaluatorCount, "a student who has not submitted is no evaluator")
+	if assert.Len(suite.T(), results.Results, 1) {
+		assert.InDelta(suite.T(), 1.5, results.Results[0].AverageScoreNumeric, 0.0001)
+	}
+	assert.Equal(suite.T(), []evaluationDTO.AnonymousFeedbackItem{
+		{FeedbackType: db.FeedbackTypePositive, FeedbackText: "Explains things well"},
+		{FeedbackType: db.FeedbackTypePositive, FeedbackText: "Patient with questions"},
+	}, results.FeedbackItems, "drafts must neither be shown nor lift a feedback type over the floor")
 }

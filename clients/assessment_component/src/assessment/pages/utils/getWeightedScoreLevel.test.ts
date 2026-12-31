@@ -122,4 +122,17 @@ describe('getWeightedScoreLevel', () => {
 
     expect(getWeightedScoreLevel(scores, [category])).toBe(2)
   })
+
+  it('prefers a numeric average over its rounded score level', () => {
+    const category = buildCategory('category-1', 1, [
+      buildCompetency('competency-1', 1),
+      buildCompetency('competency-2', 1),
+    ])
+    const scores = [
+      { ...buildScore('competency-1', ScoreLevel.VeryGood), averageScoreNumeric: 1.5 },
+      { ...buildScore('competency-2', ScoreLevel.Good), averageScoreNumeric: 2 },
+    ]
+
+    expect(getWeightedScoreLevel(scores, [category])).toBe(1.75)
+  })
 })

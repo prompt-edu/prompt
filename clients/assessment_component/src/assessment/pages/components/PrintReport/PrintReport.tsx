@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 import type { CategoryWithCompetencies } from '../../../interfaces/category'
 import type { CompetencyScore } from '../../../interfaces/competencyScore'
-import type { FeedbackItem } from '../../../interfaces/feedbackItem'
+import type { AnonymousFeedbackItem } from '../../../interfaces/evaluationResults'
 import { getAverageScoreLevel } from '../../utils/getAverageScoreLevel'
 import { getScoreLevelDescription } from '../../utils/getScoreLevelDescription'
 import { getWeightedScoreLevel } from '../../utils/getWeightedScoreLevel'
@@ -13,6 +13,7 @@ import { ScoreChip } from './ScoreChip'
 
 export interface PrintReportScore extends CompetencyScore {
   authorName?: string
+  averageScoreNumeric?: number
 }
 
 interface PrintReportProps {
@@ -22,7 +23,7 @@ interface PrintReportProps {
   categories?: CategoryWithCompetencies[]
   scores?: PrintReportScore[]
   categoryComments?: Record<string, string>
-  feedbackItems?: FeedbackItem[]
+  feedbackItems?: AnonymousFeedbackItem[]
   className?: string
   children?: ReactNode
 }

@@ -23,6 +23,7 @@ import { getScoreLevelsFromEvaluations } from '../utils/getScoreLevelsFromEvalua
 import { getTeamNamesOfTutor } from '../utils/getTutorRows'
 import { CategoryEvaluation } from './components/CategoryEvaluation'
 import { TutorEvaluationReport } from './components/TutorEvaluationReport'
+import { useGetAnonymousTutorEvaluationResults } from './hooks/useGetAnonymousTutorEvaluationResults'
 import { useGetEvaluationsForTutorInPhase } from './hooks/useGetEvaluationsForTutorInPhase'
 import { useGetFeedbackItemsForTutorInPhase } from './hooks/useGetFeedbackItemsForTutorInPhase'
 import { useTutorNavigation } from './hooks/useTutorNavigation'
@@ -45,6 +46,7 @@ export const TutorEvaluationResultsPage = () => {
   const feedbackItemsQuery = useGetFeedbackItemsForTutorInPhase(tutorId ?? '', {
     enabled: !!tutorId,
   })
+  const anonymousResultsQuery = useGetAnonymousTutorEvaluationResults(tutorId ?? '')
 
   const tutorEvaluations = evaluationsQuery.data ?? []
   const feedbackItems = feedbackItemsQuery.data ?? []
@@ -72,7 +74,7 @@ export const TutorEvaluationResultsPage = () => {
   }, [feedbackItems])
 
   return (
-    <QueryGate queries={[evaluationsQuery, feedbackItemsQuery]}>
+    <QueryGate queries={[evaluationsQuery, feedbackItemsQuery, anonymousResultsQuery]}>
       {() => {
         if (!tutor) {
           return <ErrorPage message={`The requested ${tutorLabel.text} could not be found.`} />
@@ -168,15 +170,15 @@ export const TutorEvaluationResultsPage = () => {
               )}
             </div>
 
-            <TutorEvaluationReport
-              tutor={tutor}
-              subtitle={tutor.teamNames.join(', ')}
-              tutorTitle={tutorLabel.title}
-              categories={tutorEvaluationCategories}
-              evaluations={tutorEvaluations}
-              feedbackItems={feedbackItems}
-              teams={teams}
-            />
+            {anonymousResultsQuery.data && (
+              <TutorEvaluationReport
+                tutor={tutor}
+                subtitle={tutor.teamNames.join(', ')}
+                tutorTitle={tutorLabel.title}
+                categories={tutorEvaluationCategories}
+                results={anonymousResultsQuery.data}
+              />
+            )}
           </>
         )
       }}

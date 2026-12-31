@@ -25,6 +25,12 @@ export const evaluations = {
   ofTutor: (coursePhaseID: string, tutorParticipationID: string): Promise<Evaluation[]> =>
     assessmentRequest.get(`${path(coursePhaseID)}/tutor/${tutorParticipationID}`),
 
+  anonymousTutorResults: (
+    coursePhaseID: string,
+    tutorParticipationID: string,
+  ): Promise<TutorEvaluationResults> =>
+    assessmentRequest.get(`${path(coursePhaseID)}/tutor/${tutorParticipationID}/results`),
+
   // 204 when the phase is not evaluation-only or results are not released yet.
   // React Query rejects an undefined result, so this must be null.
   myResults: async (coursePhaseID: string): Promise<StudentEvaluationResults | null> => {

@@ -23,10 +23,8 @@ import {
 const PHASE_ID = ASSESSMENT_FIXTURE_PHASES.tutorResults
 const COURSE_ID = SEEDED_COURSES.fullCourse.id
 const SCHEMA_NAME = 'E2E Tutor Evaluation Rubric'
-// Rated by both students, so its average is shown.
+// A student can only submit once every competency is rated, so both students rate it.
 const SHARED_COMPETENCY = 'Explains concepts clearly'
-// Rated by Stan only, so it stays hidden.
-const LONE_COMPETENCY = 'Reviews code thoroughly'
 // Both students praise the tutor, so both texts are shown.
 const PRAISE = 'Explains things patiently'
 const SECOND_PRAISE = 'Always prepared for the meetings'
@@ -49,12 +47,29 @@ interface TutorEvaluationResults {
   feedbackItems: { feedbackType: string; feedbackText: string }[]
 }
 
+const tutorCompletion = (authorId: string) => ({
+  courseParticipationID: TUTOR_SCOPE_TUTOR.id,
+  coursePhaseID: PHASE_ID,
+  authorCourseParticipationID: authorId,
+  type: 'tutor',
+})
+
 // Evaluations and feedback items are student-owned, so each student removes their own
-// before the admin reset can delete the categories they reference.
+// before the admin reset can delete the categories they reference. A submitted evaluation is
+// locked, and it can only be reopened while the tutor evaluation deadline has not passed.
 async function cleanUpStudentRows() {
-  for (const { role } of STUDENTS) {
+  const lecturer = await apiAsRole('lecturer')
+  try {
+    await putConfig(lecturer, PHASE_ID, { tutorEvaluationEnabled: true })
+  } finally {
+    await lecturer.dispose()
+  }
+  for (const { role, courseParticipationId } of STUDENTS) {
     const student = await apiAsRole(role)
     try {
+      await student.put(assessmentUrl(PHASE_ID, 'evaluation/completed/my-completion/unmark'), {
+        data: tutorCompletion(courseParticipationId),
+      })
       const evaluations = await student.get(assessmentUrl(PHASE_ID, 'evaluation/my-evaluations'))
       if (evaluations.ok()) {
         for (const { id } of (await evaluations.json()) as { id: string }[]) {
@@ -106,6 +121,11 @@ async function evaluateTutor(
       })
       expect(res.ok(), await res.text()).toBe(true)
     }
+    const submitted = await student.post(
+      assessmentUrl(PHASE_ID, 'evaluation/completed/my-completion/mark-complete'),
+      { data: tutorCompletion(authorId) },
+    )
+    expect(submitted.ok(), await submitted.text()).toBe(true)
   } finally {
     await student.dispose()
   }
@@ -154,7 +174,6 @@ test.describe.configure({ mode: 'serial' })
 
 test.describe('assessment: tutors see their tutor evaluation results', () => {
   let sharedCompetencyId = ''
-  let loneCompetencyId = ''
 
   test.beforeAll(async () => {
     await reset()
@@ -171,14 +190,12 @@ test.describe('assessment: tutors see their tutor evaluation results', () => {
         await lecturer.get(categoriesUrl)
       ).json()) as CategoryWithCompetencies[]
       await createCompetency(lecturer, PHASE_ID, category.id, SHARED_COMPETENCY)
-      await createCompetency(lecturer, PHASE_ID, category.id, LONE_COMPETENCY)
       const [withCompetencies] = (await (
         await lecturer.get(categoriesUrl)
       ).json()) as CategoryWithCompetencies[]
       const idOf = (name: string) =>
         withCompetencies.competencies.find((competency) => competency.name === name)?.id ?? ''
       sharedCompetencyId = idOf(SHARED_COMPETENCY)
-      loneCompetencyId = idOf(LONE_COMPETENCY)
     } finally {
       await lecturer.dispose()
     }
@@ -186,10 +203,7 @@ test.describe('assessment: tutors see their tutor evaluation results', () => {
     await evaluateTutor(
       'student',
       FULL_COURSE_STUDENT.courseParticipationId,
-      [
-        { competencyID: sharedCompetencyId, scoreLevel: 'veryGood' },
-        { competencyID: loneCompetencyId, scoreLevel: 'good' },
-      ],
+      [{ competencyID: sharedCompetencyId, scoreLevel: 'veryGood' }],
       [
         { feedbackType: 'positive', feedbackText: PRAISE },
         { feedbackType: 'negative', feedbackText: CRITIQUE },
@@ -272,12 +286,54 @@ test.describe('assessment: tutors see their tutor evaluation results', () => {
     await expect(page).toHaveURL(new RegExp(`/${PHASE_ID}/tutor-results$`))
     await expect(page.getByRole('heading', { name: 'Your Tutor Evaluation Results' })).toBeVisible()
     await expect(page.getByText(SHARED_COMPETENCY)).toBeVisible()
-    await expect(page.getByText(LONE_COMPETENCY)).toHaveCount(0)
     await expect(page.getByText(PRAISE)).toBeVisible()
     await expect(page.getByText(SECOND_PRAISE)).toBeVisible()
     await expect(page.getByText(CRITIQUE)).toHaveCount(0)
     for (const { name } of STUDENTS) {
       await expect(page.getByText(new RegExp(`\\b${name}\\b`))).toHaveCount(0)
+    }
+  })
+
+  test('exports the tutor evaluation to lecturers without revealing the evaluators', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ storageState: authFile('lecturer') })
+    try {
+      const page = await context.newPage()
+      const phase = new AssessmentPage(page)
+
+      await phase.goto(COURSE_ID, PHASE_ID, `/tutors/${TUTOR_SCOPE_TUTOR.id}`)
+      // The lecturer page itself still lists every feedback text.
+      await expect(page.getByText(CRITIQUE)).toBeVisible({ timeout: 15_000 })
+
+      const report = phase.printReport()
+      await expect(report).toContainText('Evaluators: 2')
+      await expect(report).toContainText(PRAISE)
+      await expect(report).toContainText(SECOND_PRAISE)
+      await expect(report).not.toContainText(CRITIQUE)
+      for (const { name } of STUDENTS) {
+        await expect(report).not.toContainText(name)
+      }
+
+      await phase.goto(COURSE_ID, PHASE_ID, '/tutors')
+      const tutorRow = `${TUTOR_SCOPE_TUTOR.name}.*Team Lovelace`
+      await expect(page.getByRole('row', { name: new RegExp(tutorRow) })).toBeVisible({
+        timeout: 15_000,
+      })
+      await phase.selectRow(tutorRow)
+
+      // The zip stores its entries uncompressed, so the JSON is readable bytes.
+      const json = await phase.downloadBulkAction('Export JSON')
+      expect(json.bytes.includes(PRAISE)).toBe(true)
+      expect(json.bytes.includes(CRITIQUE)).toBe(false)
+      for (const { courseParticipationId } of STUDENTS) {
+        expect(json.bytes.includes(courseParticipationId)).toBe(false)
+      }
+
+      const pdf = await phase.downloadBulkAction('Export PDF')
+      expect(pdf.bytes.includes('%PDF-')).toBe(true)
+    } finally {
+      await context.close()
     }
   })
 

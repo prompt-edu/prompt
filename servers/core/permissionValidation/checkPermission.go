@@ -49,6 +49,19 @@ func userRolesFromContext(c *gin.Context) (map[string]bool, error) {
 	return userRoles, nil
 }
 
+// HasRestrictedDataAccess reports whether the caller is staff of the course an ID middleware resolved.
+// The Admins of the course's org are Lecturer-equivalent on it.
+func HasRestrictedDataAccess(c *gin.Context) bool {
+	userRoles, err := userRolesFromContext(c)
+	if err != nil {
+		return false
+	}
+	courseIdentifier := c.GetString("courseTokenIdentifier")
+	return c.GetBool(CtxCourseOrgAdmin) || userRoles[PromptAdmin] ||
+		userRoles[CourseRoleName(courseIdentifier, CourseLecturer)] ||
+		userRoles[CourseRoleName(courseIdentifier, CourseEditor)]
+}
+
 // checkUserRole grants access when the caller holds one of the allowed roles for the course. Two
 // roles of the course's org count as well: its Admins pass wherever CourseLecturer is allowed, since
 // they are Lecturer-equivalent on all of the org's courses, and its Members pass where OrgMember is

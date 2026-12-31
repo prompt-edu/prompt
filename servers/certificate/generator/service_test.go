@@ -13,7 +13,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	"github.com/prompt-edu/prompt/servers/certificate/config/configDTO"
 	db "github.com/prompt-edu/prompt/servers/certificate/db/sqlc"
-	"github.com/prompt-edu/prompt/servers/certificate/participants"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -35,8 +34,8 @@ type fakeCourseInfoProvider struct {
 	teamName   string
 }
 
-func (f fakeCourseInfoProvider) GetCoursePhaseWithCourse(_ context.Context, _ string, coursePhaseID uuid.UUID) (*participants.CoursePhaseWithCourse, error) {
-	return &participants.CoursePhaseWithCourse{ID: coursePhaseID, Course: participants.Course{Name: f.courseName}}, nil
+func (f fakeCourseInfoProvider) GetCourseName(_ context.Context, _ string, _ uuid.UUID) (string, error) {
+	return f.courseName, nil
 }
 
 func (f fakeCourseInfoProvider) GetStudentTeamName(_ context.Context, _ string, _, _ uuid.UUID) (string, error) {

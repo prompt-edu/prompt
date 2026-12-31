@@ -3,6 +3,7 @@ package schemaModification
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas/assessmentSchemaDTO"
@@ -58,25 +59,21 @@ func (s *SchemaModificationService) GetOrCopySchemaForWrite(
 ) (*PrepareSchemaModificationResult, error) {
 	hasData, err := s.schemas.CheckPhaseHasAssessmentData(ctx, coursePhaseID, schemaID)
 	if err != nil {
-		log.WithError(err).Error("Failed to check if phase has assessment data")
-		return nil, errors.New("failed to check if phase has assessment data")
+		return nil, fmt.Errorf("failed to check if phase has assessment data: %w", err)
 	}
 
 	if hasData {
-		log.Error("Modifications are not allowed on schemas with existing assessment data")
 		return nil, errors.New("modifications are not allowed on schemas with existing assessment data")
 	}
 
 	isSchemaOwner, err := s.schemas.CheckSchemaOwnership(ctx, schemaID, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to check schema ownership")
-		return nil, errors.New("failed to check schema ownership")
+		return nil, fmt.Errorf("failed to check schema ownership: %w", err)
 	}
 
 	consumerPhases, err := s.schemas.GetConsumerPhases(ctx, schemaID, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get consumer phases")
-		return nil, errors.New("failed to get consumer phases")
+		return nil, fmt.Errorf("failed to get consumer phases: %w", err)
 	}
 	hasConsumers := len(consumerPhases) > 0
 
@@ -121,8 +118,7 @@ func (s *SchemaModificationService) GetOrCopySchemaForWrite(
 				NewSchemaID:   newSchemaID,
 			})
 			if err != nil {
-				log.Error("Failed to find corresponding entity in new schema")
-				return nil, errors.New("failed to find corresponding entity in new schema")
+				return nil, fmt.Errorf("failed to find corresponding entity in new schema: %w", err)
 			}
 
 			return &PrepareSchemaModificationResult{
@@ -147,20 +143,17 @@ func (s *SchemaModificationService) GetOrCopySchemaForWrite(
 func (s *SchemaModificationService) copySchemaForConsumer(ctx context.Context, oldSchemaID uuid.UUID, coursePhaseID uuid.UUID) (uuid.UUID, error) {
 	courseIdentifier, err := utils.GetCourseIdentifierFromPhase(ctx, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get course identifier")
-		return uuid.Nil, errors.New("failed to get course identifier")
+		return uuid.Nil, fmt.Errorf("failed to get course identifier: %w", err)
 	}
 
 	copiedSchema, err := s.schemas.CopyAssessmentSchema(ctx, coursePhaseID, oldSchemaID, courseIdentifier)
 	if err != nil {
-		log.WithError(err).Error("Failed to copy assessment schema")
-		return uuid.Nil, errors.New("failed to copy assessment schema")
+		return uuid.Nil, fmt.Errorf("failed to copy assessment schema: %w", err)
 	}
 
 	dbCategoriesWithCompetencies, err := s.queries.GetCategoriesWithCompetencies(ctx, oldSchemaID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get categories with competencies from schema")
-		return uuid.Nil, errors.New("failed to get categories with competencies")
+		return uuid.Nil, fmt.Errorf("failed to get categories with competencies: %w", err)
 	}
 	categoriesWithCompetencies := categoryDTO.MapToCategoryWithCompetenciesDTO(dbCategoriesWithCompetencies)
 
@@ -192,16 +185,14 @@ func (s *SchemaModificationService) copySchemaForConsumer(ctx context.Context, o
 			// Update assessment and evaluation competency references
 			err = s.schemas.UpdateAssessmentAndEvaluationCompetencies(ctx, coursePhaseID, competency.ID, newCompMapping.CompetencyID)
 			if err != nil {
-				log.WithError(err).Error("Failed to update competency references")
-				return uuid.Nil, errors.New("failed to update competency references")
+				return uuid.Nil, fmt.Errorf("failed to update competency references: %w", err)
 			}
 		}
 	}
 
 	err = s.coursePhaseConfig.UpdateCoursePhaseConfigAssessmentSchema(ctx, coursePhaseID, oldSchemaID, copiedSchema.ID)
 	if err != nil {
-		log.Error("Failed to update course phase config with new schema")
-		return uuid.Nil, errors.New("failed to update course phase config")
+		return uuid.Nil, fmt.Errorf("failed to update course phase config: %w", err)
 	}
 
 	return copiedSchema.ID, nil
@@ -211,8 +202,7 @@ func (s *SchemaModificationService) copySchemaForConsumersWithAssessmentData(ctx
 	for _, phaseID := range consumerPhases {
 		hasAssessmentData, err := s.schemas.CheckPhaseHasAssessmentData(ctx, phaseID, oldSchemaID)
 		if err != nil {
-			log.WithError(err).Error("Failed to check if phase has assessment data")
-			return errors.New("failed to check if phase has assessment data")
+			return fmt.Errorf("failed to check if phase has assessment data: %w", err)
 		}
 		if !hasAssessmentData {
 			continue // No need to copy if no data exists
@@ -220,8 +210,7 @@ func (s *SchemaModificationService) copySchemaForConsumersWithAssessmentData(ctx
 
 		_, err = s.copySchemaForConsumer(ctx, oldSchemaID, phaseID)
 		if err != nil {
-			log.WithError(err).Error("Failed to copy schema for consumer")
-			return errors.New("failed to copy schema for consumer")
+			return fmt.Errorf("failed to copy schema for consumer: %w", err)
 		}
 	}
 

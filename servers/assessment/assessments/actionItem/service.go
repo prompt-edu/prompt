@@ -3,6 +3,7 @@ package actionItem
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -11,7 +12,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/coursePhaseConfig/coursePhaseConfigDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
-	log "github.com/sirupsen/logrus"
 )
 
 var ErrActionItemNotFound = errors.New("action item not found")
@@ -48,8 +48,7 @@ func (s *ActionItemService) GetActionItem(ctx context.Context, coursePhaseID, ac
 		return nil, ErrActionItemNotFound
 	}
 	if err != nil {
-		log.Error("could not get action item: ", err)
-		return nil, errors.New("could not get action item")
+		return nil, fmt.Errorf("could not get action item: %w", err)
 	}
 	dto := actionItemDTO.MapDBActionItemToActionItemDTO(actionItem)
 	return &dto, nil
@@ -58,8 +57,7 @@ func (s *ActionItemService) GetActionItem(ctx context.Context, coursePhaseID, ac
 func (s *ActionItemService) ListActionItemsForCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]actionItemDTO.ActionItem, error) {
 	actionItems, err := s.queries.ListActionItemsForCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not list action items for course phase: ", err)
-		return nil, errors.New("could not list action items for course phase")
+		return nil, fmt.Errorf("could not list action items for course phase: %w", err)
 	}
 	return actionItemDTO.GetActionItemDTOsFromDBModels(actionItems), nil
 }
@@ -67,8 +65,7 @@ func (s *ActionItemService) ListActionItemsForCoursePhase(ctx context.Context, c
 func (s *ActionItemService) GetAllActionItemsForCoursePhaseCommunication(ctx context.Context, coursePhaseID uuid.UUID) ([]actionItemDTO.ActionItemWithParticipation, error) {
 	actionItems, err := s.queries.GetAllActionItemsForCoursePhaseCommunication(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not list action items for course phase: ", err)
-		return nil, errors.New("could not list action items for course phase")
+		return nil, fmt.Errorf("could not list action items for course phase: %w", err)
 	}
 	return actionItemDTO.GetActionItemsFromDBActionItemsWithParticipation(actionItems), nil
 }
@@ -79,8 +76,7 @@ func (s *ActionItemService) GetStudentActionItemsForCoursePhaseCommunication(ctx
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not list action items for student in phase: ", err)
-		return nil, errors.New("could not list action items for student in phase")
+		return nil, fmt.Errorf("could not list action items for student in phase: %w", err)
 	}
 	return actionItems, nil
 }
@@ -96,8 +92,7 @@ func (s *ActionItemService) CreateActionItem(ctx context.Context, authHeader str
 	}
 	err = s.queries.CreateActionItem(ctx, req.GetDBModel(coursePhaseID))
 	if err != nil {
-		log.Error("could not create action item: ", err)
-		return errors.New("could not create action item")
+		return fmt.Errorf("could not create action item: %w", err)
 	}
 	return nil
 }
@@ -109,8 +104,7 @@ func (s *ActionItemService) UpdateActionItem(ctx context.Context, coursePhaseID 
 	}
 	rows, err := s.queries.UpdateActionItem(ctx, req.GetDBModel(coursePhaseID))
 	if err != nil {
-		log.Error("could not update action item: ", err)
-		return errors.New("could not update action item")
+		return fmt.Errorf("could not update action item: %w", err)
 	}
 	if rows == 0 {
 		return ErrActionItemNotFound
@@ -134,8 +128,7 @@ func (s *ActionItemService) DeleteActionItem(ctx context.Context, coursePhaseID,
 
 	err = s.queries.DeleteActionItem(ctx, db.DeleteActionItemParams{ID: actionItemID, CoursePhaseID: coursePhaseID})
 	if err != nil {
-		log.Error("could not delete action item: ", err)
-		return errors.New("could not delete action item")
+		return fmt.Errorf("could not delete action item: %w", err)
 	}
 	return nil
 }
@@ -146,8 +139,7 @@ func (s *ActionItemService) ListActionItemsForStudentInPhase(ctx context.Context
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not list action items for student in phase: ", err)
-		return nil, errors.New("could not list action items for student in phase")
+		return nil, fmt.Errorf("could not list action items for student in phase: %w", err)
 	}
 	return actionItemDTO.GetActionItemDTOsFromDBModels(actionItems), nil
 }
@@ -158,8 +150,7 @@ func (s *ActionItemService) CountActionItemsForStudentInPhase(ctx context.Contex
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not count action items for student in phase: ", err)
-		return 0, errors.New("could not count action items for student in phase")
+		return 0, fmt.Errorf("could not count action items for student in phase: %w", err)
 	}
 	return count, nil
 }

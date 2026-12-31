@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
-	log "github.com/sirupsen/logrus"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 )
 
 // Resolve stores the caller's scope for handlers that filter lists with Filter.
@@ -100,7 +100,7 @@ func ensureScope(c *gin.Context) (Scope, bool) {
 		}
 		scope, err = resolveEditorScope(c.Request.Context(), c.GetHeader("Authorization"), coursePhaseID)
 		if err != nil {
-			log.WithError(err).Error("could not resolve the editor's team scope")
+			tracing.SetRequestError(c, err)
 			c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "could not resolve the caller's team"})
 			return Scope{}, false
 		}

@@ -14,7 +14,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/competencies/competencyDTO"
 	db "github.com/prompt-edu/prompt/servers/assessment/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/assessment/schemaModification"
-	log "github.com/sirupsen/logrus"
 )
 
 type schemaProvider interface {
@@ -44,8 +43,7 @@ func NewCompetencyService(queries db.Queries, conn *pgxpool.Pool, schemas schema
 func (s *CompetencyService) CreateCompetency(ctx context.Context, coursePhaseID uuid.UUID, req competencyDTO.CreateCompetencyRequest) error {
 	category, err := s.queries.GetCategory(ctx, req.CategoryID)
 	if err != nil {
-		log.Error("could not get category: ", err)
-		return errors.New("could not get category")
+		return fmt.Errorf("could not get category: %w", err)
 	}
 
 	isAccessible, err := s.schemas.CheckSchemaAccessibleForCoursePhase(
@@ -91,12 +89,10 @@ func (s *CompetencyService) CreateCompetency(ctx context.Context, coursePhaseID 
 		Weight:              req.Weight,
 	})
 	if err != nil {
-		log.Error("could not create competency: ", err)
-		return errors.New("could not create competency")
+		return fmt.Errorf("could not create competency: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit competency creation: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -106,8 +102,7 @@ func (s *CompetencyService) CreateCompetency(ctx context.Context, coursePhaseID 
 func (s *CompetencyService) GetCompetency(ctx context.Context, id uuid.UUID) (db.Competency, error) {
 	competency, err := s.queries.GetCompetency(ctx, id)
 	if err != nil {
-		log.Error("could not get competency: ", err)
-		return db.Competency{}, errors.New("could not get competency")
+		return db.Competency{}, fmt.Errorf("could not get competency: %w", err)
 	}
 	return competency, nil
 }
@@ -115,8 +110,7 @@ func (s *CompetencyService) GetCompetency(ctx context.Context, id uuid.UUID) (db
 func (s *CompetencyService) ListCompetencies(ctx context.Context) ([]db.Competency, error) {
 	competencies, err := s.queries.ListCompetencies(ctx)
 	if err != nil {
-		log.Error("could not list competencies: ", err)
-		return nil, errors.New("could not list competencies")
+		return nil, fmt.Errorf("could not list competencies: %w", err)
 	}
 	return competencies, nil
 }
@@ -127,8 +121,7 @@ func (s *CompetencyService) ListCompetenciesForCoursePhase(ctx context.Context, 
 		pgtype.UUID{Bytes: coursePhaseID, Valid: true},
 	)
 	if err != nil {
-		log.Error("could not list competencies: ", err)
-		return nil, errors.New("could not list competencies")
+		return nil, fmt.Errorf("could not list competencies: %w", err)
 	}
 	return competencies, nil
 }
@@ -136,8 +129,7 @@ func (s *CompetencyService) ListCompetenciesForCoursePhase(ctx context.Context, 
 func (s *CompetencyService) ListCompetenciesByCategory(ctx context.Context, categoryID uuid.UUID) ([]db.Competency, error) {
 	competencies, err := s.queries.ListCompetenciesByCategory(ctx, categoryID)
 	if err != nil {
-		log.Error("could not list competencies by category: ", err)
-		return nil, errors.New("could not list competencies by category")
+		return nil, fmt.Errorf("could not list competencies by category: %w", err)
 	}
 	return competencies, nil
 }
@@ -187,8 +179,7 @@ func (s *CompetencyService) ListCompetenciesByCategoryForCoursePhase(
 func (s *CompetencyService) UpdateCompetency(ctx context.Context, id uuid.UUID, coursePhaseID uuid.UUID, req competencyDTO.UpdateCompetencyRequest) error {
 	currentSchemaID, err := s.queries.GetAssessmentSchemaIDByCompetency(ctx, id)
 	if err != nil {
-		log.WithError(err).Error("Failed to get assessment schema ID for competency")
-		return errors.New("failed to get assessment schema ID for competency")
+		return fmt.Errorf("failed to get assessment schema ID for competency: %w", err)
 	}
 
 	isAccessible, err := s.schemas.CheckSchemaAccessibleForCoursePhase(ctx, coursePhaseID, currentSchemaID)
@@ -222,8 +213,7 @@ func (s *CompetencyService) UpdateCompetency(ctx context.Context, id uuid.UUID, 
 		Weight:              req.Weight,
 	})
 	if err != nil {
-		log.Error("could not update competency: ", err)
-		return errors.New("could not update competency")
+		return fmt.Errorf("could not update competency: %w", err)
 	}
 
 	return nil
@@ -235,8 +225,7 @@ func (s *CompetencyService) DeleteCompetency(ctx context.Context, id uuid.UUID, 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		log.WithError(err).Error("Failed to get assessment schema ID for competency")
-		return errors.New("failed to get assessment schema ID for competency")
+		return fmt.Errorf("failed to get assessment schema ID for competency: %w", err)
 	}
 
 	isAccessible, err := s.schemas.CheckSchemaAccessibleForCoursePhase(ctx, coursePhaseID, currentSchemaID)
@@ -259,8 +248,7 @@ func (s *CompetencyService) DeleteCompetency(ctx context.Context, id uuid.UUID, 
 
 	err = s.queries.DeleteCompetency(ctx, result.TargetEntityID)
 	if err != nil {
-		log.Error("could not delete competency: ", err)
-		return errors.New("could not delete competency")
+		return fmt.Errorf("could not delete competency: %w", err)
 	}
 
 	return nil

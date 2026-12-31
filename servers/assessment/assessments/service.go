@@ -24,7 +24,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
 	"github.com/prompt-edu/prompt/servers/assessment/utils"
-	log "github.com/sirupsen/logrus"
 )
 
 type assessmentCompletionProvider interface {
@@ -133,8 +132,7 @@ func (s *AssessmentService) saveScore(ctx context.Context, authHeader string, re
 
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin assessment creation/update transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin assessment creation/update transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -150,11 +148,9 @@ func (s *AssessmentService) saveScore(ctx context.Context, authHeader string, re
 	}
 
 	if err := write(qtx); err != nil {
-		log.Error("could not create or update assessment: ", err)
-		return errors.New("could not create or update assessment")
+		return fmt.Errorf("could not create or update assessment: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit assessment creation/update: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
@@ -166,14 +162,12 @@ func checkCompetencyInPhaseSchema(ctx context.Context, qtx *db.Queries, competen
 		return ErrCompetencyNotInPhase
 	}
 	if err != nil {
-		log.Error("could not get assessment schema of competency: ", err)
-		return errors.New("could not get assessment schema of competency")
+		return fmt.Errorf("could not get assessment schema of competency: %w", err)
 	}
 
 	config, err := qtx.GetCoursePhaseConfig(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get course phase config: ", err)
-		return errors.New("could not get course phase config")
+		return fmt.Errorf("could not get course phase config: %w", err)
 	}
 	if schemaID != config.AssessmentSchemaID {
 		return ErrCompetencyNotInPhase
@@ -184,8 +178,7 @@ func checkCompetencyInPhaseSchema(ctx context.Context, qtx *db.Queries, competen
 func (s *AssessmentService) GetAssessment(ctx context.Context, id uuid.UUID) (db.Assessment, error) {
 	assessment, err := s.queries.GetAssessment(ctx, id)
 	if err != nil {
-		log.Error("could not get assessment: ", err)
-		return db.Assessment{}, errors.New("could not get assessment")
+		return db.Assessment{}, fmt.Errorf("could not get assessment: %w", err)
 	}
 	return assessment, nil
 }
@@ -193,8 +186,7 @@ func (s *AssessmentService) GetAssessment(ctx context.Context, id uuid.UUID) (db
 func (s *AssessmentService) ListAssessmentsByCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]db.Assessment, error) {
 	assessments, err := s.queries.ListAssessmentsByCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error("could not get assessments by course phase: ", err)
-		return nil, errors.New("could not get assessments by course phase")
+		return nil, fmt.Errorf("could not get assessments by course phase: %w", err)
 	}
 	return assessments, nil
 }
@@ -205,8 +197,7 @@ func (s *AssessmentService) ListAssessmentsByStudentInPhase(ctx context.Context,
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get assessments for student in phase: ", err)
-		return nil, errors.New("could not get assessments for student in phase")
+		return nil, fmt.Errorf("could not get assessments for student in phase: %w", err)
 	}
 	return assessments, nil
 }
@@ -214,14 +205,12 @@ func (s *AssessmentService) ListAssessmentsByStudentInPhase(ctx context.Context,
 func (s *AssessmentService) GetStudentAssessment(ctx context.Context, coursePhaseID, courseParticipationID uuid.UUID, viewerID string) (assessmentDTO.StudentAssessment, error) {
 	assessments, err := s.ListAssessmentsByStudentInPhase(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not get assessments for student in phase: ", err)
-		return assessmentDTO.StudentAssessment{}, errors.New("could not get assessments for student in phase")
+		return assessmentDTO.StudentAssessment{}, fmt.Errorf("could not get assessments for student in phase: %w", err)
 	}
 
 	categoryAssessments, err := s.categoryAssessment.ListCategoryAssessmentsByStudentInPhase(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not get category assessments for student in phase: ", err)
-		return assessmentDTO.StudentAssessment{}, errors.New("could not get category assessments for student in phase")
+		return assessmentDTO.StudentAssessment{}, fmt.Errorf("could not get category assessments for student in phase: %w", err)
 	}
 
 	var completion = assessmentCompletionDTO.AssessmentCompletion{}
@@ -232,15 +221,13 @@ func (s *AssessmentService) GetStudentAssessment(ctx context.Context, coursePhas
 
 	exists, err := s.assessmentCompletion.CheckAssessmentCompletionExists(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not check assessment completion existence: ", err)
-		return assessmentDTO.StudentAssessment{}, errors.New("could not check assessment completion existence")
+		return assessmentDTO.StudentAssessment{}, fmt.Errorf("could not check assessment completion existence: %w", err)
 	}
 
 	if exists {
 		dbAssessmentCompletion, err := s.assessmentCompletion.GetAssessmentCompletion(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get assessment completion: ", err)
-			return assessmentDTO.StudentAssessment{}, errors.New("could not get assessment completion")
+			return assessmentDTO.StudentAssessment{}, fmt.Errorf("could not get assessment completion: %w", err)
 		}
 		completion = assessmentCompletionDTO.MapDBAssessmentCompletionToAssessmentCompletionDTO(dbAssessmentCompletion)
 	}
@@ -248,15 +235,13 @@ func (s *AssessmentService) GetStudentAssessment(ctx context.Context, coursePhas
 	if len(assessments) > 0 {
 		studentScore, err = s.scoreLevel.GetStudentScore(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get score level: ", err)
-			return assessmentDTO.StudentAssessment{}, errors.New("could not get score level")
+			return assessmentDTO.StudentAssessment{}, fmt.Errorf("could not get score level: %w", err)
 		}
 	}
 
 	evaluations, err := s.evaluations.GetEvaluationsForParticipantInPhase(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not get evaluations: ", err)
-		return assessmentDTO.StudentAssessment{}, errors.New("could not get evaluations")
+		return assessmentDTO.StudentAssessment{}, fmt.Errorf("could not get evaluations: %w", err)
 	}
 
 	if evaluations == nil {
@@ -268,8 +253,7 @@ func (s *AssessmentService) GetStudentAssessment(ctx context.Context, coursePhas
 		CoursePhaseID:         coursePhaseID,
 	})
 	if err != nil {
-		log.Error("could not get independent assessments: ", err)
-		return assessmentDTO.StudentAssessment{}, errors.New("could not get independent assessments")
+		return assessmentDTO.StudentAssessment{}, fmt.Errorf("could not get independent assessments: %w", err)
 	}
 	var myIndependentAssessments []db.IndependentAssessment
 	for _, independentAssessment := range independentAssessments {
@@ -297,27 +281,23 @@ func (s *AssessmentService) ExportStudentAssessment(ctx context.Context, courseP
 
 	assessments, err := s.ListAssessmentsByStudentInPhase(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not get assessments for export: ", err)
-		return assessmentDTO.AssessmentExport{}, errors.New("could not get assessments for export")
+		return assessmentDTO.AssessmentExport{}, fmt.Errorf("could not get assessments for export: %w", err)
 	}
 
 	catAssessments, err := s.categoryAssessment.ListCategoryAssessmentsByStudentInPhase(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not get category assessments for export: ", err)
-		return assessmentDTO.AssessmentExport{}, errors.New("could not get category assessments for export")
+		return assessmentDTO.AssessmentExport{}, fmt.Errorf("could not get category assessments for export: %w", err)
 	}
 
 	completion := assessmentCompletionDTO.AssessmentCompletion{}
 	completionExists, err := s.assessmentCompletion.CheckAssessmentCompletionExists(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not check assessment completion existence: ", err)
-		return assessmentDTO.AssessmentExport{}, errors.New("could not check assessment completion existence")
+		return assessmentDTO.AssessmentExport{}, fmt.Errorf("could not check assessment completion existence: %w", err)
 	}
 	if completionExists {
 		dbCompletion, err := s.assessmentCompletion.GetAssessmentCompletion(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get assessment completion: ", err)
-			return assessmentDTO.AssessmentExport{}, errors.New("could not get assessment completion")
+			return assessmentDTO.AssessmentExport{}, fmt.Errorf("could not get assessment completion: %w", err)
 		}
 		completion = assessmentCompletionDTO.MapDBAssessmentCompletionToAssessmentCompletionDTO(dbCompletion)
 	}
@@ -329,15 +309,13 @@ func (s *AssessmentService) ExportStudentAssessment(ctx context.Context, courseP
 	if len(assessments) > 0 {
 		studentScore, err = s.scoreLevel.GetStudentScore(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get score level: ", err)
-			return assessmentDTO.AssessmentExport{}, errors.New("could not get score level")
+			return assessmentDTO.AssessmentExport{}, fmt.Errorf("could not get score level: %w", err)
 		}
 	}
 
 	actionItems, err := s.getAssessmentExportActionItems(ctx, coursePhaseID, courseParticipationID)
 	if err != nil {
-		log.Error("could not get assessment export action items: ", err)
-		return assessmentDTO.AssessmentExport{}, errors.New("could not get assessment export action items")
+		return assessmentDTO.AssessmentExport{}, fmt.Errorf("could not get assessment export action items: %w", err)
 	}
 
 	return assessmentDTO.AssessmentExport{
@@ -377,27 +355,23 @@ func (s *AssessmentService) GetStudentAssessmentResults(ctx context.Context, cou
 	if config.GradingSheetVisible {
 		assessments, err = s.ListAssessmentsByStudentInPhase(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get assessments for student in phase: ", err)
-			return results, errors.New("could not get assessments for student in phase")
+			return results, fmt.Errorf("could not get assessments for student in phase: %w", err)
 		}
 		categoryAssessments, err = s.categoryAssessment.ListCategoryAssessmentsByStudentInPhase(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get category assessments for student in phase: ", err)
-			return results, errors.New("could not get category assessments for student in phase")
+			return results, fmt.Errorf("could not get category assessments for student in phase: %w", err)
 		}
 	}
 
 	completion := db.AssessmentCompletion{}
 	exists, err := s.assessmentCompletion.CheckAssessmentCompletionExists(ctx, courseParticipationID, coursePhaseID)
 	if err != nil {
-		log.Error("could not check assessment completion existence: ", err)
-		return results, errors.New("could not check assessment completion existence")
+		return results, fmt.Errorf("could not check assessment completion existence: %w", err)
 	}
 	if exists {
 		completion, err = s.assessmentCompletion.GetAssessmentCompletion(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get assessment completion: ", err)
-			return results, errors.New("could not get assessment completion")
+			return results, fmt.Errorf("could not get assessment completion: %w", err)
 		}
 	}
 
@@ -405,8 +379,7 @@ func (s *AssessmentService) GetStudentAssessmentResults(ctx context.Context, cou
 	if config.GradingSheetVisible && len(assessments) > 0 {
 		score, err := s.scoreLevel.GetStudentScore(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get score level: ", err)
-			return results, errors.New("could not get score level")
+			return results, fmt.Errorf("could not get score level: %w", err)
 		}
 		studentScore = &score
 	}
@@ -415,8 +388,7 @@ func (s *AssessmentService) GetStudentAssessmentResults(ctx context.Context, cou
 	if config.GradingSheetVisible {
 		evals, err = s.evaluations.GetEvaluationsForParticipantInPhase(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not get evaluations for participant in phase: ", err)
-			return results, errors.New("could not get evaluations for participant in phase")
+			return results, fmt.Errorf("could not get evaluations for participant in phase: %w", err)
 		}
 	}
 
@@ -424,8 +396,7 @@ func (s *AssessmentService) GetStudentAssessmentResults(ctx context.Context, cou
 	if config.ActionItemsVisible {
 		actionItems, err = s.actionItem.ListActionItemsForStudentInPhase(ctx, courseParticipationID, coursePhaseID)
 		if err != nil {
-			log.Error("could not list action items for student in phase: ", err)
-			return results, errors.New("could not list action items for student in phase")
+			return results, fmt.Errorf("could not list action items for student in phase: %w", err)
 		}
 	}
 
@@ -460,8 +431,7 @@ func (s *AssessmentService) GetStudentAssessmentResults(ctx context.Context, cou
 func (s *AssessmentService) DeleteAssessment(ctx context.Context, id, coursePhaseID uuid.UUID, scope teamScope.Scope) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin assessment deletion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin assessment deletion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -472,7 +442,6 @@ func (s *AssessmentService) DeleteAssessment(ctx context.Context, id, coursePhas
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrAssessmentNotFound
 		}
-		log.Error("could not get assessment for deletion: ", err)
 		return fmt.Errorf("could not get assessment: %w", err)
 	}
 
@@ -490,12 +459,10 @@ func (s *AssessmentService) DeleteAssessment(ctx context.Context, id, coursePhas
 
 	err = qtx.DeleteAssessment(ctx, id)
 	if err != nil {
-		log.Error("could not delete assessment: ", err)
-		return errors.New("could not delete assessment")
+		return fmt.Errorf("could not delete assessment: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit assessment deletion: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -505,8 +472,7 @@ func (s *AssessmentService) DeleteAssessment(ctx context.Context, id, coursePhas
 func (s *AssessmentService) DeleteOwnIndependentAssessment(ctx context.Context, id, coursePhaseID uuid.UUID, authorID string, scope teamScope.Scope) error {
 	tx, err := s.conn.Begin(ctx)
 	if err != nil {
-		log.Error("could not begin independent assessment deletion transaction: ", err)
-		return err
+		return fmt.Errorf("could not begin independent assessment deletion transaction: %w", err)
 	}
 	defer promptSDK.DeferDBRollback(tx, ctx)
 
@@ -521,8 +487,7 @@ func (s *AssessmentService) DeleteOwnIndependentAssessment(ctx context.Context, 
 		return ErrAssessmentNotFound
 	}
 	if err != nil {
-		log.Error("could not delete independent assessment: ", err)
-		return errors.New("could not delete independent assessment")
+		return fmt.Errorf("could not delete independent assessment: %w", err)
 	}
 	if !scope.Allows(courseParticipationID) {
 		return teamScope.ErrOutsideScope
@@ -534,7 +499,6 @@ func (s *AssessmentService) DeleteOwnIndependentAssessment(ctx context.Context, 
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		log.Error("could not commit independent assessment deletion: ", err)
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 

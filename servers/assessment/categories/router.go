@@ -8,10 +8,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
 	"github.com/prompt-edu/prompt/servers/assessment/categories/categoryDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes sets up category endpoints.
@@ -115,7 +115,6 @@ func (s *CategoryService) updateCategory(c *gin.Context) {
 
 	categoryID, err := uuid.Parse(c.Param("categoryID"))
 	if err != nil {
-		log.Error("Error parsing categoryID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -173,8 +172,8 @@ func (s *CategoryService) updateSchemaOrder(c *gin.Context) {
 			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 			return
 		}
-		log.WithError(err).Error("could not update schema order")
-		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not update schema order"))
+		tracing.SetRequestError(c, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not update schema order"})
 		return
 	}
 	c.JSON(http.StatusOK, categoryDTO.UpdateSchemaOrderResponse{AssessmentSchemaID: schemaID})
@@ -199,7 +198,6 @@ func (s *CategoryService) deleteCategory(c *gin.Context) {
 
 	categoryID, err := uuid.Parse(c.Param("categoryID"))
 	if err != nil {
-		log.Error("Error parsing categoryID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -236,7 +234,6 @@ func (s *CategoryService) getCategoriesWithCompetencies(c *gin.Context) {
 
 	config, err := s.coursePhaseConfig.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
-		log.Error("Error getting course phase config: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -248,7 +245,6 @@ func (s *CategoryService) getCategoriesWithCompetencies(c *gin.Context) {
 
 	result, err := s.GetCategoriesWithCompetencies(c, config.AssessmentSchemaID)
 	if err != nil {
-		log.Error("Error getting categories with competencies: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -274,14 +270,12 @@ func (s *CategoryService) getSelfEvaluationCategoriesWithCompetencies(c *gin.Con
 
 	config, err := s.coursePhaseConfig.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
-		log.Error("Error getting course phase config: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	result, err := s.GetCategoriesWithCompetencies(c, config.SelfEvaluationSchema)
 	if err != nil {
-		log.Error("Error getting self evaluation categories with competencies: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -307,14 +301,12 @@ func (s *CategoryService) getPeerEvaluationCategoriesWithCompetencies(c *gin.Con
 
 	config, err := s.coursePhaseConfig.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
-		log.Error("Error getting course phase config: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	result, err := s.GetCategoriesWithCompetencies(c, config.PeerEvaluationSchema)
 	if err != nil {
-		log.Error("Error getting peer evaluation categories with competencies: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -340,14 +332,12 @@ func (s *CategoryService) getTutorEvaluationCategoriesWithCompetencies(c *gin.Co
 
 	config, err := s.coursePhaseConfig.GetCoursePhaseConfig(c, coursePhaseID)
 	if err != nil {
-		log.Error("Error getting course phase config: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	result, err := s.GetCategoriesWithCompetencies(c, config.TutorEvaluationSchema)
 	if err != nil {
-		log.Error("Error getting tutor evaluation categories with competencies: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

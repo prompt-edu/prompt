@@ -13,7 +13,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/evaluationCompletion"
 	"github.com/prompt-edu/prompt/servers/assessment/evaluations/feedbackItem/feedbackItemDTO"
 	"github.com/prompt-edu/prompt/servers/assessment/teamScope"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes sets up feedback item endpoints.
@@ -134,7 +133,6 @@ func (s *FeedbackItemService) getFeedbackItemsForTutorInPhase(c *gin.Context) {
 func (s *FeedbackItemService) getMyFeedbackItems(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -170,7 +168,6 @@ func (s *FeedbackItemService) getMyFeedbackItems(c *gin.Context) {
 func (s *FeedbackItemService) createFeedbackItem(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -222,14 +219,12 @@ func (s *FeedbackItemService) createFeedbackItem(c *gin.Context) {
 func (s *FeedbackItemService) updateFeedbackItem(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	feedbackItemID, err := uuid.Parse(c.Param("feedbackItemID"))
 	if err != nil {
-		log.Error("Error parsing feedbackItemID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -270,14 +265,12 @@ func (s *FeedbackItemService) updateFeedbackItem(c *gin.Context) {
 func (s *FeedbackItemService) deleteFeedbackItem(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	feedbackItemID, err := uuid.Parse(c.Param("feedbackItemID"))
 	if err != nil {
-		log.Error("Error parsing feedbackItemID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}

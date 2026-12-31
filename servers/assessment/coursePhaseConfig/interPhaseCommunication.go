@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 
 	"github.com/google/uuid"
@@ -39,7 +40,7 @@ func CheckParticipantInPhase(ctx context.Context, authHeader string, coursePhase
 	}
 	data, err := promptSDK.FetchJSON(ctx, requestURL, authHeader)
 	if err != nil {
-		log.Error("could not fetch course phase participations: ", err)
+		log.WithError(err).WithField("target", requestURL).Error("could not fetch course phase participations from core")
 		return ErrParticipantLookup
 	}
 
@@ -60,8 +61,7 @@ func GetParticipationsForCoursePhase(ctx context.Context, authHeader string, cou
 	coreURL := sdkUtils.GetCoreUrl()
 	participations, err := promptSDK.FetchAndMergeParticipationsWithResolutions(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
-		log.Error("could not fetch course phase participations with students: ", err)
-		return nil, errors.New("could not fetch course phase participations with students")
+		return nil, fmt.Errorf("could not fetch course phase participations with students: %w", err)
 	}
 
 	return coursePhaseConfigDTO.GetAssessmentStudentsFromParticipations(participations), nil
@@ -71,8 +71,7 @@ func GetParticipationForStudent(ctx context.Context, authHeader string, coursePh
 	coreURL := sdkUtils.GetCoreUrl()
 	participation, err := promptSDK.FetchAndMergeCourseParticipationWithResolution(ctx, coreURL, authHeader, coursePhaseID, courseParticipationID)
 	if err != nil {
-		log.Error("could not fetch course phase participation with student: ", err)
-		return coursePhaseConfigDTO.AssessmentParticipationWithStudent{}, errors.New("could not fetch course phase participation with student")
+		return coursePhaseConfigDTO.AssessmentParticipationWithStudent{}, fmt.Errorf("could not fetch course phase participation with student: %w", err)
 	}
 
 	return coursePhaseConfigDTO.GetAssessmentStudentFromParticipation(participation), nil
@@ -199,7 +198,6 @@ func parseTeams(teamsRaw interface{}) ([]promptTypes.Team, error) {
 
 	teamsSlice, isSlice := teamsRaw.([]interface{})
 	if !isSlice {
-		log.Error("'teams' field is not a slice")
 		return nil, errors.New("invalid teams data structure")
 	}
 
@@ -216,8 +214,7 @@ func GetTeamsForCoursePhase(ctx context.Context, authHeader string, coursePhaseI
 	coreURL := sdkUtils.GetCoreUrl()
 	cpWithResoultion, err := promptSDK.FetchAndMergeCoursePhaseWithResolution(ctx, coreURL, authHeader, coursePhaseID)
 	if err != nil {
-		log.Error("could not fetch course phase with resolution: ", err)
-		return nil, errors.New("could not fetch course phase with resolution")
+		return nil, fmt.Errorf("could not fetch course phase with resolution: %w", err)
 	}
 
 	teamsRaw, teamsExists := cpWithResoultion["teams"]

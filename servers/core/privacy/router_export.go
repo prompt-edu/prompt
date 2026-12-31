@@ -13,7 +13,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
 	"github.com/prompt-edu/prompt/servers/core/privacy/service"
 	coreutils "github.com/prompt-edu/prompt/servers/core/utils"
-	log "github.com/sirupsen/logrus"
 )
 
 // @Summary Privacy Endpoints
@@ -64,14 +63,12 @@ func (h *privacyHandler) deleteExport(c *gin.Context) {
 	}
 
 	if err := h.service.ArchiveExport(c, exportID); err != nil {
-		log.WithError(err).Error("failed to delete export")
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	if resetRateLimit {
 		if err := h.service.ResetExportRateLimit(c, exportID); err != nil {
-			log.WithError(err).Error("failed to reset rate limit")
 			sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 			return
 		}
@@ -111,7 +108,6 @@ func (h *privacyHandler) handleNewSubjectDataExport(c *gin.Context) {
 
 	export, err := h.service.PrepareDataExport(c)
 	if err != nil {
-		log.Error("student data export failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -149,7 +145,6 @@ func (h *privacyHandler) getLatestExport(c *gin.Context) {
 
 	availability, exp, err := h.service.GetExportAvailability(c, userID)
 	if err != nil {
-		log.Error("get latest export failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -210,7 +205,6 @@ func (h *privacyHandler) getExportDocDownloadURL(c *gin.Context) {
 
 	downloadURL, err := h.service.GetDownloadURLForDoc(c, docID)
 	if err != nil {
-		log.Error("get export doc download URL failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -230,7 +224,6 @@ func (h *privacyHandler) getExportDocDownloadURL(c *gin.Context) {
 func (h *privacyHandler) getAllExports(c *gin.Context) {
 	exports, err := h.service.GetAllExports(c)
 	if err != nil {
-		log.Error("get all exports failed: ", err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, err)
 		return
 	}

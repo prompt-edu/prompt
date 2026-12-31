@@ -3,8 +3,6 @@ package meta
 import (
 	"encoding/json"
 	"errors"
-
-	log "github.com/sirupsen/logrus"
 )
 
 type MetaData map[string]interface{}
@@ -18,7 +16,6 @@ func (m MetaData) GetDBModel() ([]byte, error) {
 	metaDataBytes, err := json.Marshal(m)
 	if err != nil {
 		errorMessage := "failed to parse meta data stored in database"
-		log.Error(errorMessage)
 		err = errors.New(errorMessage)
 	}
 
@@ -35,7 +32,6 @@ func GetMetaDataDTOFromDBModel(metaDataBytes []byte) (MetaData, error) {
 	err := json.Unmarshal(metaDataBytes, &metaData)
 	if err != nil {
 		errorMessage := "failed to parse sent meta data"
-		log.Error(errorMessage)
 		err = errors.New(errorMessage)
 	}
 

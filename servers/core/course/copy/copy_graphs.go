@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/prompt-edu/prompt/servers/core/course/courseDTO"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 // copyCoursePhaseGraph replicates the course phase dependency graph from the source course
@@ -113,7 +112,6 @@ func updatePhaseDataGraphHelper(c *gin.Context, qtx *db.Queries, courseID uuid.U
 			ToCoursePhaseDtoID:   item.ToCoursePhaseDtoID,
 		})
 		if err != nil {
-			log.Error("Error creating phase data connection: ", err)
 			return fmt.Errorf("failed to create phase data connection: %w", err)
 		}
 	}
@@ -135,7 +133,6 @@ func updateParticipationDataGraphHelper(c *gin.Context, qtx *db.Queries, courseI
 			ToCoursePhaseDtoID:   item.ToCoursePhaseDtoID,
 		})
 		if err != nil {
-			log.Error("Error creating participation data connection: ", err)
 			return fmt.Errorf("failed to create participation data connection: %w", err)
 		}
 	}

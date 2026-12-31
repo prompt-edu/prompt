@@ -98,8 +98,7 @@ func (s *CoursePhaseTypeService) initInterview() error {
 	ctx := context.Background()
 	exists, err := s.queries.TestInterviewPhaseTypeExists(ctx)
 	if err != nil {
-		log.Error("failed to check if interview phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if interview phase type exists: %w", err)
 	}
 	if !exists {
 		tx, err := s.conn.Begin(ctx)
@@ -124,8 +123,7 @@ func (s *CoursePhaseTypeService) initInterview() error {
 		}
 		err = qtx.CreateCoursePhaseType(ctx, newInterviewPhase)
 		if err != nil {
-			log.Error("failed to create matching module: ", err)
-			return err
+			return fmt.Errorf("failed to create matching module: %w", err)
 		}
 
 		// 2.) Create the required input meta data
@@ -133,14 +131,12 @@ func (s *CoursePhaseTypeService) initInterview() error {
 		scoreSpecificationJson["type"] = "integer"
 		scoreSpecificationBytes, err := scoreSpecificationJson.GetDBModel()
 		if err != nil {
-			log.Error("failed to parse score specification")
-			return err
+			return fmt.Errorf("failed to parse score specification: %w", err)
 		}
 
 		scoreLevelSpecificationBytes, err := getScoreLevelSpecificationBytes()
 		if err != nil {
-			log.Error("failed to parse score level specification")
-			return err
+			return fmt.Errorf("failed to parse score level specification: %w", err)
 		}
 
 		newRequiredScoreInput := db.CreateCoursePhaseTypeRequiredInputParams{
@@ -151,14 +147,12 @@ func (s *CoursePhaseTypeService) initInterview() error {
 		}
 		err = qtx.CreateCoursePhaseTypeRequiredInput(ctx, newRequiredScoreInput)
 		if err != nil {
-			log.Error("failed to create required score input: ", err)
-			return err
+			return fmt.Errorf("failed to create required score input: %w", err)
 		}
 
 		err = qtx.CreateRequiredApplicationAnswers(ctx, newInterviewPhase.ID)
 		if err != nil {
-			log.Error("failed to create required application answers: ", err)
-			return err
+			return fmt.Errorf("failed to create required application answers: %w", err)
 		}
 
 		// 3.) Specify the provided output meta data
@@ -172,8 +166,7 @@ func (s *CoursePhaseTypeService) initInterview() error {
 		}
 		err = qtx.CreateCoursePhaseTypeProvidedOutput(ctx, newProvidedOutput)
 		if err != nil {
-			log.Error("failed to create required score input: ", err)
-			return err
+			return fmt.Errorf("failed to create required score input: %w", err)
 		}
 
 		newProvidedScoreLevelOutput := db.CreateCoursePhaseTypeProvidedOutputParams{
@@ -186,8 +179,7 @@ func (s *CoursePhaseTypeService) initInterview() error {
 		}
 		err = qtx.CreateCoursePhaseTypeProvidedOutput(ctx, newProvidedScoreLevelOutput)
 		if err != nil {
-			log.Error("failed to create score level output: ", err)
-			return err
+			return fmt.Errorf("failed to create score level output: %w", err)
 		}
 
 		// 4.) Commit the transaction
@@ -205,8 +197,7 @@ func (s *CoursePhaseTypeService) initMatching() error {
 	exists, err := s.queries.TestMatchingPhaseTypeExists(ctx)
 
 	if err != nil {
-		log.Error("failed to check if matching phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if matching phase type exists: %w", err)
 	}
 	if !exists {
 		tx, err := s.conn.Begin(ctx)
@@ -226,8 +217,7 @@ func (s *CoursePhaseTypeService) initMatching() error {
 		}
 		err = qtx.CreateCoursePhaseType(ctx, newMatchingPhase)
 		if err != nil {
-			log.Error("failed to create matching module: ", err)
-			return err
+			return fmt.Errorf("failed to create matching module: %w", err)
 		}
 
 		// 2.) Create the required input meta data
@@ -235,8 +225,7 @@ func (s *CoursePhaseTypeService) initMatching() error {
 		scoreSpecificationJson["type"] = "integer"
 		scoreSpecificationBytes, err := scoreSpecificationJson.GetDBModel()
 		if err != nil {
-			log.Error("failed to parse score specification")
-			return err
+			return fmt.Errorf("failed to parse score specification: %w", err)
 		}
 
 		newRequiredScoreInput := db.CreateCoursePhaseTypeRequiredInputParams{
@@ -247,8 +236,7 @@ func (s *CoursePhaseTypeService) initMatching() error {
 		}
 		err = qtx.CreateCoursePhaseTypeRequiredInput(ctx, newRequiredScoreInput)
 		if err != nil {
-			log.Error("failed to create required score input: ", err)
-			return err
+			return fmt.Errorf("failed to create required score input: %w", err)
 		}
 
 		// 3.) Commit the transaction
@@ -268,8 +256,7 @@ func (s *CoursePhaseTypeService) initIntroCourseDeveloper() error {
 	exists, err := s.queries.TestIntroCourseDeveloperPhaseTypeExists(ctx)
 
 	if err != nil {
-		log.Error("failed to check if intro course developer phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if intro course developer phase type exists: %w", err)
 	}
 	if !exists {
 		tx, err := s.conn.Begin(ctx)
@@ -293,15 +280,13 @@ func (s *CoursePhaseTypeService) initIntroCourseDeveloper() error {
 		}
 		err = qtx.CreateCoursePhaseType(ctx, newIntroCourseDeveloper)
 		if err != nil {
-			log.Error("failed to create intro course developer module: ", err)
-			return err
+			return fmt.Errorf("failed to create intro course developer module: %w", err)
 		}
 
 		// 2.) Provided Output
 		err = qtx.InsertProvidedOutputDevices(ctx, newIntroCourseDeveloper.ID)
 		if err != nil {
-			log.Error("failed to create required application answers output: ", err)
-			return err
+			return fmt.Errorf("failed to create required application answers output: %w", err)
 		}
 
 		// 3.) Commit the transaction
@@ -321,8 +306,7 @@ func (s *CoursePhaseTypeService) initDevOpsChallenge() error {
 	exists, err := s.queries.TestDevOpsChallengeTypeExists(ctx)
 
 	if err != nil {
-		log.Error("failed to check if dev ops challenge phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if dev ops challenge phase type exists: %w", err)
 	}
 	if !exists {
 		// 1.) Create the phase
@@ -335,8 +319,7 @@ func (s *CoursePhaseTypeService) initDevOpsChallenge() error {
 		}
 		err = s.queries.CreateCoursePhaseType(ctx, newDevOps)
 		if err != nil {
-			log.Error("failed to create intro course developer module: ", err)
-			return err
+			return fmt.Errorf("failed to create intro course developer module: %w", err)
 		}
 
 		// No requires inputs and no provided outputs
@@ -352,8 +335,7 @@ func (s *CoursePhaseTypeService) initAssessment() error {
 	exists, err := s.queries.TestAssessmentTypeExists(ctx)
 
 	if err != nil {
-		log.Error("failed to check if assessment phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if assessment phase type exists: %w", err)
 	}
 	if !exists {
 		tx, err := s.conn.Begin(ctx)
@@ -379,8 +361,7 @@ func (s *CoursePhaseTypeService) initAssessment() error {
 		}
 		err = qtx.CreateCoursePhaseType(ctx, newAssessment)
 		if err != nil {
-			log.Error("failed to create assessment module: ", err)
-			return err
+			return fmt.Errorf("failed to create assessment module: %w", err)
 		}
 
 		// create the required phase input
@@ -389,8 +370,7 @@ func (s *CoursePhaseTypeService) initAssessment() error {
 			Optional:          false,
 		})
 		if err != nil {
-			log.Error("failed to create required team input: ", err)
-			return err
+			return fmt.Errorf("failed to create required team input: %w", err)
 		}
 
 		// create the required participation input
@@ -399,29 +379,25 @@ func (s *CoursePhaseTypeService) initAssessment() error {
 			Optional:          false,
 		})
 		if err != nil {
-			log.Error("failed to create required team allocation input: ", err)
-			return err
+			return fmt.Errorf("failed to create required team allocation input: %w", err)
 		}
 
 		// create the participation output
 		err = qtx.InsertAssessmentScoreOutput(ctx, newAssessment.ID)
 		if err != nil {
-			log.Error("failed to create required assessment output: ", err)
-			return err
+			return fmt.Errorf("failed to create required assessment output: %w", err)
 		}
 
 		// create the actionItems output
 		err = qtx.InsertActionItemsOutput(ctx, newAssessment.ID)
 		if err != nil {
-			log.Error("failed to create required action items output: ", err)
-			return err
+			return fmt.Errorf("failed to create required action items output: %w", err)
 		}
 
 		// create grade output
 		err = qtx.InsertGradeOutput(ctx, newAssessment.ID)
 		if err != nil {
-			log.Error("failed to create required grade output: ", err)
-			return err
+			return fmt.Errorf("failed to create required grade output: %w", err)
 		}
 
 		if err := tx.Commit(ctx); err != nil {
@@ -440,8 +416,7 @@ func (s *CoursePhaseTypeService) initTeamAllocation() error {
 	exists, err := s.queries.TestTeamAllocationTypeExists(ctx)
 
 	if err != nil {
-		log.Error("failed to check if team allocation phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if team allocation phase type exists: %w", err)
 	}
 	if !exists {
 		tx, err := s.conn.Begin(ctx)
@@ -466,8 +441,7 @@ func (s *CoursePhaseTypeService) initTeamAllocation() error {
 		}
 		err = qtx.CreateCoursePhaseType(ctx, newTeamAllocation)
 		if err != nil {
-			log.Error("failed to create assessment module: ", err)
-			return err
+			return fmt.Errorf("failed to create assessment module: %w", err)
 		}
 
 		// 2.) Create the required input meta data
@@ -475,35 +449,30 @@ func (s *CoursePhaseTypeService) initTeamAllocation() error {
 		// Languages from the application
 		err = qtx.CreateRequiredApplicationAnswers(ctx, newTeamAllocation.ID)
 		if err != nil {
-			log.Error("failed to create required application answers: ", err)
-			return err
+			return fmt.Errorf("failed to create required application answers: %w", err)
 		}
 
 		// devices from the intro course
 		err = qtx.CreateRequiredDevices(ctx, newTeamAllocation.ID)
 		if err != nil {
-			log.Error("failed to create required devices: ", err)
-			return err
+			return fmt.Errorf("failed to create required devices: %w", err)
 		}
 
 		// score level from the intro course
 		err = qtx.InsertAssessmentScoreRequiredInput(ctx, newTeamAllocation.ID)
 		if err != nil {
-			log.Error("failed to create required score level: ", err)
-			return err
+			return fmt.Errorf("failed to create required score level: %w", err)
 		}
 
 		// 3.) Provided Output
 		err = qtx.InsertTeamAllocationOutput(ctx, newTeamAllocation.ID)
 		if err != nil {
-			log.Error("failed to create required provided team allocation: ", err)
-			return err
+			return fmt.Errorf("failed to create required provided team allocation: %w", err)
 		}
 
 		err = qtx.InsertTeamOutput(ctx, newTeamAllocation.ID)
 		if err != nil {
-			log.Error("failed to create required provided teams: ", err)
-			return err
+			return fmt.Errorf("failed to create required provided teams: %w", err)
 		}
 
 		// 3.) Commit the transaction
@@ -523,8 +492,7 @@ func (s *CoursePhaseTypeService) initSelfTeamAllocation() error {
 	exists, err := s.queries.TestSelfTeamAllocationTypeExists(ctx)
 
 	if err != nil {
-		log.Error("failed to check if self team allocation phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if self team allocation phase type exists: %w", err)
 	}
 	if !exists {
 		tx, err := s.conn.Begin(ctx)
@@ -549,21 +517,18 @@ func (s *CoursePhaseTypeService) initSelfTeamAllocation() error {
 		}
 		err = qtx.CreateCoursePhaseType(ctx, newTeamAllocation)
 		if err != nil {
-			log.Error("failed to create assessment module: ", err)
-			return err
+			return fmt.Errorf("failed to create assessment module: %w", err)
 		}
 
 		// 2.) Provided Output
 		err = qtx.InsertTeamAllocationOutput(ctx, newTeamAllocation.ID)
 		if err != nil {
-			log.Error("failed to create required provided team allocation: ", err)
-			return err
+			return fmt.Errorf("failed to create required provided team allocation: %w", err)
 		}
 
 		err = qtx.InsertTeamOutput(ctx, newTeamAllocation.ID)
 		if err != nil {
-			log.Error("failed to create required provided teams: ", err)
-			return err
+			return fmt.Errorf("failed to create required provided teams: %w", err)
 		}
 
 		// 3.) Commit the transaction
@@ -583,15 +548,13 @@ func (s *CoursePhaseTypeService) initCertificate() error {
 	exists, err := s.queries.TestCertificateTypeExists(ctx)
 
 	if err != nil {
-		log.Error("failed to check if certificate phase type exists: ", err)
-		return err
+		return fmt.Errorf("failed to check if certificate phase type exists: %w", err)
 	}
 	if !exists {
 		// Begin transaction
 		tx, err := s.conn.Begin(ctx)
 		if err != nil {
-			log.Error("failed to begin transaction: ", err)
-			return err
+			return fmt.Errorf("failed to begin transaction: %w", err)
 		}
 		defer sdkUtils.DeferRollback(tx, ctx)
 		qtx := s.queries.WithTx(tx)
@@ -611,8 +574,7 @@ func (s *CoursePhaseTypeService) initCertificate() error {
 		}
 		err = qtx.CreateCoursePhaseType(ctx, newCertificate)
 		if err != nil {
-			log.Error("failed to create certificate phase type: ", err)
-			return err
+			return fmt.Errorf("failed to create certificate phase type: %w", err)
 		}
 
 		// 2.) Create required inputs - Certificate phase typically needs team and student data
@@ -622,8 +584,7 @@ func (s *CoursePhaseTypeService) initCertificate() error {
 			Optional:          false,
 		})
 		if err != nil {
-			log.Error("failed to create required team allocation input: ", err)
-			return err
+			return fmt.Errorf("failed to create required team allocation input: %w", err)
 		}
 
 		// Team input (to get team information)
@@ -632,8 +593,7 @@ func (s *CoursePhaseTypeService) initCertificate() error {
 			Optional:          false,
 		})
 		if err != nil {
-			log.Error("failed to create required team input: ", err)
-			return err
+			return fmt.Errorf("failed to create required team input: %w", err)
 		}
 
 		// No provided outputs for certificate phase (it's typically an end phase)
@@ -679,28 +639,24 @@ func (s *CoursePhaseTypeService) initPresentation() error {
 			Description:  pgtype.Text{String: "Presentation scheduling, material submission, and instructor feedback.", Valid: true},
 		}
 		if err := qtx.CreateCoursePhaseType(ctx, newPresentationPhase); err != nil {
-			log.Error("failed to create presentation phase type: ", err)
-			return err
+			return fmt.Errorf("failed to create presentation phase type: %w", err)
 		}
 	default:
-		log.Error("failed to get presentation phase type: ", err)
-		return err
+		return fmt.Errorf("failed to get presentation phase type: %w", err)
 	}
 
 	if err := qtx.InsertTeamRequiredInput(ctx, db.InsertTeamRequiredInputParams{
 		CoursePhaseTypeID: presentationPhaseID,
 		Optional:          true,
 	}); err != nil {
-		log.Error("failed to create optional team input: ", err)
-		return err
+		return fmt.Errorf("failed to create optional team input: %w", err)
 	}
 
 	if err := qtx.InsertTeamAllocationRequiredInput(ctx, db.InsertTeamAllocationRequiredInputParams{
 		CoursePhaseTypeID: presentationPhaseID,
 		Optional:          true,
 	}); err != nil {
-		log.Error("failed to create optional team allocation input: ", err)
-		return err
+		return fmt.Errorf("failed to create optional team allocation input: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -739,28 +695,24 @@ func (s *CoursePhaseTypeService) initInfrastructureSetup() error {
 			Description:  pgtype.Text{String: "Automated provisioning of external resources (GitLab, Slack, Outline, etc.) per team or student.", Valid: true},
 		}
 		if err := qtx.CreateCoursePhaseType(ctx, newInfrastructureSetupPhase); err != nil {
-			log.Error("failed to create infrastructure setup phase type: ", err)
-			return err
+			return fmt.Errorf("failed to create infrastructure setup phase type: %w", err)
 		}
 	default:
-		log.Error("failed to get infrastructure setup phase type: ", err)
-		return err
+		return fmt.Errorf("failed to get infrastructure setup phase type: %w", err)
 	}
 
 	if err := qtx.InsertTeamRequiredInput(ctx, db.InsertTeamRequiredInputParams{
 		CoursePhaseTypeID: infrastructureSetupPhaseID,
 		Optional:          false,
 	}); err != nil {
-		log.Error("failed to create required team input: ", err)
-		return err
+		return fmt.Errorf("failed to create required team input: %w", err)
 	}
 
 	if err := qtx.InsertTeamAllocationRequiredInput(ctx, db.InsertTeamAllocationRequiredInputParams{
 		CoursePhaseTypeID: infrastructureSetupPhaseID,
 		Optional:          false,
 	}); err != nil {
-		log.Error("failed to create required team allocation input: ", err)
-		return err
+		return fmt.Errorf("failed to create required team allocation input: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {

@@ -10,7 +10,6 @@ import (
 	sdk "github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt-sdk/tracing"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
-	log "github.com/sirupsen/logrus"
 )
 
 func (s *PrivacyService) ExecuteCoreDeletion(ctx context.Context, subject sdk.SubjectIdentifiers) error {
@@ -118,7 +117,6 @@ func (s *PrivacyService) deleteApplicationFiles(ctx context.Context, fileIDs []u
 	var errs []error
 	for _, fileID := range fileIDs {
 		if err := s.applicationFiles.DeleteFile(ctx, fileID, true); err != nil {
-			log.WithError(err).WithField("fileID", fileID).Warn("failed to delete application file during privacy deletion")
 			errs = append(errs, fmt.Errorf("file %s: %w", fileID, err))
 		}
 	}
@@ -132,7 +130,6 @@ func (s *PrivacyService) deleteProfilePictureFiles(ctx context.Context, fileIDs 
 	var errs []error
 	for _, fileID := range fileIDs {
 		if err := s.applicationFiles.DeleteFile(ctx, fileID, true); err != nil {
-			log.WithError(err).WithField("fileID", fileID).Warn("failed to delete profile picture during privacy deletion")
 			errs = append(errs, fmt.Errorf("file %s: %w", fileID, err))
 		}
 	}

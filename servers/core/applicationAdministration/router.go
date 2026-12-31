@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/core/applicationAdministration/applicationDTO"
 	"github.com/prompt-edu/prompt/servers/core/bodyLimit"
@@ -87,8 +88,8 @@ func (s *ApplicationService) getApplicationForm(c *gin.Context) {
 
 	applicationForm, err := s.GetApplicationForm(c, coursePhaseId)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -123,15 +124,14 @@ func (s *ApplicationService) updateApplicationForm(c *gin.Context) {
 
 	err = s.validateUpdateForm(c, coursePhaseId, updatedApplicationForm)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	err = s.UpdateApplicationForm(c, coursePhaseId, updatedApplicationForm)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not update application form"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -149,8 +149,8 @@ func (s *ApplicationService) updateApplicationForm(c *gin.Context) {
 func (s *ApplicationService) getAllOpenApplications(c *gin.Context) {
 	openApplications, err := s.GetOpenApplicationPhases(c)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get open applications"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -177,12 +177,12 @@ func (s *ApplicationService) getApplicationFormWithCourseDetails(c *gin.Context)
 
 	applicationForm, err := s.GetApplicationFormWithDetails(c, coursePhaseId)
 	if err != nil {
-		log.Error(err)
 		if errors.Is(err, ErrNotFound) {
 			sdkUtils.HandleError(c, http.StatusNotFound, errors.New("application not found"))
 			return
 		}
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -208,8 +208,8 @@ func (s *ApplicationService) getApplicationAuthenticated(c *gin.Context) {
 	}
 	importMode, err := s.IsImportModePhase(c, coursePhaseID)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	if importMode {
@@ -231,8 +231,8 @@ func (s *ApplicationService) getApplicationAuthenticated(c *gin.Context) {
 
 	applicationForm, err := s.GetApplicationAuthenticatedByMatriculationNumberAndUniversityLogin(c, coursePhaseID, matriculationNumber, universityLogin)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application form"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -281,14 +281,12 @@ func (s *ApplicationService) postApplicationManual(c *gin.Context) {
 
 	err = s.validateApplicationManualAdd(c, coursePhaseId, application)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, err := s.PostApplicationAuthenticatedStudent(c, coursePhaseId, anyUploaderInPhase(), application)
 	if err != nil {
-		log.Error(err)
 		if errors.Is(err, ErrAlreadyApplied) {
 			sdkUtils.HandleError(c, http.StatusMethodNotAllowed, errors.New("already applied"))
 			return
@@ -301,13 +299,14 @@ func (s *ApplicationService) postApplicationManual(c *gin.Context) {
 		}
 
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not post application"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
 	confirmationMailSent, err := s.mailer.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -343,14 +342,12 @@ func (s *ApplicationService) postApplicationExtern(c *gin.Context) {
 
 	err = s.validateApplication(c, coursePhaseId, application, false)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	courseParticipationID, err := s.PostApplicationExtern(c, coursePhaseId, application)
 	if err != nil {
-		log.Error(err)
 		if errors.Is(err, ErrAlreadyApplied) {
 			sdkUtils.HandleError(c, http.StatusMethodNotAllowed, errors.New("already applied"))
 			return
@@ -363,13 +360,14 @@ func (s *ApplicationService) postApplicationExtern(c *gin.Context) {
 		}
 
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not post application"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
 	confirmationMailSent, err := s.mailer.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -421,7 +419,6 @@ func (s *ApplicationService) postApplicationAuthenticated(c *gin.Context) {
 
 	err = s.validateApplication(c, coursePhaseId, application, true)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -442,13 +439,13 @@ func (s *ApplicationService) postApplicationAuthenticated(c *gin.Context) {
 			sdkUtils.HandleError(c, http.StatusBadRequest, err)
 			return
 		}
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not check the profile picture"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	if err := s.SyncProfilePictureUniversityLogin(c, userUUID, universityLogin); err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not link the profile picture"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -460,7 +457,6 @@ func (s *ApplicationService) postApplicationAuthenticated(c *gin.Context) {
 
 	courseParticipationID, err := s.PostApplicationAuthenticatedStudent(c, coursePhaseId, uploadedBy(userID), application)
 	if err != nil {
-		log.Error(err)
 		if errors.Is(err, ErrEmailAlreadyInUse) {
 			sdkUtils.HandleError(c, http.StatusConflict, errors.New("email already in use"))
 			return
@@ -469,13 +465,14 @@ func (s *ApplicationService) postApplicationAuthenticated(c *gin.Context) {
 			return
 		}
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not post application"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
 	confirmationMailSent, err := s.mailer.SendApplicationConfirmationMail(c, coursePhaseId, courseParticipationID)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not send confirmation mail"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -510,12 +507,12 @@ func (s *ApplicationService) getApplicationByCPID(c *gin.Context) {
 
 	application, err := s.GetApplicationByCPID(c, coursePhaseId, courseParticipationID)
 	if err != nil {
-		log.Error(err)
 		if errors.Is(err, ErrNotFound) {
 			sdkUtils.HandleError(c, http.StatusNotFound, errors.New("application not found"))
 			return
 		}
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get application"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -541,8 +538,8 @@ func (s *ApplicationService) getAllApplicationParticipations(c *gin.Context) {
 
 	applications, err := s.GetAllApplicationParticipations(c, coursePhaseId)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get applications"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -568,8 +565,8 @@ func (s *ApplicationService) getExportedApplicationAnswers(c *gin.Context) {
 
 	exportedAnswers, err := s.GetExportedApplicationAnswers(c, coursePhaseId)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get exported application answers"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -610,15 +607,14 @@ func (s *ApplicationService) updateApplicationAssessment(c *gin.Context) {
 
 	err = s.validateUpdateAssessment(c, coursePhaseId, courseParticipationId, assessment)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	err = s.UpdateApplicationAssessment(c, coursePhaseId, courseParticipationId, assessment)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not update application assessment"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -652,15 +648,14 @@ func (s *ApplicationService) uploadAdditionalScore(c *gin.Context) {
 
 	err = validateAdditionalScore(additionalScore)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	err = s.UploadAdditionalScore(c, coursePhaseId, additionalScore)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not upload additional score"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -686,8 +681,8 @@ func (s *ApplicationService) getAdditionalScores(c *gin.Context) {
 
 	additionalScore, err := s.GetAdditionalScores(c, coursePhaseId)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not get additional score"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -721,8 +716,8 @@ func (s *ApplicationService) updateApplicationsStatus(c *gin.Context) {
 
 	participationIDs, err := s.participations.BatchUpdatePassStatus(c, coursePhaseId, status.CourseParticipationIDs, status.PassStatus)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not update application status"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	log.Info("Updated ", len(participationIDs), " participations")
@@ -757,8 +752,8 @@ func (s *ApplicationService) deleteApplications(c *gin.Context) {
 
 	err = s.DeleteApplications(c, coursePhaseId, courseParticipationIDs)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not delete applications"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
@@ -793,14 +788,12 @@ func (s *ApplicationService) postApplicationImport(c *gin.Context) {
 
 	err = s.validateApplicationImport(c, coursePhaseId, req)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	result, err := s.PostApplicationImport(c, coursePhaseId, req)
 	if err != nil {
-		log.Error(err)
 		if errors.Is(err, ErrEmailAlreadyInUse) {
 			sdkUtils.HandleError(c, http.StatusConflict, errors.New("email already in use"))
 			return
@@ -811,9 +804,12 @@ func (s *ApplicationService) postApplicationImport(c *gin.Context) {
 		}
 		if errors.Is(err, ErrUniversityLoginConflict) {
 			sdkUtils.HandleError(c, http.StatusConflict, err)
+			// The response names the login so the importer can fix the row. The log does not.
+			tracing.SetRequestError(c, ErrUniversityLoginConflict)
 			return
 		}
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("could not import applications"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 

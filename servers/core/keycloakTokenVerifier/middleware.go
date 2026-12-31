@@ -40,13 +40,13 @@ func (v *KeycloakTokenVerifier) KeycloakMiddleware() gin.HandlerFunc {
 
 		claims, err := extractClaims(idToken)
 		if err != nil {
-			log.Error("Failed to parse claims: ", err)
+			log.Warn("Failed to parse claims: ", err)
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid token claims"})
 			return
 		}
 
 		if !checkAuthorizedParty(claims, v.expectedAuthorizedParty) {
-			log.Error("Token authorized party mismatch")
+			log.Warn("Token authorized party mismatch")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Token authorized party mismatch"})
 			return
 		}
@@ -54,34 +54,34 @@ func (v *KeycloakTokenVerifier) KeycloakMiddleware() gin.HandlerFunc {
 		// extract user Id
 		userID, ok := claims["sub"].(string)
 		if !ok {
-			log.Error("Failed to extract user ID (sub) from token claims")
+			log.Warn("Failed to extract user ID (sub) from token claims")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID"})
 			return
 		}
 
 		userEmail, ok := claims["email"].(string)
 		if !ok {
-			log.Error("Failed to extract user ID (sub) from token claims")
+			log.Warn("Failed to extract user ID (sub) from token claims")
 		}
 
 		matriculationNumber, ok := claims["matriculation_number"].(string)
 		if !ok {
-			log.Error("Failed to extract user matriculation number (sub) from token claims")
+			log.Warn("Failed to extract user matriculation number (sub) from token claims")
 		}
 
 		universityLogin, ok := claims["university_login"].(string)
 		if !ok {
-			log.Error("Failed to extract user university login (sub) from token claims")
+			log.Warn("Failed to extract user university login (sub) from token claims")
 		}
 
 		firstName, ok := claims["given_name"].(string)
 		if !ok {
-			log.Error("Failed to extract user given name from token claims")
+			log.Warn("Failed to extract user given name from token claims")
 		}
 
 		lastName, ok := claims["family_name"].(string)
 		if !ok {
-			log.Error("Failed to extract user family name from token claims")
+			log.Warn("Failed to extract user family name from token claims")
 		}
 
 		// Retrieve all user's roles from the token (if any) for the audience prompt-server (clientID)
@@ -99,7 +99,7 @@ func (v *KeycloakTokenVerifier) KeycloakMiddleware() gin.HandlerFunc {
 		}
 
 		if len(studentRoles) == 0 && len(userRoles) == 0 {
-			log.Error("User has no roles")
+			log.Warn("User has no roles")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "User has no roles"})
 			return
 		}
@@ -180,19 +180,19 @@ func (v *KeycloakTokenVerifier) checkKeycloakRoles(claims map[string]interface{}
 	// user has Prompt keycloak roles
 	resourceAccess, err := extractResourceAccess(claims)
 	if err != nil {
-		log.Error("Failed to extract resource access: ", err)
+		log.Warn("Failed to extract resource access: ", err)
 		return nil, errors.New("could not authenticate user")
 	}
 
 	rolesInterface, ok := resourceAccess[v.ClientID].(map[string]interface{})["roles"]
 	if !ok {
-		log.Error("Failed to extract roles from resource access")
+		log.Warn("Failed to extract roles from resource access")
 		return nil, errors.New("could not authenticate user")
 	}
 
 	roles, ok := rolesInterface.([]interface{})
 	if !ok {
-		log.Error("Roles are not in expected format")
+		log.Warn("Roles are not in expected format")
 		return nil, errors.New("could not authenticate user")
 	}
 
@@ -242,7 +242,7 @@ func (v *KeycloakTokenVerifier) getStudentRoles(matriculationNumber, universityL
 		UniversityLogin:     pgtype.Text{String: universityLogin, Valid: true},
 	})
 	if err != nil {
-		log.Error("Failed to retrieve student roles: ", err)
+		log.Warn("Failed to retrieve student roles: ", err)
 		return nil, errors.New("could retrieve student roles")
 	}
 

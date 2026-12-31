@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
-	log "github.com/sirupsen/logrus"
 )
 
 // RespondWithDBError maps a service/database error to an HTTP response: a missing
@@ -18,6 +18,6 @@ func RespondWithDBError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, sdkUtils.ErrorResponse{Error: "resource not found"})
 		return
 	}
-	log.Error(err)
+	tracing.SetRequestError(c, err)
 	c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: "internal server error"})
 }

@@ -14,7 +14,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/core/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt/servers/core/org/orgDTO"
 	"github.com/prompt-edu/prompt/servers/core/permissionValidation"
-	log "github.com/sirupsen/logrus"
 )
 
 // @Summary Org Endpoints
@@ -61,21 +60,21 @@ func setupOrgRouter(router *gin.RouterGroup, s *OrgService, authMiddleware func(
 func (s *OrgService) getOwnOrgs(c *gin.Context) {
 	userRoles, ok := c.Value(keycloakTokenVerifier.CtxUserRoles).(map[string]bool)
 	if !ok {
-		log.Error("user roles not found in context")
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get own orgs"))
+		tracing.SetRequestError(c, errors.New("user roles not found in context"))
 		return
 	}
 	issuedAt, err := permissionValidation.TokenIssuedAt(c)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get own orgs"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 
 	orgs, err := s.GetOwnOrgs(c, userRoles, issuedAt)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get own orgs"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, orgs)
@@ -262,8 +261,8 @@ func callerOf(c *gin.Context) (Caller, bool) {
 func (s *OrgService) getAllOrgs(c *gin.Context) {
 	orgs, err := s.GetAllOrgs(c)
 	if err != nil {
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New("failed to get orgs"))
+		tracing.SetRequestError(c, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, orgs)
@@ -465,7 +464,7 @@ func handleServiceError(c *gin.Context, err error, fallbackMessage string) {
 		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: ErrOrgMembersRemoved.Error()})
 	default:
-		log.Error(err)
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New(fallbackMessage))
+		tracing.SetRequestError(c, err)
 	}
 }

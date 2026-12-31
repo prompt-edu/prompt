@@ -15,7 +15,6 @@ import (
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/prompt-edu/prompt/servers/core/student/studentDTO"
 	"github.com/prompt-edu/prompt/servers/core/utils"
-	log "github.com/sirupsen/logrus"
 )
 
 // ResolutionReplacer rewrites the base URLs of course phase resolutions.
@@ -61,8 +60,7 @@ func (s *CoursePhaseParticipationService) GetOwnCoursePhaseParticipation(ctx con
 	resolutionDTOs := resolutionDTO.GetParticipationResolutionsDTOFromDBModels(resolutions)
 	resolutionDTOs, err = s.resolutions.ReplaceResolutionURLs(ctx, resolutionDTOs)
 	if err != nil {
-		log.Error(err)
-		return coursePhaseParticipationDTO.CoursePhaseParticipationStudent{}, errors.New("failed to replace resolution URLs")
+		return coursePhaseParticipationDTO.CoursePhaseParticipationStudent{}, fmt.Errorf("failed to replace resolution URLs: %w", err)
 	}
 	participationDTO.Resolutions = resolutionDTOs
 
@@ -93,8 +91,7 @@ func (s *CoursePhaseParticipationService) GetAllParticipationsForCoursePhase(ctx
 	resolutionDTOs := resolutionDTO.GetParticipationResolutionsDTOFromDBModels(resolutions)
 	resolutionDTOs, err = s.resolutions.ReplaceResolutionURLs(ctx, resolutionDTOs)
 	if err != nil {
-		log.Error(err)
-		return coursePhaseParticipationDTO.CoursePhaseParticipationsWithResolutions{}, errors.New("failed to replace resolution URLs")
+		return coursePhaseParticipationDTO.CoursePhaseParticipationsWithResolutions{}, fmt.Errorf("failed to replace resolution URLs: %w", err)
 	}
 
 	return coursePhaseParticipationDTO.CoursePhaseParticipationsWithResolutions{
@@ -106,7 +103,6 @@ func (s *CoursePhaseParticipationService) GetAllParticipationsForCoursePhase(ctx
 func (s *CoursePhaseParticipationService) GetCoursePhaseParticipation(ctx context.Context, coursePhaseID uuid.UUID, courseParticipationID uuid.UUID) (coursePhaseParticipationDTO.CoursePhaseParticipationWithResolution, error) {
 	coursePhaseParticipations, err := s.queries.GetAllCoursePhaseParticipationsForCoursePhaseIncludingPrevious(ctx, coursePhaseID)
 	if err != nil {
-		log.Error(err)
 		return coursePhaseParticipationDTO.CoursePhaseParticipationWithResolution{}, err
 	}
 
@@ -136,8 +132,7 @@ func (s *CoursePhaseParticipationService) GetCoursePhaseParticipation(ctx contex
 	resolutionDTOs := resolutionDTO.GetParticipationResolutionsDTOFromDBModels(resolutions)
 	resolutionDTOs, err = s.resolutions.ReplaceResolutionURLs(ctx, resolutionDTOs)
 	if err != nil {
-		log.Error(err)
-		return coursePhaseParticipationDTO.CoursePhaseParticipationWithResolution{}, errors.New("failed to replace resolution URLs")
+		return coursePhaseParticipationDTO.CoursePhaseParticipationWithResolution{}, fmt.Errorf("failed to replace resolution URLs: %w", err)
 	}
 
 	return coursePhaseParticipationDTO.CoursePhaseParticipationWithResolution{
@@ -150,14 +145,12 @@ func (s *CoursePhaseParticipationService) CreateOrUpdateCoursePhaseParticipation
 	queries := utils.GetQueries(transactionQueries, &s.queries)
 	participation, err := newCoursePhaseParticipation.GetDBModel()
 	if err != nil {
-		log.Error(err)
-		return coursePhaseParticipationDTO.GetCoursePhaseParticipation{}, errors.New("failed to create DB model from DTO")
+		return coursePhaseParticipationDTO.GetCoursePhaseParticipation{}, fmt.Errorf("failed to create DB model from DTO: %w", err)
 	}
 
 	updatedParticipation, err := queries.CreateOrUpdateCoursePhaseParticipation(ctx, participation)
 	if err != nil {
-		log.Error(err)
-		return coursePhaseParticipationDTO.GetCoursePhaseParticipation{}, errors.New("failed to create or update course phase participation")
+		return coursePhaseParticipationDTO.GetCoursePhaseParticipation{}, fmt.Errorf("failed to create or update course phase participation: %w", err)
 	}
 
 	return coursePhaseParticipationDTO.GetCoursePhaseParticipationDTOFromDBModel(updatedParticipation)
@@ -167,14 +160,12 @@ func (s *CoursePhaseParticipationService) UpdateCoursePhaseParticipation(ctx con
 	queries := utils.GetQueries(transactionQueries, &s.queries)
 	participation, err := updatedCoursePhaseParticipation.GetDBModel()
 	if err != nil {
-		log.Error(err)
-		return errors.New("failed to create DB model from DTO")
+		return fmt.Errorf("failed to create DB model from DTO: %w", err)
 	}
 
 	_, err = queries.UpdateCoursePhaseParticipation(ctx, participation)
 	if err != nil {
-		log.Error(err)
-		return errors.New("failed to update course phase participation")
+		return fmt.Errorf("failed to update course phase participation: %w", err)
 	}
 
 	return nil
@@ -194,15 +185,13 @@ func (s *CoursePhaseParticipationService) UpdateBatchCoursePhaseParticipation(ct
 	for _, participation := range createOrUpdateCoursePhaseParticipation {
 		updatedParticipation, err := s.CreateOrUpdateCoursePhaseParticipation(ctx, qtx, participation)
 		if err != nil {
-			log.Error(err)
-			return nil, errors.New("failed to update course phase participation")
+			return nil, fmt.Errorf("failed to update course phase participation: %w", err)
 		}
 		updatedIDs = append(updatedIDs, updatedParticipation.CourseParticipationID)
 	}
 
 	// commit if all updates were successful
 	if err := tx.Commit(ctx); err != nil {
-		log.Error(err)
 		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
@@ -239,8 +228,7 @@ func (s *CoursePhaseParticipationService) BatchUpdatePassStatus(ctx context.Cont
 		PassStatus:            passStatus,
 	})
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("failed to update pass status")
+		return nil, fmt.Errorf("failed to update pass status: %w", err)
 	}
 
 	return changedParticipations, nil
@@ -249,8 +237,7 @@ func (s *CoursePhaseParticipationService) BatchUpdatePassStatus(ctx context.Cont
 func (s *CoursePhaseParticipationService) GetStudentsOfCoursePhase(ctx context.Context, coursePhaseID uuid.UUID) ([]studentDTO.Student, error) {
 	students, err := s.queries.GetStudentsOfCoursePhase(ctx, coursePhaseID)
 	if err != nil {
-		log.Error(err)
-		return nil, errors.New("failed to get participations")
+		return nil, fmt.Errorf("failed to get participations: %w", err)
 	}
 
 	studentDTOs := make([]studentDTO.Student, 0, len(students))

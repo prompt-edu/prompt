@@ -352,6 +352,7 @@ func (s *CourseMailingService) recipientIDMap(ctx context.Context, campaignID uu
 func (s *CourseMailingService) runCampaignSend(background context.Context, job campaignSendJob) {
 	ctx, cancel := context.WithTimeout(background, campaignSendTimeout)
 	defer cancel()
+	log.WithField("campaignID", job.campaignID).Info("mail campaign send started")
 
 	// Students never get CC/BCC, so archive recipients receive exactly one copy.
 	studentSettings := job.settings
@@ -389,7 +390,9 @@ func (s *CourseMailingService) runCampaignSend(background context.Context, job c
 
 	if err := s.finalizeSend(statusCtx, job); err != nil {
 		log.WithError(err).WithField("campaignID", job.campaignID).Error("failed to finalize campaign send")
+		return
 	}
+	log.WithField("campaignID", job.campaignID).Info("mail campaign send finished")
 }
 
 func (s *CourseMailingService) sendOne(ctx context.Context, settings mailingDTO.CourseMailingSettings, item campaignSendItem) {

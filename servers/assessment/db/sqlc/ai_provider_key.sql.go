@@ -62,6 +62,20 @@ func (q *Queries) GetAIProviderKeyStatus(ctx context.Context, coursePhaseID uuid
 	return i, err
 }
 
+const getSealedAIProviderKey = `-- name: GetSealedAIProviderKey :one
+SELECT encrypted_key
+FROM ai_provider_key
+WHERE course_phase_id = $1
+`
+
+// The sealed key, for the AI calls of the phase. Only aiGateway opens it.
+func (q *Queries) GetSealedAIProviderKey(ctx context.Context, coursePhaseID uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getSealedAIProviderKey, coursePhaseID)
+	var encrypted_key []byte
+	err := row.Scan(&encrypted_key)
+	return encrypted_key, err
+}
+
 const upsertAIProviderKey = `-- name: UpsertAIProviderKey :one
 INSERT INTO ai_provider_key (course_phase_id, encrypted_key, key_suffix, set_by, set_at)
 VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)

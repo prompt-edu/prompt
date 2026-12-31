@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/google/uuid"
 	db "github.com/prompt-edu/prompt/servers/core/db/sqlc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,6 +32,22 @@ func TestGetGroupMembersReturnsEveryMemberAcrossPages(t *testing.T) {
 			assert.Equal(t, userIDs, memberIDs)
 		})
 	}
+}
+
+func TestCourseStaffGroupIsNotCappedAtAPage(t *testing.T) {
+	userIDs := make([]string, 2*groupMembersPageSize+1)
+	for i := range userIDs {
+		userIDs[i] = fmt.Sprintf("editor-%03d", i)
+	}
+	keycloak := &fakeKeycloak{
+		groupIDs: map[string]string{"Prompt/ws2627-iPraktikum/Editor": "editor-group"},
+		members:  map[string][]string{"editor-group": userIDs},
+	}
+
+	members, err := keycloak.start(t).getCourseGroupMembers(context.Background(), "token", uuid.New(), "ws2627-iPraktikum", "Editor")
+
+	require.NoError(t, err)
+	assert.Len(t, members, len(userIDs))
 }
 
 func TestGetGroupMembersReturnsTheKeycloakError(t *testing.T) {

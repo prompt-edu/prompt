@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	promptSDK "github.com/prompt-edu/prompt-sdk"
 	"github.com/prompt-edu/prompt-sdk/promptTypes"
 	sdkTestUtils "github.com/prompt-edu/prompt-sdk/testutils"
 	"github.com/prompt-edu/prompt/servers/assessment/assessmentSchemas"
@@ -180,6 +181,32 @@ func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigReportsTh
 		coursePhaseID)
 	suite.Require().NoError(err)
 	suite.True(getConfig().AIProviderKeyConfigured)
+	suite.False(getConfig().AIAvailable, "a server without an AI gateway offers no AI")
+
+	serverHealthy := true
+	suite.coursePhaseConfigService.SetAIAvailability(func(context.Context, uuid.UUID) bool { return serverHealthy })
+	defer suite.coursePhaseConfigService.SetAIAvailability(nil)
+	suite.True(getConfig().AIAvailable)
+
+	serverHealthy = false
+	suite.False(getConfig().AIAvailable, "an unhealthy AI server")
+
+	serverHealthy = true
+	editorRouter := gin.New()
+	RegisterRoutes(editorRouter.Group("/api/course_phase/:coursePhaseID"), suite.coursePhaseConfigService, func(...string) gin.HandlerFunc {
+		return sdkTestUtils.MockAuthMiddleware([]string{promptSDK.CourseEditor})
+	})
+	req, _ := http.NewRequest("GET", fmt.Sprintf("/api/course_phase/%s/config", coursePhaseID), nil)
+	resp := httptest.NewRecorder()
+	editorRouter.ServeHTTP(resp, req)
+	suite.Require().Equal(http.StatusOK, resp.Code, resp.Body.String())
+	var editorConfig coursePhaseConfigDTO.CoursePhaseConfig
+	suite.Require().NoError(json.Unmarshal(resp.Body.Bytes(), &editorConfig))
+	suite.False(editorConfig.AIAvailable, "tutors cannot request suggestions yet (#2510)")
+	suite.True(editorConfig.AIProviderKeyConfigured)
+
+	suite.T().Setenv("AI_ENABLED", "false")
+	suite.False(getConfig().AIAvailable, "AI switched off")
 }
 
 func (suite *CoursePhaseConfigRouterTestSuite) TestGetCoursePhaseConfigInvalidID() {

@@ -297,6 +297,8 @@ INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase
 -- b3000004, so course-editor is their tutor and sees the tutor evaluation results).
 -- d000001b = tutor navigation spec (no participants; its teams come from b3000004,
 -- whose three tutor rows hold two tutors for previous / next).
+-- d000001c = AI action item suggestions spec (Stan + Selma participate; Stan's assessment is
+-- complete and his feedback items are in seed/assessment.sql, Selma's assessment is not).
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('d0000006-0000-0000-0000-000000000006', 'c0000001-0000-0000-0000-000000000001', 'Assessment Visibility', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Assessment'), '{}');
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
@@ -325,6 +327,8 @@ INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase
     VALUES ('d000001a-0000-0000-0000-00000000001a', 'c0000001-0000-0000-0000-000000000001', 'Assessment Tutor Results', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Assessment'), '{}');
 INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
     VALUES ('d000001b-0000-0000-0000-00000000001b', 'c0000001-0000-0000-0000-000000000001', 'Assessment Tutor Navigation', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Assessment'), '{}');
+INSERT INTO course_phase (id, course_id, name, restricted_data, is_initial_phase, course_phase_type_id, student_readable_data)
+    VALUES ('d000001c-0000-0000-0000-00000000001c', 'c0000001-0000-0000-0000-000000000001', 'Assessment AI Suggestions', '{}', false, (SELECT id FROM course_phase_type WHERE name = 'Assessment'), '{}');
 -- Standalone Example phases (no graph edges, route by URL). The example phase is
 -- a minimal placeholder module, so it needs no participants or config:
 -- d000000f = MF smoke + lecturer-info API auth on iPraktikumFull,
@@ -532,6 +536,10 @@ INSERT INTO course_phase_participation (course_participation_id, course_phase_id
     VALUES ('a0000001-0000-0000-0000-000000000001', 'd000001a-0000-0000-0000-00000000001a', '{}', 'not_assessed', '{}');
 INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
     VALUES ('ca000008-0000-4000-8000-000000000008', 'd000001a-0000-0000-0000-00000000001a', '{}', 'not_assessed', '{}');
+INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
+    VALUES ('a0000001-0000-0000-0000-000000000001', 'd000001c-0000-0000-0000-00000000001c', '{}', 'not_assessed', '{}');
+INSERT INTO course_phase_participation (course_participation_id, course_phase_id, restricted_data, pass_status, student_readable_data)
+    VALUES ('ca000008-0000-4000-8000-000000000008', 'd000001c-0000-0000-0000-00000000001c', '{}', 'not_assessed', '{}');
 -- Standalone matching re-import phase (see the course_phase insert below):
 -- Stan + Selma participate, each carrying a matching score in restricted_data.
 -- pass_status starts 'not_assessed' so the lecturer re-import journey can flip

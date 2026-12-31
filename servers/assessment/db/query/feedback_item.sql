@@ -56,3 +56,15 @@ FROM feedback_items
 WHERE author_course_participation_id = $1
   AND course_phase_id = $2
 ORDER BY created_at;
+
+-- name: ListFeedbackItemsAboutParticipantInPhase :many
+-- The self and peer feedback items about the student in the phase, in the order the suggestions
+-- cite them: self, then peer, each by creation time. Tutor items are left out: they are students'
+-- ratings of their tutor, keyed by the tutor's course participation, so they never describe the
+-- student.
+SELECT *
+FROM feedback_items
+WHERE course_participation_id = $1
+  AND course_phase_id = $2
+  AND type != 'tutor'
+ORDER BY CASE type WHEN 'self' THEN 0 ELSE 1 END, created_at, id;

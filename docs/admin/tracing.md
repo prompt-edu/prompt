@@ -23,13 +23,29 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
 
 `COMPOSE_PROFILES` is a list. If you already use a profile, keep it: `COMPOSE_PROFILES=ai,tracing`.
 
-To turn it off again, set `TRACING_ENABLED=false` and deploy. The stored traces stay in the
-`jaeger_data` volume. Jaeger deletes expired traces only while it runs, so a stopped Jaeger keeps
-them. To delete them, remove the stopped container and its volume:
+To turn it off again, set `TRACING_ENABLED=false` and deploy. With plain `docker compose`, remove
+`tracing` from `COMPOSE_PROFILES` and empty `OTEL_EXPORTER_OTLP_ENDPOINT` in `.env`, then recreate
+the servers and stop Jaeger:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml stop jaeger
+```
+
+The stored traces stay in the `jaeger_data` volume. Jaeger deletes expired traces only while it runs, so a stopped Jaeger keeps
+them. To delete them, remove the stopped container and list the matching volumes:
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file=.env.prod rm -f jaeger
-docker volume rm "$(docker volume ls -q --filter name=jaeger_data)"
+docker volume ls --filter name=jaeger_data
+```
+
+The list can contain volumes of other Compose projects on the same host. Remove only the one of this
+deployment, `<project>_jaeger_data`, where `<project>` is by default the name of the folder that
+holds the Compose file:
+
+```bash
+docker volume rm <project>_jaeger_data
 ```
 
 ## Open Jaeger
@@ -61,9 +77,9 @@ calls core on the internal network (`SERVER_CORE_HOST`), so that call stays in t
 request. Core calls a phase server through its public URL, for example when it copies or deletes
 a course phase, and that call starts a trace of its own in the phase server. Find it through the
 `trace_id` in the log line of the phase server.
- If you put another
-proxy in front of the servers, remove the two headers there as well. Jaeger has no size limit, so
-watch the free disk space of the host.
+
+If you put another proxy in front of the servers, remove the two headers there as well. Jaeger has
+no size limit, so watch the free disk space of the host.
 
 ## Privacy
 

@@ -460,8 +460,9 @@ func handleServiceError(c *gin.Context, err error, fallbackMessage string) {
 	case errors.Is(err, ErrDuplicateOrgSlug), errors.Is(err, ErrOrgHasChildOrgs), errors.Is(err, ErrOrgHasCourses), errors.Is(err, ErrAlreadyOrgMember), errors.Is(err, ErrMembershipBusy):
 		sdkUtils.HandleError(c, http.StatusConflict, err)
 	case errors.Is(err, ErrOrgMembersRemoved):
-		sdkUtils.HandleError(c, http.StatusInternalServerError, ErrOrgMembersRemoved)
+		// HandleError hides the cause of a 5xx, but the admin has to act on this one.
 		tracing.SetRequestError(c, err)
+		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: ErrOrgMembersRemoved.Error()})
 	default:
 		sdkUtils.HandleError(c, http.StatusInternalServerError, errors.New(fallbackMessage))
 		tracing.SetRequestError(c, err)

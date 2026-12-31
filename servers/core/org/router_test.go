@@ -566,6 +566,17 @@ func (suite *OrgRouterTestSuite) TestMembershipErrorsFromKeycloakAreServerErrors
 	assert.NotContains(suite.T(), w.Body.String(), "keycloak is down")
 }
 
+func TestMembersThatCouldNotBeReAddedAreReportedToTheAdmin(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+
+	handleServiceError(c, errors.Join(ErrOrgMembersRemoved, errors.New("keycloak is down")), "failed to delete org")
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Contains(t, w.Body.String(), ErrOrgMembersRemoved.Error())
+	assert.NotContains(t, w.Body.String(), "keycloak is down")
+}
+
 func (suite *OrgRouterTestSuite) TestOwnOrgsFollowTheTokensOrgRoles() {
 	for _, tc := range []struct {
 		actor actor

@@ -2,6 +2,7 @@ package calls
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -12,9 +13,9 @@ import (
 	"github.com/prompt-edu/prompt-sdk/ai"
 	"github.com/prompt-edu/prompt-sdk/keycloakTokenVerifier"
 	"github.com/prompt-edu/prompt-sdk/serviceAuth"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/ai/calls/callDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -47,7 +48,7 @@ func (s *Service) listCalls(c *gin.Context) {
 	}
 	page, err := s.List(c.Request.Context(), coursePhaseID, cursor, limit)
 	if err != nil {
-		log.WithError(err).Error("Could not list AI calls")
+		tracing.SetRequestError(c, fmt.Errorf("list AI calls: %w", err))
 		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: "could not list calls"})
 		return
 	}
@@ -66,7 +67,7 @@ func (s *Service) getCall(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		log.WithError(err).Error("Could not load AI call")
+		tracing.SetRequestError(c, fmt.Errorf("load AI call: %w", err))
 		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: "could not load the call"})
 		return
 	}
@@ -96,7 +97,7 @@ func (s *Service) addEvent(c *gin.Context) {
 	case errors.Is(err, ErrNotFound):
 		c.JSON(http.StatusNotFound, sdkUtils.ErrorResponse{Error: "call not found"})
 	case err != nil:
-		log.WithError(err).Error("Could not record AI call event")
+		tracing.SetRequestError(c, fmt.Errorf("record AI call event: %w", err))
 		c.JSON(http.StatusInternalServerError, sdkUtils.ErrorResponse{Error: "could not record the event"})
 	default:
 		c.JSON(http.StatusCreated, event)

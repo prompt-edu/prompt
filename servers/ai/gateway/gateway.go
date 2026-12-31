@@ -21,7 +21,6 @@ import (
 	"github.com/prompt-edu/prompt/servers/ai/bodyLimit"
 	"github.com/prompt-edu/prompt/servers/ai/calls"
 	"github.com/prompt-edu/prompt/servers/ai/feature"
-	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -127,7 +126,7 @@ func (g *Gateway) chatCompletions(c *gin.Context) {
 	}
 	phaseType, err := g.phaseTypes.resolve(c.Request.Context(), coursePhaseID, c.GetHeader("Authorization"))
 	if err != nil {
-		log.WithError(err).Error("Could not resolve the phase type")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusBadGateway, sdkUtils.ErrorResponse{Error: "could not resolve the course phase"})
 		return
 	}
@@ -138,7 +137,7 @@ func (g *Gateway) chatCompletions(c *gin.Context) {
 
 	callID, err := g.calls.Begin(c.Request.Context(), request)
 	if err != nil {
-		log.WithError(err).Error("Could not record the AI call, so it is not forwarded")
+		tracing.SetRequestError(c, fmt.Errorf("record the AI call, so it is not forwarded: %w", err))
 		c.JSON(http.StatusServiceUnavailable, sdkUtils.ErrorResponse{Error: "the AI call could not be recorded"})
 		return
 	}
@@ -149,7 +148,7 @@ func (g *Gateway) chatCompletions(c *gin.Context) {
 func (g *Gateway) deny(c *gin.Context, request calls.Request, status int, errorCode, message string) {
 	callID, err := g.calls.Deny(c.Request.Context(), request, status, errorCode)
 	if err != nil {
-		log.WithError(err).Error("Could not record the denied AI call")
+		tracing.SetRequestError(c, fmt.Errorf("record the denied AI call: %w", err))
 		c.JSON(http.StatusServiceUnavailable, sdkUtils.ErrorResponse{Error: "the AI call could not be recorded"})
 		return
 	}
@@ -170,7 +169,7 @@ func (g *Gateway) listModels(c *gin.Context) {
 
 	available, err := g.providerModels(c, logosKey)
 	if err != nil {
-		log.WithError(err).Warn("Could not list the provider's models")
+		tracing.SetRequestError(c, fmt.Errorf("list the AI provider's models: %w", err))
 		c.JSON(http.StatusBadGateway, sdkUtils.ErrorResponse{Error: "the AI provider did not list its models"})
 		return
 	}

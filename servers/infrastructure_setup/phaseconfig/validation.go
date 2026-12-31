@@ -39,6 +39,6 @@ func validateUpsertRequest(req phaseconfigDTO.UpsertRequest) (string, error) {
 }
 
 func logAndReturnError(msg string) error {
-	log.Error(msg)
+	log.Warn(msg)
 	return fmt.Errorf("%w: %s", ErrValidation, msg)
 }

@@ -3,6 +3,7 @@ package generator
 import (
 	"errors"
 	"fmt"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 	"strings"
 	"time"
@@ -37,7 +38,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *GeneratorService, aut
 func (s *GeneratorService) downloadOwnCertificate(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
@@ -68,14 +68,14 @@ func (s *GeneratorService) downloadOwnCertificate(c *gin.Context) {
 	// (the Keycloak UUID from JWT differs from the core student UUID)
 	student, err := s.students.GetOwnStudentInfo(c, authHeader, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get own student info from core")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get student info"})
 		return
 	}
 
 	pdfData, err := s.GenerateCertificate(c, authHeader, coursePhaseID, student)
 	if err != nil {
-		log.WithError(err).Error("Failed to generate certificate")
+		tracing.SetRequestError(c, err)
 		var typstErr *TypstCompilationError
 		if errors.As(err, &typstErr) {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "Certificate template configuration error"})
@@ -103,14 +103,12 @@ func (s *GeneratorService) downloadOwnCertificate(c *gin.Context) {
 func (s *GeneratorService) downloadStudentCertificate(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
 
 	studentID, err := uuid.Parse(c.Param("studentID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse student ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid student ID"})
 		return
 	}
@@ -124,14 +122,14 @@ func (s *GeneratorService) downloadStudentCertificate(c *gin.Context) {
 	// Instructor fetching certificate for a specific student — look up student info from core
 	student, err := s.students.GetStudentInfo(c, authHeader, coursePhaseID, studentID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get student info")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get student info"})
 		return
 	}
 
 	pdfData, err := s.GenerateCertificate(c, authHeader, coursePhaseID, student)
 	if err != nil {
-		log.WithError(err).Error("Failed to generate certificate")
+		tracing.SetRequestError(c, err)
 		var typstErr *TypstCompilationError
 		if errors.As(err, &typstErr) {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{
@@ -161,7 +159,6 @@ func (s *GeneratorService) downloadStudentCertificate(c *gin.Context) {
 func (s *GeneratorService) getCertificateStatus(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
@@ -177,7 +174,7 @@ func (s *GeneratorService) getCertificateStatus(c *gin.Context) {
 			})
 			return
 		}
-		log.WithError(err).Error("Failed to check certificate template configuration")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check certificate configuration"})
 		return
 	}
@@ -217,7 +214,7 @@ func (s *GeneratorService) getCertificateStatus(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 	student, err := s.students.GetOwnStudentInfo(c, authHeader, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get own student info for status check")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get student info"})
 		return
 	}
@@ -253,7 +250,6 @@ func (s *GeneratorService) getCertificateStatus(c *gin.Context) {
 func (s *GeneratorService) previewCertificate(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
@@ -264,7 +260,7 @@ func (s *GeneratorService) previewCertificate(c *gin.Context) {
 
 	pdfData, err := s.GeneratePreviewCertificate(c, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to generate preview certificate")
+		tracing.SetRequestError(c, err)
 		var typstErr *TypstCompilationError
 		if errors.As(err, &typstErr) {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{
@@ -332,7 +328,7 @@ func (s *GeneratorService) ensureTemplateConfigured(c *gin.Context, coursePhaseI
 			log.WithError(err).Info("Certificate template not configured")
 			c.JSON(http.StatusNotFound, gin.H{"error": "Certificate template not configured"})
 		} else {
-			log.WithError(err).Error("Failed to check certificate template configuration")
+			tracing.SetRequestError(c, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check certificate configuration"})
 		}
 		return db.CoursePhaseConfig{}, false

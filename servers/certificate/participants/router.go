@@ -1,12 +1,12 @@
 package participants
 
 import (
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	promptSDK "github.com/prompt-edu/prompt-sdk"
-	log "github.com/sirupsen/logrus"
 )
 
 func RegisterRoutes(routerGroup *gin.RouterGroup, service *ParticipantsService, authMiddleware func(allowedRoles ...string) gin.HandlerFunc) {
@@ -18,7 +18,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *ParticipantsService, 
 func (s *ParticipantsService) getParticipants(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.WithError(err).Error("Failed to parse course phase ID")
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid course phase ID"})
 		return
 	}
@@ -26,7 +25,7 @@ func (s *ParticipantsService) getParticipants(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 	participants, err := s.GetParticipationsForCoursePhase(c, authHeader, coursePhaseID)
 	if err != nil {
-		log.WithError(err).Error("Failed to get participants")
+		tracing.SetRequestError(c, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve participants"})
 		return
 	}

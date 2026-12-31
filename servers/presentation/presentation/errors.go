@@ -2,11 +2,11 @@ package presentation
 
 import (
 	"errors"
+	"github.com/prompt-edu/prompt-sdk/tracing"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
-	log "github.com/sirupsen/logrus"
 )
 
 const uniqueViolation = "23505"
@@ -54,6 +54,6 @@ func writeError(c *gin.Context, err error) {
 		c.JSON(apiErr.Status, body)
 		return
 	}
-	log.WithError(err).Error("Unexpected presentation API error")
+	tracing.SetRequestError(c, err)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error", "code": "internal_error"})
 }

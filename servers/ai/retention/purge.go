@@ -28,9 +28,12 @@ func Validate(metadataRetentionDays int) error {
 // The first run catches up after the service was switched off.
 func Start(ctx context.Context, queries *db.Queries, metadataRetentionDays int) {
 	run := func() {
+		log.Info("AI audit data purge started")
 		if err := Purge(ctx, queries, time.Now(), metadataRetentionDays); err != nil {
 			log.WithError(err).Error("Could not purge expired AI audit data")
+			return
 		}
+		log.Info("AI audit data purge finished")
 	}
 	go func() {
 		run()

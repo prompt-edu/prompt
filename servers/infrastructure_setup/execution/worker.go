@@ -76,10 +76,13 @@ func (w *Worker) RunPendingInstances(ctx context.Context, authHeader string, cou
 		ctx, cancel := context.WithTimeout(background, workerTimeout)
 		defer cancel()
 
+		entry := log.WithField("coursePhaseID", coursePhaseID)
+		entry.Info("execution worker: run started")
 		if err := w.processPhase(ctx, authHeader, coursePhaseID); err != nil {
-			log.WithError(err).WithField("coursePhaseID", coursePhaseID).
-				Error("execution worker: processPhase failed")
+			entry.WithError(err).Error("execution worker: processPhase failed")
+			return
 		}
+		entry.Info("execution worker: run finished")
 	}()
 }
 
@@ -117,10 +120,13 @@ func (w *Worker) processPhase(ctx context.Context, authHeader string, coursePhas
 				<-sem
 				wg.Done()
 			}()
+			entry := log.WithField("instanceID", inst.ID)
+			entry.Info("execution worker: instance started")
 			if err := w.processInstance(ctx, inst, configs, targets); err != nil {
-				log.WithError(err).WithField("instanceID", inst.ID).
-					Error("execution worker: processInstance failed")
+				entry.WithError(err).Error("execution worker: processInstance failed")
+				return
 			}
+			entry.Info("execution worker: instance finished")
 		}(inst)
 	}
 
@@ -520,6 +526,8 @@ func statusWriteContext(ctx context.Context) (context.Context, context.CancelFun
 }
 
 func (w *Worker) failInstance(ctx context.Context, id uuid.UUID, msg string) error {
+	log.WithField("instanceID", id).WithField("reason", msg).Error("execution worker: instance failed")
+
 	writeCtx, cancel := statusWriteContext(ctx)
 	defer cancel()
 

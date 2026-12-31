@@ -9,7 +9,6 @@ import (
 	"github.com/prompt-edu/prompt-sdk/audit"
 	sdkUtils "github.com/prompt-edu/prompt-sdk/utils"
 	"github.com/prompt-edu/prompt/servers/team_allocation/skills/skillDTO"
-	log "github.com/sirupsen/logrus"
 )
 
 // RegisterRoutes creates a router group for skill endpoints.
@@ -36,7 +35,6 @@ func RegisterRoutes(routerGroup *gin.RouterGroup, service *SkillsService, authMi
 func (s *SkillsService) getAllSkills(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -65,7 +63,6 @@ func (s *SkillsService) getAllSkills(c *gin.Context) {
 func (s *SkillsService) createSkills(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -101,14 +98,12 @@ func (s *SkillsService) createSkills(c *gin.Context) {
 func (s *SkillsService) updateSkill(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	skillID, err := uuid.Parse(c.Param("skillID"))
 	if err != nil {
-		log.Error("Error parsing skillID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
@@ -142,14 +137,12 @@ func (s *SkillsService) updateSkill(c *gin.Context) {
 func (s *SkillsService) deleteSkill(c *gin.Context) {
 	coursePhaseID, err := uuid.Parse(c.Param("coursePhaseID"))
 	if err != nil {
-		log.Error("Error parsing coursePhaseID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}
 
 	skillID, err := uuid.Parse(c.Param("skillID"))
 	if err != nil {
-		log.Error("Error parsing skillID: ", err)
 		sdkUtils.HandleError(c, http.StatusBadRequest, err)
 		return
 	}

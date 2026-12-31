@@ -3,12 +3,7 @@ import type { ResourceInstance, ResourceStatus } from '../interfaces/resourceIns
 // What one resource means for one person, derived from the instance's status and
 // whether its latest run let them in.
 export type ResourceState =
-  | 'not_provisioned'
-  | 'setting_up'
-  | 'ready'
-  | 'partly_ready'
-  | 'not_added'
-  | 'failed'
+  'not_provisioned' | 'setting_up' | 'ready' | 'partly_ready' | 'not_added' | 'failed'
 
 export const isRunning = (status: ResourceStatus | null) =>
   status === 'pending' || status === 'in_progress'
